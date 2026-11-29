@@ -1,0 +1,52 @@
+package com.myassistant.app.agent
+
+import com.myassistant.app.core.ChatMessage
+import com.myassistant.app.core.Role
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class SmartsTest {
+
+    @Test fun pastReferences() {
+        assertTrue(Smarts.refersToPast("فاكر المطعم اللي قلتلك عليه؟"))
+        assertTrue(Smarts.refersToPast("زي ما اتفقنا امبارح"))
+        assertFalse(Smarts.refersToPast("شغل منبه الساعة 7"))
+    }
+
+    @Test fun shortFollowUpUsesPreviousTurn() {
+        val h = listOf(
+            ChatMessage(role = Role.USER, text = "أخويا أحمد تعبان شوية"),
+            ChatMessage(role = Role.ASSISTANT, text = "سلامته"),
+            ChatMessage(role = Role.USER, text = "أعمله إيه؟"),
+        )
+        assertEquals("أخويا أحمد تعبان شوية أعمله إيه؟", Smarts.recallQuery("أعمله إيه؟", h))
+        val long = "عايز أعرف أحسن طريقة أذاكر بيها للامتحان الجاي"
+        assertEquals(long, Smarts.recallQuery(long, h + ChatMessage(role = Role.USER, text = long)))
+    }
+
+    @Test fun hardQuestions() {
+        assertTrue(Smarts.isHardQuestion("ليه السما لونها أزرق؟"))
+        assertTrue(Smarts.isHardQuestion("قارن بين الآيفون والسامسونج"))
+        assertTrue(Smarts.isHardQuestion("كام 1250 * 12"))
+        assertFalse(Smarts.isHardQuestion("شغل منبه"))
+        assertFalse(Smarts.isHardQuestion("صباح الخير"))
+    }
+
+    @Test fun multiStep() {
+        assertTrue(Smarts.isMultiStep("افتح واتساب وابعت لأحمد إني جاي"))
+        assertTrue(Smarts.isMultiStep("سجل مصروف 50 وبعدين قولي صرفت كام"))
+        assertFalse(Smarts.isMultiStep("كلم أحمد"))
+    }
+
+    @Test fun guidanceAddsOnlyWhatFits() {
+        assertFalse(Smarts.guidance("كلم أحمد").contains("several parts"))
+        assertTrue(Smarts.guidance("ليه الدولار بيغلى؟").contains("real thinking"))
+    }
+
+    @Test fun recoveryEscalates() {
+        assertTrue(Smarts.recoveryHint(1).contains("another way"))
+        assertTrue(Smarts.recoveryHint(3).contains("Stop retrying"))
+    }
+}

@@ -41,6 +41,7 @@ class AppStatusTool : Tool {
             appendLine("speak_replies: ${s.speakReplies.value}, hands_free: ${s.handsFree.value}")
             appendLine("learn_from_ai: ${s.learnFromAi.value}, auto_memory: ${s.autoMemory.value}")
             appendLine("daily_report: ${DailyReport.enabled(ctx.app)} at " + String.format(Locale.US, "%02d:%02d", DailyReport.hour(ctx.app), DailyReport.minute(ctx.app)))
+            appendLine("proactive (Nova sends useful nudges on its own, max 3 a day): ${com.myassistant.app.proactive.Proactive.enabled(ctx.app)}")
             appendLine("meaning_model: ${when (val m = g.meaning.state.value) { is ModelState.Ready -> "ready"; is ModelState.NotDownloaded -> "not downloaded"; is ModelState.Downloading -> "downloading"; is ModelState.Failed -> "failed: ${m.message}"; else -> "loading" }}")
             appendLine("device_owner: ${com.myassistant.app.admin.DeviceOwner.isOwner(ctx.app)}")
         }
@@ -52,7 +53,7 @@ class ChangeSettingTool : Tool {
     override val title = "تغيير إعداد"
     override val description =
         "Change one of Nova's settings. name: speak_replies | hands_free | learn_from_ai | auto_memory | auto_update (value on/off); " +
-            "daily_report (on/off) | report_time (HH:mm); chat_brain | action_brain (provider name, or 'default'); " +
+            "daily_report (on/off) | report_time (HH:mm); proactive (on/off: Nova's own nudges); chat_brain | action_brain (provider name, or 'default'); " +
             "provider_on | provider_off (provider name); provider_model (value 'ProviderName=model-id'); " +
             "meaning_model (download/delete); opencode_model (provider/model from opencode_models, or default)."
     override val parameters = Schema.obj(
@@ -84,6 +85,7 @@ class ChangeSettingTool : Tool {
             "auto_memory" -> { s.setAutoMemory(on); "OK" }
             "auto_update" -> { Updater.setAuto(ctx.app, on); "OK" }
             "daily_report" -> { DailyReport.configure(ctx.app, on, DailyReport.hour(ctx.app), DailyReport.minute(ctx.app)); "OK" }
+            "proactive" -> { com.myassistant.app.proactive.Proactive.setEnabled(ctx.app, on); "OK" }
             "report_time" -> {
                 val m = Regex("(\\d{1,2}):(\\d{2})").find(v) ?: return "Use HH:mm"
                 DailyReport.configure(ctx.app, true, m.groupValues[1].toInt().coerceIn(0, 23), m.groupValues[2].toInt().coerceIn(0, 59)); "OK"

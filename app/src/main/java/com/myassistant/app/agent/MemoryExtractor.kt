@@ -23,7 +23,8 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
             .takeLast(8000)
         if (messages.count { it.role == Role.USER } < 2 || lines.isBlank()) return 0
 
-        val known = withContext(Dispatchers.IO) { memory.recent(60) }.joinToString("\n") { "- ${it.text}" }
+        val knownItems = withContext(Dispatchers.IO) { memory.recent(80) }
+        val known = knownItems.joinToString("\n") { "- #${it.id} ${it.text}" }
         val system = buildString {
             appendLine("You extract lasting personal facts about the user from a conversation.")
             appendLine("Keep only durable facts the user stated: their name, people in their life, preferences,")
@@ -31,6 +32,9 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
             appendLine("already known. Never include passwords, card numbers, or ID numbers.")
             appendLine("Write each fact as one short sentence in the user's language, one per line, starting with '- [category] '.")
             appendLine("category is one of: " + com.myassistant.app.memory.MemoryCategories.all.keys.joinToString(", ") + ".")
+            appendLine("If the conversation shows that a known fact is no longer true (moved, changed job, new phone number, changed")
+            appendLine("their mind), write the corrected fact as a new line AND add a line 'REMOVE #id' for the outdated one.")
+            appendLine("Only remove facts the user clearly contradicted.")
             appendLine("If there is nothing new, reply exactly: NONE")
             if (known.isNotBlank()) {
                 appendLine()
@@ -44,6 +48,8 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
             .map { it.trim() }
             .filter { it.startsWith("- ") || it.startsWith("• ") }
             .map { it.drop(2).trim() }
+            .filterNot { it.startsWith("REMOVE", ignoreCase = true) }
+            .map { it.replace(Regex("^#\\d+\\s*"), "") }
             .map { line ->
                 val m = catRegex.find(line)
                 (m?.groupValues?.get(1)) to (if (m != null) line.removeRange(m.range).trim() else line)
@@ -51,7 +57,12 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
             .filter { it.second.length in 4..300 }
             .take(10)
 
+        val knownIds = knownItems.map { it.id }.toSet()
+        val removals = Regex("REMOVE\\s*#(\\d+)", RegexOption.IGNORE_CASE).findAll(reply.text)
+            .mapNotNull { it.groupValues[1].toLongOrNull() }.filter { it in knownIds }.toSet().take(5)
+
         return withContext(Dispatchers.IO) {
+            removals.forEach { runCatching { memory.delete(it) } }
             val existing = memory.recent(2000).map { ArabicText.normalizeForIndex(it.text) }.toHashSet()
             var saved = 0
             for ((cat, f) in facts) {

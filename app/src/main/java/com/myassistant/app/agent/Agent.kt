@@ -60,7 +60,7 @@ class Agent(
         }
 
         // 2) Cloud AI for everything else.
-        val system = systemPrompt(lastUser) + recap(history) + when (mode) {
+        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) + when (mode) {
             ChatMode.TALK -> "\n- MODE: the user chose \"just talk\". Only converse and answer; do not operate the phone, apps, the terminal or OpenCode. You may only remember or look up memories and past chats."
             ChatMode.PHONE -> "\n- MODE: the user chose \"phone\": carry out the request on the phone with your tools (not OpenCode)."
             else -> ""
@@ -78,6 +78,7 @@ class Agent(
         toolContext.recorder = mutableListOf()
         toolContext.recordFailed = false
         var usedScreen = false
+        val failures = mutableMapOf<String, Int>()
         repeat(MAX_STEPS) {
             // Talking → the chat brain; operating the phone → the (faster) action brain.
             val preferred = (if (usedScreen || mode == ChatMode.PHONE) settings.effectiveAction() else settings.effectiveChat()).ifEmpty { null }
@@ -131,7 +132,14 @@ class Agent(
                         "Error: ${e.message}"
                     }
                 }
-                val msg = ChatMessage(role = Role.TOOL, text = result, toolCallId = call.id, toolName = call.name)
+                val failed = failurePrefixes.any { result.startsWith(it) }
+                val key = call.name + "|" + call.argsJson.trim()
+                val hint = if (failed && tool != null) {
+                    val n = (failures[key] ?: 0) + 1
+                    failures[key] = n
+                    Smarts.recoveryHint(n)
+                } else ""
+                val msg = ChatMessage(role = Role.TOOL, text = result + hint, toolCallId = call.id, toolName = call.name)
                 history += msg
                 emit(msg)
                 if (tool?.learnable == true) actions += call to result
@@ -141,6 +149,20 @@ class Agent(
                 }
             }
         }
+
+        // Out of steps: say where things stand instead of stopping silently.
+        toolContext.recorder = null
+        AgentStatus.set("بلخّص اللي حصل…")
+        val wrap = runCatching {
+            router.complete(
+                system + "\n- You have used all your steps for this request. Do NOT call any tool now. In 2-4 short lines tell the user what was done, what is left, and ask if they want you to continue.",
+                trimmed(history), specs, settings.effectiveChat().ifEmpty { null },
+            )
+        }.getOrNull()?.takeIf { it.toolCalls.isEmpty() && it.text.isNotBlank() }
+            ?: ChatMessage(role = Role.ASSISTANT, text = "المهمة طوّلت ووقفت بعد $MAX_STEPS خطوة. قولّي \"كمّل\" وأنا أكمّل من مكان ما وقفت.")
+        history += wrap
+        emit(wrap)
+        logAi(lastUser, actions, wrap.text, startedAt, usedScreen)
     }
 
     /** Notes how the big brain handled a request (for the nightly teacher). */
@@ -177,12 +199,21 @@ class Agent(
         "Error", "Unknown", "Missing", "Invalid", "No ", "Cannot", "App not found", "The user declined", "Could not",
     )
 
-    private suspend fun systemPrompt(userText: String): String {
+    private suspend fun systemPrompt(userText: String, history: List<ChatMessage>): String {
+        // Short follow-ups ("وهو عامل إيه؟") mean little alone: recall with the previous user turn too.
+        val query = Smarts.recallQuery(userText, history)
         val memories = if (withContext(Dispatchers.IO) { memory.count() } <= ALWAYS_INCLUDE) {
             withContext(Dispatchers.IO) { memory.recent(ALWAYS_INCLUDE) }
         } else {
-            toolContext.recall.memories(userText, 8)
+            // Who the user is (name, people, tastes) always matters; the rest only when related.
+            val core = withContext(Dispatchers.IO) { memory.recent(300) }
+                .filter { it.category in CORE_CATEGORIES }.take(CORE_LIMIT)
+            (core + toolContext.recall.memories(query, 10)).distinctBy { it.id }
         }
+        // The user points at an earlier chat ("فاكر لما قلتلك…") → bring the closest bits in without being asked.
+        val pastChats = if (Smarts.refersToPast(userText)) {
+            runCatching { toolContext.recall.chats(query, 4, toolContext.currentConversation) }.getOrDefault(emptyList())
+        } else emptyList()
         val now = SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", Locale.US).format(Date())
         return buildString {
             appendLine("You are \"Nova\" (نوفا), a personal assistant living on the user's Android phone.")
@@ -220,8 +251,14 @@ class Agent(
             appendLine("- Habits: when the user says they prayed use prayed; when they mention reading Quran, studying, sleeping, drinking water or exercising, record it with log_habit (no need to ask). Answer habit questions with habit_report / prayer_report. Don't lecture; be encouraging and brief.")
             if (memories.isNotEmpty()) {
                 appendLine()
-                appendLine("Things you know about the user (from memory):")
+                appendLine("Things you know about the user (from memory). Use them to tailor answers and resolve who/what they mean; don't recite them:")
                 memories.forEach { appendLine("- [${it.category}] ${it.text}") }
+            }
+            if (pastChats.isNotEmpty()) {
+                val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                appendLine()
+                appendLine("Possibly related bits from earlier chats (search_chats finds more):")
+                pastChats.forEach { appendLine("- ${df.format(Date(it.createdAt))} ${if (it.role == Role.USER) "User" else "Nova"}: ${it.text.replace('\n', ' ').take(200)}") }
             }
         }
     }
@@ -274,11 +311,13 @@ class Agent(
     private companion object {
         /** The only tools allowed in "just talk" mode: memory and past chats. */
         val TALK_TOOLS = setOf("remember", "search_memory", "search_chats")
-        const val MAX_STEPS = 20
+        const val MAX_STEPS = 25
         const val KEEP_TURNS = 12
         const val MAX_CONTEXT_CHARS = 40_000
         const val TOOL_KEEP_CHARS = 300
         const val RECAP_CHARS = 2_500
         const val ALWAYS_INCLUDE = 30
+        val CORE_CATEGORIES = setOf("personal", "people", "preferences")
+        const val CORE_LIMIT = 12
     }
 }
