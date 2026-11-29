@@ -105,6 +105,33 @@ object Prayers {
 
     private fun isFriday(t: Long) = Calendar.getInstance().apply { timeInMillis = t }.get(Calendar.DAY_OF_WEEK) == Calendar.FRIDAY
 
+    /** Saved places where the prayer lock works. Empty = everywhere (default). */
+    fun lockPlaces(ctx: Context): Set<String> = prefs(ctx).getStringSet("lock_places", emptySet()).orEmpty()
+    fun setLockPlaces(ctx: Context, names: Set<String>) = prefs(ctx).edit().putStringSet("lock_places", names).apply()
+
+    /** Whether the lock applies where the user is now: anywhere when no places are set, else only at those places. */
+    fun lockHere(ctx: Context): Boolean {
+        val only = lockPlaces(ctx)
+        if (only.isEmpty()) return true
+        val here = PlaceTracker.currentPlace(ctx) ?: return false
+        return only.any { it.equals(here, ignoreCase = true) }
+    }
+
+    /** Outside the lock places: a plain adhan notification instead of the lock. */
+    private fun notifyOnly(ctx: Context, p: Prayer) {
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "الصلاة", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("أذان ${p.ar}")
+            .setContentText("مفيش قفل هنا. قول لـ Nova \"صليت\" لما تصلي.")
+            .setAutoCancel(true)
+            .build()
+        runCatching { nm.notify(7150, n) }
+    }
+
     fun minMax(p: Prayer, adhan: Long): Pair<Int, Int> = if (p == Prayer.DHUHR && isFriday(adhan)) 25 to 60 else 7 to 20
 
     /** The prayer whose time we're in now (adhan, end), if any. */
@@ -157,6 +184,7 @@ object Prayers {
         alarm(ctx, adhan + (end - adhan) / 2, pi(ctx, ACTION_HALF, p, adhan, end, 7101))
         if (store.status(day, p) != null) return
         if (PlaceTracker.isMosque(PlaceTracker.currentPlace(ctx))) { store.mark(day, p, PrayerStatus.MOSQUE); return }
+        if (!lockHere(ctx)) { notifyOnly(ctx, p); return }
         tryLock(ctx, p, adhan, end, deferred = false)
     }
 
@@ -165,6 +193,7 @@ object Prayers {
         val now = System.currentTimeMillis()
         if (now >= end) { clearPending(ctx); return }
         if (HabitStore.get(ctx).status(dayKey(adhan), p) != null) { clearPending(ctx); return }
+        if (!lockHere(ctx)) { clearPending(ctx); return } // left the lock places meanwhile
         if (PlaceTracker.movingFast(ctx)) {
             alarm(ctx, now + 3 * 60_000L, pi(ctx, ACTION_RECHECK, p, adhan, end, 7102))
             return
