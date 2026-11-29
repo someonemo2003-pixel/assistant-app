@@ -114,3 +114,37 @@ class HabitReportTool : Tool {
         }
     }
 }
+
+class PrayerLockPlacesTool : Tool {
+    override val name = "prayer_lock_places"
+    override val title = "أماكن قفل الصلاة"
+    override val description =
+        "Choose where the prayer lock works. 'set' with saved place names (e.g. البيت) = lock only there; elsewhere " +
+            "(travel, outside) only an adhan notification. 'clear' = lock everywhere again. 'show' = current setting. " +
+            "Names must be saved places (save one first if missing)."
+    override val parameters = Schema.obj(
+        "action" to Schema.string("set | clear | show"),
+        "places" to Schema.string("Comma-separated saved place names, for set"),
+    )
+    override val learnable = true
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
+        val saved = com.myassistant.app.reminders.ReminderStore.get(ctx.app).places().map { it.name }
+        when (args.str("action").lowercase()) {
+            "clear" -> { Prayers.setLockPlaces(ctx.app, emptySet()); "Prayer lock works everywhere again." }
+            "set" -> {
+                val asked = args.str("places").split(',', '،').map { it.trim() }.filter { it.isNotEmpty() }
+                if (asked.isEmpty()) return@withContext "Which places? Saved places: ${saved.joinToString("، ").ifEmpty { "none" }}"
+                val found = asked.mapNotNull { a -> saved.firstOrNull { it.equals(a, true) } ?: saved.firstOrNull { it.contains(a, true) || a.contains(it, true) } }
+                val missing = asked.filter { a -> found.none { it.equals(a, true) || it.contains(a, true) || a.contains(it, true) } }
+                if (found.isEmpty()) return@withContext "None of these are saved places. Saved: ${saved.joinToString("، ").ifEmpty { "none" }}. Save the place first (when the user is there)."
+                Prayers.setLockPlaces(ctx.app, found.toSet())
+                "Prayer lock now only at: ${found.joinToString("، ")}. Elsewhere: adhan notification only." +
+                    if (missing.isNotEmpty()) " Not saved (ignored): ${missing.joinToString("، ")}." else ""
+            }
+            else -> Prayers.lockPlaces(ctx.app).let {
+                if (it.isEmpty()) "Prayer lock: everywhere." else "Prayer lock only at: ${it.joinToString("، ")}."
+            } + " Saved places: ${saved.joinToString("، ").ifEmpty { "none" }}"
+        }
+    }
+}
