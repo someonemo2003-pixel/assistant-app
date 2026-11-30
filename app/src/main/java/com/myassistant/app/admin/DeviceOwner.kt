@@ -27,7 +27,8 @@ data class BlockedApp(val name: String, val pkg: String?)
 /**
  * Full control when the app is the phone's device owner: block installing chosen apps (removed silently if they
  * get in), protect the assistant from being uninstalled, grant its own permissions, suspend apps, lock, reboot.
- * Blocking is permanent: there is no unblock and no way to give up control from the app.
+ * Blocking is permanent: there is no unblock and no way to give up control from the app. The only exception is
+ * a temporary allow (max 24 h) the user asks for; the block comes back by itself when it ends.
  */
 object DeviceOwner {
     const val ADB_COMMAND = "adb shell dpm set-device-owner com.myassistant.app/.admin.AdminReceiver"
@@ -47,6 +48,50 @@ object DeviceOwner {
     private fun save(ctx: Context, list: List<BlockedApp>) {
         // stored as "name\u0001pkg"; entries are unique per package (or per name when no package)
         prefs(ctx).edit().putStringSet("blocked", list.map { it.name + '\u0001' + (it.pkg ?: "") }.toSet()).apply()
+    }
+
+    // ---------- temporary allow (the block itself stays; it comes back on its own) ----------
+
+    const val MAX_ALLOW_HOURS = 24
+
+    private fun allowKey(b: BlockedApp) = b.pkg ?: ("name:" + b.name.lowercase())
+
+    /** Until when each blocked app is allowed (epoch ms); expired entries are dropped. */
+    fun allowances(ctx: Context): Map<String, Long> {
+        val now = System.currentTimeMillis()
+        return prefs(ctx).getStringSet("allow", emptySet()).orEmpty().mapNotNull {
+            val p = it.split('\u0001'); val until = p.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
+            if (until > now) p[0] to until else null
+        }.toMap()
+    }
+
+    fun isAllowedNow(ctx: Context, b: BlockedApp) = allowances(ctx).containsKey(allowKey(b))
+
+    /** The block list minus apps that are allowed for now: what is actually enforced. */
+    fun activeBlocked(ctx: Context): List<BlockedApp> = allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a } }
+
+    /** Allows a blocked app for some hours (max 24); after that it is removed again automatically. */
+    fun allowFor(ctx: Context, nameOrPkg: String, hours: Int): String {
+        val q = nameOrPkg.trim()
+        val pkg = knownPkg(q) ?: findInstalled(ctx, q)?.second ?: q.takeIf { it.contains('.') }
+        val list = blocked(ctx)
+        val hits = list.filter { b ->
+            (pkg != null && b.pkg == pkg) || b.name.equals(q, true) || norm(b.name) == norm(q) ||
+                (b.pkg != null && KNOWN[b.pkg]?.any { norm(it) == norm(q) } == true)
+        }
+        if (hits.isEmpty()) return "$q مش ممنوع أصلًا"
+        val h = hours.coerceIn(1, MAX_ALLOW_HOURS)
+        val until = System.currentTimeMillis() + h * 3_600_000L
+        val keep = allowances(ctx).filterKeys { k -> hits.none { allowKey(it) == k } }
+        val all = keep + hits.associate { allowKey(it) to until }
+        prefs(ctx).edit().putStringSet("allow", all.map { it.key + '\u0001' + it.value }.toSet()).apply()
+        if (isOwner(ctx)) hits.mapNotNull { it.pkg }.forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, false) } }
+        RelockWorker.schedule(ctx, h * 60L + 1)
+        val at = java.text.SimpleDateFormat("h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
+        val name = hits.first().name
+        val installedNow = hits.mapNotNull { it.pkg }.any { installed(ctx, it) }
+        return "$name مسموح لمدة $h ساعة (لحد $at)، وبعدها هيتمنع ويتشال تاني لوحده." +
+            if (!installedNow) " نزّله من المتجر دلوقتي." else ""
     }
 
     /** Finds an installed app by its name or package. */
@@ -195,7 +240,7 @@ object DeviceOwner {
 
     /** Checks every blocked package and removes any that is installed. */
     fun enforce(ctx: Context) {
-        blocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
+        activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
         if (browsersOnly(ctx)) forbiddenBrowsers(ctx).forEach { remove(ctx, it) }
     }
 
@@ -238,7 +283,7 @@ object DeviceOwner {
 
     /** What the store guard looks for: the block list + other browsers when that rule is on. */
     fun storeBlocked(ctx: Context): List<BlockedApp> =
-        blocked(ctx) + if (browsersOnly(ctx)) BROWSER_NAMES.map { BlockedApp(it, null) } else emptyList()
+        activeBlocked(ctx) + if (browsersOnly(ctx)) BROWSER_NAMES.map { BlockedApp(it, null) } else emptyList()
 
     private val lastHandled = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -262,6 +307,7 @@ object DeviceOwner {
         val list = blocked(ctx)
         val hit = list.firstOrNull { it.pkg == pkg || (it.pkg == null && ((label != null && label.equals(it.name, true)) || knownPkg(it.name) == pkg)) } ?: return
         if (hit.pkg == null) save(ctx, list - hit + hit.copy(pkg = pkg)) // learn the package for next time
+        if (isAllowedNow(ctx, hit) || isAllowedNow(ctx, hit.copy(pkg = pkg))) return // allowed for now: leave it
         remove(ctx, pkg)
         ContextCompat.getMainExecutor(ctx).execute { Toast.makeText(ctx, "${hit.name} ممنوع — اتشال", Toast.LENGTH_LONG).show() }
         runCatching { com.myassistant.app.reading.Reading.offerInstead(ctx) }
@@ -371,4 +417,21 @@ object DeviceOwner {
 
     fun reboot(ctx: Context) = isOwner(ctx) && runCatching { dpm(ctx).reboot(admin(ctx)) }.isSuccess
 
+}
+
+
+/** Puts temporarily allowed apps back under the block when their time is up. */
+class RelockWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.Worker(ctx, params) {
+    override fun doWork(): Result {
+        runCatching { DeviceOwner.enforce(applicationContext) }
+        return Result.success()
+    }
+
+    companion object {
+        fun schedule(ctx: Context, minutes: Long) {
+            val req = androidx.work.OneTimeWorkRequestBuilder<RelockWorker>()
+                .setInitialDelay(minutes, java.util.concurrent.TimeUnit.MINUTES).build()
+            androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork("relock_" + minutes / 30, androidx.work.ExistingWorkPolicy.REPLACE, req)
+        }
+    }
 }

@@ -11,7 +11,7 @@ class BlockAppTool : Tool {
     override val title = "منع برنامج"
     override val description =
         "Block an app on this phone for good (removes it now if installed, covers its install button in the store, removes it " +
-            "again if it gets installed). Blocking is permanent: there is no unblock — tell the user so if they ask to undo it. Give the app name as the user said it, and its Android package if you know it " +
+            "again if it gets installed). Blocking is permanent: there is no unblock — if they ask to undo it, offer allow_app_for (temporary, max 24 h) instead. Give the app name as the user said it, and its Android package if you know it " +
             "(e.g. TikTok = com.zhiliaoapp.musically)."
     override val parameters = Schema.obj(
         "app" to Schema.string("App name, e.g. TikTok"),
@@ -19,6 +19,24 @@ class BlockAppTool : Tool {
     )
     override suspend fun execute(args: JSONObject, ctx: ToolContext) =
         DeviceOwner.block(ctx.app, args.str("app"), args.str("package").ifBlank { null })
+}
+
+class AllowAppForTool : Tool {
+    override val name = "allow_app_for"
+    override val title = "سماح مؤقت لبرنامج"
+    override val description =
+        "Temporarily allow a BLOCKED app (e.g. Instagram for photos while travelling) for 1-24 hours. The block stays and " +
+            "comes back by itself when the time ends (the app gets removed again). Use only when the user asks for it. If the user " +
+            "gives no duration, ask how many hours."
+    override val parameters = Schema.obj(
+        "app" to Schema.string("App name as the user said it, e.g. انستا"),
+        "hours" to Schema.string("Hours to allow, 1-24"),
+        required = listOf("app", "hours"),
+    )
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val h = args.str("hours").filter { it.isDigit() }.toIntOrNull() ?: return "How many hours? (1-24)"
+        return DeviceOwner.allowFor(ctx.app, args.str("app"), h)
+    }
 }
 
 class ListBlockedTool : Tool {
@@ -29,7 +47,7 @@ class ListBlockedTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val l = DeviceOwner.blocked(ctx.app)
         val mode = if (DeviceOwner.isOwner(ctx.app)) "Device owner: ON (full control)" else "Device owner: OFF (blocking via screen service only)"
-        return mode + "\n" + (if (l.isEmpty()) "No blocked apps" else l.joinToString("\n") { "- ${it.name}" + (it.pkg?.let { p -> " ($p)" } ?: "") })
+        return mode + "\n" + (if (l.isEmpty()) "No blocked apps" else l.joinToString("\n") { "- ${it.name}" + (it.pkg?.let { p -> " ($p)" } ?: "") + (if (DeviceOwner.isAllowedNow(ctx.app, it)) " — allowed for now" else "") })
     }
 }
 
