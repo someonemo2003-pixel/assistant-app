@@ -55,6 +55,15 @@ object Smarts {
     fun isMultiStep(text: String): Boolean =
         multiStepWords.containsMatchIn(text) || text.count { it == '،' || it == ',' } >= 2
 
+    private val webWords = Regex(
+        "متصفح|موقع|الموقع|لينك|رابط|صفحة|افتحلي|افتح لي|ادخل على|ادخل ع|سجل دخول|اطلب من|احجز|www\\.|https?://|\\.com|\\.net|\\.org|\\.eg\\b|" +
+            "browser|website|site|open .*\\.(com|net|org)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /** A request that will be done on websites in Nova's browser (needs the fast brain, not long thinking). */
+    fun isWebRequest(text: String): Boolean = webWords.containsMatchIn(text)
+
     /** Extra instructions for this request, added to the system prompt. */
     fun guidance(lastUser: String): String = buildString {
         appendLine()

@@ -188,6 +188,9 @@ fun ChatScreen(vm: AppViewModel) {
                     }
                 },
                 actions = {
+                    IconButton(onClick = { vm.screen = Screen.Web }) {
+                        Icon(Icons.Filled.Language, "المتصفح", tint = MaterialTheme.colorScheme.onSurface)
+                    }
                     IconButton(onClick = { vm.newChat() }) {
                         Icon(Icons.Filled.Edit, "محادثة جديدة", tint = MaterialTheme.colorScheme.onSurface)
                     }

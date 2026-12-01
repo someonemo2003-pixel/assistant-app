@@ -67,6 +67,7 @@
       if (m.cmd == 'read') r = read();
       else if (m.cmd == 'click') r = click(m.n);
       else if (m.cmd == 'type') r = type(m.n, m.text || '', !!m.submit);
+      else if (m.cmd == 'selection') r = String(window.getSelection ? window.getSelection() : '').slice(0, 4000);
       else r = 'unknown';
     } catch (e) { r = { error: String(e) }; }
     port.postMessage({ id: m.id, result: r });

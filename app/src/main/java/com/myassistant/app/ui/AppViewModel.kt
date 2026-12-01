@@ -276,6 +276,15 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         appRows = appRows.map { if (it === row) it.copy(cat = cat) else it }
     }
 
+    /** One quick answer about a web page (Ask Nova in the browser): fast brains first. */
+    suspend fun askAboutPage(system: String, user: String): String {
+        val reply = graph.router.complete(
+            system, listOf(com.myassistant.app.core.ChatMessage(role = com.myassistant.app.core.Role.USER, text = user)), emptyList(),
+            preferred = "gemini", then = listOfNotNull(settings.effectiveAction().ifEmpty { null }),
+        )
+        return reply.text.trim()
+    }
+
     fun stop() {
         stopVoice()
         job?.cancel()

@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
             intent?.action == Intent.ACTION_VOICE_COMMAND || intent?.getBooleanExtra(EXTRA_LISTEN, false) == true
         if (listen) vm.listenRequest++
         if (intent?.getBooleanExtra("open_chats", false) == true) vm.screen = com.myassistant.app.ui.Screen.Chats
+        intent?.getStringExtra("open_screen")?.let { com.myassistant.app.ui.UiRequests.open(it) }
     }
 
     companion object {

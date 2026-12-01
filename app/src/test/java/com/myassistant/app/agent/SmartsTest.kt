@@ -45,6 +45,12 @@ class SmartsTest {
         assertTrue(Smarts.guidance("ليه الدولار بيغلى؟").contains("real thinking"))
     }
 
+    @Test fun webRequests() {
+        assertTrue(Smarts.isWebRequest("افتحلي موقع جوميا"))
+        assertTrue(Smarts.isWebRequest("ادخل على amazon.com ودوّر على سماعة"))
+        assertFalse(Smarts.isWebRequest("ليه السما زرقا"))
+    }
+
     @Test fun recoveryEscalates() {
         assertTrue(Smarts.recoveryHint(1).contains("another way"))
         assertTrue(Smarts.recoveryHint(3).contains("Stop retrying"))

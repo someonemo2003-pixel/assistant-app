@@ -227,10 +227,13 @@ class ProviderRouter(private val providers: () -> List<Pair<String, LlmProvider>
         history: List<ChatMessage>,
         tools: List<ToolSpec>,
         preferred: String? = null,
+        then: List<String> = emptyList(),
         onAttempt: (name: String, previousFailed: String?) -> Unit = { _, _ -> },
     ): ChatMessage {
         val all = providers()
-        val list = (all.filter { it.first == preferred } + all.filterNot { it.first == preferred }).map { it.second }
+        // preferred first, then the [then] ids in order, then everything else in the default order
+        val order = (listOfNotNull(preferred) + then).distinct()
+        val list = (order.mapNotNull { id -> all.firstOrNull { it.first == id } } + all.filterNot { it.first in order }).map { it.second }
         if (list.isEmpty()) throw NoProvidersException()
         val errors = mutableListOf<String>()
         var failed: String? = null
