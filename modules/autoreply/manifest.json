@@ -1,0 +1,20 @@
+{
+  "id": "autoreply",
+  "name": "الرد التلقائي على الواتساب",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم بس. أي رسالة محتاجاك انت (فلوس، مواعيد، حاجة مهمة أو زعل) بيسيبهالك ويبلّغك.",
+  "permissions": ["ai", "memory", "storage", "notify", "reply", "messages"],
+  "events": [{ "on": "message", "function": "onMessage" }],
+  "tools": [
+    {
+      "name": "autoreply_style",
+      "title": "أسلوب الرد التلقائي",
+      "description": "Save how the user wants auto replies to sound, overall or for one person (e.g. 'with my mom: respectful and warm', 'short, no emojis'). Use when the user describes their style. 'show' reads it back.",
+      "params": { "person": "Optional: whose chat this applies to; empty = everyone", "style": "The style in the user's words, or 'show'" },
+      "required": ["style"],
+      "function": "setStyle"
+    }
+  ],
+  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Save how they should sound with autoreply_style."
+}

@@ -64,7 +64,12 @@ class NotificationReader : NotificationListenerService() {
                 if (text.isEmpty()) continue
                 val sender = m.person?.name?.toString() ?: conv
                 val item = SavedNotification(0, sbn.key, sbn.packageName, app, conv, sender, text.take(1500), m.timestamp, isEmail, true, account)
-                if (store.save(item)) fresh += item
+                if (store.save(item)) {
+                    fresh += item
+                    // The user's own messages (no person, or the device user) never trigger anything.
+                    val mine = m.person == null || (style.user.name != null && m.person?.name?.toString() == style.user.name?.toString())
+                    if (alert && !mine) com.myassistant.app.modules.ModuleEvents.message(this, item, style.isGroupConversation)
+                }
             }
         } else {
             val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString()?.trim().orEmpty()

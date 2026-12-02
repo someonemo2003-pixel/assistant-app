@@ -145,6 +145,22 @@ class ModuleHost(
         override suspend fun execute(args: JSONObject, ctx: ToolContext) = runTool(l, def, args)
     }
 
+    // ---------- events ----------
+
+    /** Runs every enabled module's handler for [event] (e.g. "message") in the background. */
+    fun dispatch(event: String, payload: JSONObject) {
+        val targets = loaded.values.flatMap { l -> l.manifest.events.filter { it.on == event }.map { l to it } }
+        if (targets.isEmpty()) return
+        Thread {
+            for ((l, e) in targets) {
+                runCatching { l.script(bridge).invoke(e.function, payload.toString(), 60_000) }
+                    .onFailure { Log.w("Modules", "${l.manifest.id}.${e.function}: ${it.message}") }
+            }
+        }.start()
+    }
+
+    fun handles(event: String) = loaded.values.any { l -> l.manifest.events.any { it.on == event } }
+
     // ---------- scheduled jobs ----------
 
     /** Runs the jobs that are due (called every ~15 minutes in the background). */
@@ -209,6 +225,19 @@ class ModuleHost(
                 JSONArray(items.map { it.text }).toString()
             }
             "notify" -> if (!m.may("notify")) deny("notifications") else { notify(m, a.optString("title"), a.optString("text")); "true" }
+            "reply.allowed" -> if (!m.may("reply")) deny("replying") else
+                (com.myassistant.app.control.AutoReply.check(context, a.optString("chat"), a.optBoolean("group")) == null).toString()
+            "reply.send" -> if (!m.may("reply")) deny("replying") else ModuleScript.quote(
+                com.myassistant.app.control.AutoReply.send(context, a.optString("chat"), a.optString("text"), a.optBoolean("group"), a.optString("app", "whatsapp")),
+            )
+            "messages" -> if (!m.may("messages")) deny("reading messages") else {
+                val chat = com.myassistant.app.control.AutoReply.norm(a.optString("chat"))
+                val items = com.myassistant.app.control.NotificationStore.get(context)
+                    .query(System.currentTimeMillis() - 3 * 86_400_000L, onlyMessages = true, limit = 400)
+                    .filter { com.myassistant.app.control.AutoReply.norm(it.conversation.ifBlank { it.sender }) == chat }
+                    .sortedBy { it.time }.takeLast(a.optInt("limit", 12).coerceIn(1, 40))
+                JSONArray(items.map { JSONObject().put("sender", it.sender).put("text", it.text).put("time", it.time) }).toString()
+            }
             else -> "{\"error\":\"unknown call $name\"}"
         }
     }

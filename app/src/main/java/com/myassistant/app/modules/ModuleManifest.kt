@@ -27,6 +27,7 @@ data class ModuleManifest(
     val commands: List<CommandDef>,
     val schedules: List<ScheduleDef>,
     val prompt: String,
+    val events: List<EventDef> = emptyList(),
 ) {
     data class ToolDef(
         val name: String, val title: String, val description: String,
@@ -35,6 +36,8 @@ data class ModuleManifest(
     )
     data class CommandDef(val phrases: List<String>, val tool: String, val args: JSONObject)
     data class ScheduleDef(val function: String, val everyMinutes: Int, val at: String?)
+    /** Something that happens on the phone, e.g. "message" (a new chat message). */
+    data class EventDef(val on: String, val function: String)
 
     fun may(permission: String) = permission in permissions
     fun mayUseTool(name: String) = "tools:*" in permissions || "tools:$name" in permissions
@@ -43,7 +46,7 @@ data class ModuleManifest(
         const val API = 1
         private val ID = Regex("^[a-z][a-z0-9_-]{1,40}$")
         private val TOOL_NAME = Regex("^[a-z][a-z0-9_]{1,50}$")
-        val KNOWN_PERMISSIONS = setOf("net", "notify", "ai", "storage", "memory")
+        val KNOWN_PERMISSIONS = setOf("net", "notify", "ai", "storage", "memory", "reply", "messages")
 
         fun parse(text: String): ModuleManifest {
             val o = JSONObject(text)
@@ -74,10 +77,11 @@ data class ModuleManifest(
             val schedules = o.optJSONArray("schedules").objects().map { s ->
                 ScheduleDef(s.getString("function"), s.optInt("every_minutes", 0).coerceAtLeast(0), s.optString("at").ifBlank { null })
             }
+            val events = o.optJSONArray("events").objects().map { e -> EventDef(e.getString("on"), e.getString("function")) }
             return ModuleManifest(
                 id = id, name = o.optString("name", id), version = o.optString("version", "0"), api = api,
                 description = o.optString("description"), permissions = perms, tools = tools,
-                commands = commands, schedules = schedules, prompt = o.optString("prompt").take(1500),
+                commands = commands, schedules = schedules, prompt = o.optString("prompt").take(1500), events = events,
             )
         }
 

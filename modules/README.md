@@ -9,7 +9,8 @@
 - `main.js`: الدوال اللي `tools` و`schedules` بتنادي عليها. كل دالة بتاخد object فيه الـ params وترجع نص.
 
 ## الصلاحيات
-`net` (https بس)، `notify`، `ai`، `storage`، `memory`، و`tools:<اسم أداة>` لاستخدام أداة من النواة.
+`net` (https بس)، `notify`، `ai`، `storage`، `memory`، `messages` (آخر رسايل شات)، `reply` (رد تلقائي —
+النواة بتسمح بيه بس للناس اللي المستخدم اختارهم، وبحدود)، و`tools:<اسم أداة>` لاستخدام أداة من النواة.
 الأدوات اللي محتاجة موافقة المستخدم (إرسال، مسح، دفع) مش متاحة للقطع.
 
 ## واجهة nova.*
@@ -18,7 +19,13 @@
 - `nova.tool.call(name, args)` → نص
 - `nova.storage.get(key)` / `nova.storage.set(key, value)` (لكل قطعة لوحدها)
 - `nova.memory.search(query, n)` → مصفوفة نصوص
+- `nova.messages.recent(chat, n)` → `[{sender, text, time}]`
+- `nova.reply.allowed(chat, group)` / `nova.reply.send(chat, text, group, app)`
 - `nova.notify(title, text)` ، `nova.log(text)` ، `nova.now()`
+
+## events (من v4.1)
+`"events": [{"on": "message", "function": "onMessage"}]`: الدالة بتاخد `{app, pkg, chat, sender, text, group, time}`
+لما توصل رسالة جديدة (بعد 20 ثانية سكوت في نفس الشات).
 
 ## commands
 عبارات جاهزة (`phrases`) بتشغّل أداة بـ `args` ثابتة فورًا من غير مودل، والنتيجة بتظهر للمستخدم زي ما هي.

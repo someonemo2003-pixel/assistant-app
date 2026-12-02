@@ -119,7 +119,7 @@ class AppGraph(context: Context) {
         com.myassistant.app.prayer.PrayedTool(), com.myassistant.app.prayer.PrayerLockPlacesTool(), com.myassistant.app.prayer.PrayerReportTool(),
         com.myassistant.app.prayer.LogHabitTool(), com.myassistant.app.prayer.HabitReportTool(), com.myassistant.app.reading.ReadingReportTool(),
         com.myassistant.app.focus.FocusAddTool(), com.myassistant.app.focus.FocusListTool(), com.myassistant.app.focus.FocusRemoveTool(),
-        ReadNotificationsTool(), MissedMessagesTool(), ReplyNotificationTool(), com.myassistant.app.control.SendWhatsAppTool(), ClearNotificationsTool(), NotificationAlertTool(),
+        ReadNotificationsTool(), MissedMessagesTool(), ReplyNotificationTool(), com.myassistant.app.control.AutoReplyTool(), com.myassistant.app.control.SendWhatsAppTool(), ClearNotificationsTool(), NotificationAlertTool(),
         FindContactTool(), CallTool(), SendSmsTool(), ReadSmsTool(), RecentCallsTool(),
         ListEventsTool(), AddEventTool(), LocationTool(),
         ListFilesTool(), SearchFilesTool(), ReadFileTool(), OpenFileTool(),
