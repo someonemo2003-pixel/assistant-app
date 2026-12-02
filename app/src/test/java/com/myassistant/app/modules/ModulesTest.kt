@@ -30,6 +30,17 @@ class ModulesTest {
         assertEquals(60, m.schedules.single().everyMinutes)
     }
 
+    @Test fun parsesSettings() {
+        val m = ModuleManifest.parse(java.io.File("../modules/autoreply/manifest.json").readText())
+        val keys = m.settings.map { it.key }
+        assertTrue("on" in keys && "people" in keys && "away" in keys)
+        val away = m.settings.first { it.key == "away" }
+        assertEquals("auto_reply.away", away.bind)
+        assertEquals(listOf("from", "to", "days", "text", "scope"), away.fields.map { it.key })
+        assertEquals("think", m.settings.first { it.key == "mode" }.default)
+        assertEquals("message", m.events.single().on)
+    }
+
     @Test(expected = IllegalArgumentException::class) fun rejectsBadId() {
         ModuleManifest.parse("""{"id":"../x"}""")
     }

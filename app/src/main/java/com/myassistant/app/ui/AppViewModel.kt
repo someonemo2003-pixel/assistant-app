@@ -25,7 +25,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules }
+enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -36,6 +36,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val tools = graph.tools
     val modules = graph.modules
     val moduleUpdater = graph.moduleUpdater
+    /** Which module's settings page is open. */
+    var moduleSettingsId by mutableStateOf<String?>(null)
     val settings = graph.settings
     val meaningState = graph.meaning.state
 

@@ -22,7 +22,7 @@ import com.myassistant.app.ui.theme.AppBackdrop
 @Composable
 fun AppRoot(vm: AppViewModel = viewModel()) {
     BackHandler(enabled = vm.screen != Screen.Chat) {
-        vm.screen = Screen.Chat
+        vm.screen = if (vm.screen == Screen.ModuleSettings) Screen.Modules else Screen.Chat
     }
 
     Box(Modifier.fillMaxSize()) {
@@ -43,6 +43,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 Screen.Browser -> BrowserScreen(vm)
                 Screen.Web -> WebScreen(vm)
                 Screen.Modules -> ModulesScreen(vm)
+                Screen.ModuleSettings -> ModuleSettingsScreen(vm)
             }
         }
     }

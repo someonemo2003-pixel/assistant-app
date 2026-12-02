@@ -28,7 +28,18 @@ data class ModuleManifest(
     val schedules: List<ScheduleDef>,
     val prompt: String,
     val events: List<EventDef> = emptyList(),
+    val settings: List<SettingDef> = emptyList(),
 ) {
+    /**
+     * One field on the module's settings page. type: toggle | text | textarea | choice | list | time | days | items.
+     * options (choice): "value:label". fields (items): the sub-fields of each row. bind: a core setting the field
+     * edits directly (see ModuleHost.BINDINGS) instead of the module's own storage.
+     */
+    data class SettingDef(
+        val key: String, val type: String, val label: String, val help: String,
+        val options: List<Pair<String, String>>, val fields: List<SettingDef>, val bind: String?, val default: Any?,
+    )
+
     data class ToolDef(
         val name: String, val title: String, val description: String,
         val params: Map<String, String>, val required: List<String>, val function: String,
@@ -78,10 +89,25 @@ data class ModuleManifest(
                 ScheduleDef(s.getString("function"), s.optInt("every_minutes", 0).coerceAtLeast(0), s.optString("at").ifBlank { null })
             }
             val events = o.optJSONArray("events").objects().map { e -> EventDef(e.getString("on"), e.getString("function")) }
+            val settings = o.optJSONArray("settings").objects().mapNotNull { parseSetting(it) }
             return ModuleManifest(
                 id = id, name = o.optString("name", id), version = o.optString("version", "0"), api = api,
                 description = o.optString("description"), permissions = perms, tools = tools,
-                commands = commands, schedules = schedules, prompt = o.optString("prompt").take(1500), events = events,
+                commands = commands, schedules = schedules, prompt = o.optString("prompt").take(1500), events = events, settings = settings,
+            )
+        }
+
+        val SETTING_TYPES = setOf("toggle", "text", "textarea", "choice", "list", "time", "days", "items")
+
+        private fun parseSetting(o: JSONObject): SettingDef? {
+            val key = o.optString("key").takeIf { it.matches(Regex("^[a-z][a-z0-9_]{0,40}$")) } ?: return null
+            val type = o.optString("type").takeIf { it in SETTING_TYPES } ?: return null
+            return SettingDef(
+                key = key, type = type, label = o.optString("label", key), help = o.optString("help"),
+                options = o.optJSONArray("options").strings().map { it.substringBefore(':') to it.substringAfter(':', it) },
+                fields = if (type == "items") o.optJSONArray("fields").objects().mapNotNull { parseSetting(it) }.filter { it.type != "items" } else emptyList(),
+                bind = o.optString("bind").ifBlank { null },
+                default = if (o.has("default")) o.get("default") else null,
             )
         }
 

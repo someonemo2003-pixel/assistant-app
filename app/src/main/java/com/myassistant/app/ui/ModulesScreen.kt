@@ -125,6 +125,9 @@ fun ModulesScreen(vm: AppViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                     }
                     m.error?.let { Text("فيها مشكلة: $it", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
+                    if (m.manifest.settings.isNotEmpty() && m.enabled) {
+                        TextButton(onClick = { vm.moduleSettingsId = m.manifest.id; vm.screen = Screen.ModuleSettings }) { Text("الإعدادات") }
+                    }
                     if (m.canRollBack) {
                         TextButton(onClick = {
                             status = if (vm.moduleUpdater.rollback(m.manifest.id)) "رجعت ${m.manifest.name} للنسخة اللي قبلها" else "مفيش نسخة قديمة"

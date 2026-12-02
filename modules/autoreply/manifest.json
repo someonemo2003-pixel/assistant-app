@@ -1,20 +1,114 @@
 {
   "id": "autoreply",
   "name": "الرد التلقائي على الواتساب",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "api": 1,
-  "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم بس. أي رسالة محتاجاك انت (فلوس، مواعيد، حاجة مهمة أو زعل) بيسيبهالك ويبلّغك.",
-  "permissions": ["ai", "memory", "storage", "notify", "reply", "messages"],
-  "events": [{ "on": "message", "function": "onMessage" }],
+  "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، وبيفكر قبل ما يرد. وكمان ردود جاهزة في أوقات معينة (نوم، شغل، صلاة). أي رسالة محتاجاك انت بيسيبهالك ويبلّغك.",
+  "permissions": [
+    "ai",
+    "memory",
+    "storage",
+    "notify",
+    "reply",
+    "messages"
+  ],
+  "events": [
+    {
+      "on": "message",
+      "function": "onMessage"
+    }
+  ],
   "tools": [
     {
       "name": "autoreply_style",
       "title": "أسلوب الرد التلقائي",
       "description": "Save how the user wants auto replies to sound, overall or for one person (e.g. 'with my mom: respectful and warm', 'short, no emojis'). Use when the user describes their style. 'show' reads it back.",
-      "params": { "person": "Optional: whose chat this applies to; empty = everyone", "style": "The style in the user's words, or 'show'" },
-      "required": ["style"],
+      "params": {
+        "person": "Optional: whose chat this applies to; empty = everyone",
+        "style": "The style in the user's words, or 'show'"
+      },
+      "required": [
+        "style"
+      ],
       "function": "setStyle"
     }
   ],
-  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Save how they should sound with autoreply_style."
+  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Save how they should sound with autoreply_style.",
+  "settings": [
+    {
+      "key": "on",
+      "type": "toggle",
+      "label": "تشغيل الرد التلقائي",
+      "bind": "auto_reply.on"
+    },
+    {
+      "key": "people",
+      "type": "list",
+      "label": "الناس اللي نوفا يرد عليهم",
+      "help": "اكتب الاسم زي ما هو في الواتساب. الجروب لازم اسمه بالظبط.",
+      "bind": "auto_reply.people"
+    },
+    {
+      "key": "mode",
+      "type": "choice",
+      "label": "طريقة الرد",
+      "options": [
+        "think:يفكر قبل ما يرد (أدق، أبطأ شوية)",
+        "fast:سريع"
+      ],
+      "default": "think"
+    },
+    {
+      "key": "style",
+      "type": "textarea",
+      "label": "أسلوبك في الكلام",
+      "help": "مثلًا: ردودي قصيرة، بهزر مع صحابي، من غير إيموجي. وتقدر تقول لنوفا في الشات أسلوبك مع شخص معيّن.",
+      "default": ""
+    },
+    {
+      "key": "away",
+      "type": "items",
+      "label": "ردود جاهزة في أوقات معينة",
+      "help": "في الوقت ده نوفا يبعت الرد ده مرة واحدة لكل شخص، من غير تفكير.",
+      "bind": "auto_reply.away",
+      "fields": [
+        {
+          "key": "from",
+          "type": "time",
+          "label": "من الساعة"
+        },
+        {
+          "key": "to",
+          "type": "time",
+          "label": "لحد الساعة"
+        },
+        {
+          "key": "days",
+          "type": "days",
+          "label": "الأيام (لو مختارتش = كل يوم)"
+        },
+        {
+          "key": "text",
+          "type": "textarea",
+          "label": "الرد"
+        },
+        {
+          "key": "scope",
+          "type": "choice",
+          "label": "يتبعت لمين",
+          "options": [
+            "list:الناس اللي في القايمة بس",
+            "all:أي حد يكلمني (مش جروبات)"
+          ],
+          "default": "list"
+        }
+      ]
+    },
+    {
+      "key": "notify_skips",
+      "type": "toggle",
+      "label": "بلّغني بالرسايل اللي محتاجاني",
+      "default": true
+    }
+  ]
 }

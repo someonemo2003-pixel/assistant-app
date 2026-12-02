@@ -145,6 +145,32 @@ class ModuleHost(
         override suspend fun execute(args: JSONObject, ctx: ToolContext) = runTool(l, def, args)
     }
 
+    // ---------- settings ----------
+
+    fun manifest(id: String): ModuleManifest? = _list.value.firstOrNull { it.manifest.id == id }?.manifest
+
+    private fun modulePrefs(id: String) = context.getSharedPreferences("module_$id", Context.MODE_PRIVATE)
+
+    /** A setting's value as JSON text (bound core settings come from the core). */
+    fun settingJson(id: String, key: String): String {
+        val def = manifest(id)?.settings?.firstOrNull { it.key == key } ?: return "null"
+        def.bind?.let { b ->
+            if (b.startsWith("auto_reply.") && manifest(id)?.may("reply") != true) return "null"
+            return BINDINGS[b]?.first?.invoke(context) ?: "null"
+        }
+        return modulePrefs(id).getString("setting:$key", null)
+            ?: def.default?.let { if (it is String) ModuleScript.quote(it) else it.toString() } ?: "null"
+    }
+
+    fun setSetting(id: String, key: String, json: String) {
+        val def = manifest(id)?.settings?.firstOrNull { it.key == key } ?: return
+        def.bind?.let { b ->
+            if (b.startsWith("auto_reply.") && manifest(id)?.may("reply") != true) return
+            BINDINGS[b]?.second?.invoke(context, json); return
+        }
+        modulePrefs(id).edit().putString("setting:$key", json).apply()
+    }
+
     // ---------- events ----------
 
     /** Runs every enabled module's handler for [event] (e.g. "message") in the background. */
@@ -225,6 +251,9 @@ class ModuleHost(
                 JSONArray(items.map { it.text }).toString()
             }
             "notify" -> if (!m.may("notify")) deny("notifications") else { notify(m, a.optString("title"), a.optString("text")); "true" }
+            "settings.get" -> settingJson(id, a.optString("key"))
+            "reply.away" -> if (!m.may("reply")) deny("replying") else
+                com.myassistant.app.control.AutoReply.awayReply(context, a.optString("chat"), a.optBoolean("group"))?.let { ModuleScript.quote(it) } ?: "null"
             "reply.allowed" -> if (!m.may("reply")) deny("replying") else
                 (com.myassistant.app.control.AutoReply.check(context, a.optString("chat"), a.optBoolean("group")) == null).toString()
             "reply.send" -> if (!m.may("reply")) deny("replying") else ModuleScript.quote(
@@ -298,6 +327,30 @@ class ModuleHost(
 
     companion object {
         private const val CHANNEL = "modules"
+
+        /** Core settings a module's settings page may show and edit (read, write as JSON text). */
+        val BINDINGS: Map<String, Pair<(Context) -> String, (Context, String) -> Unit>> = mapOf(
+            "auto_reply.on" to Pair(
+                { c -> com.myassistant.app.control.AutoReply.enabled(c).toString() },
+                { c, v -> com.myassistant.app.control.AutoReply.setEnabled(c, v.trim() == "true") },
+            ),
+            "auto_reply.people" to Pair(
+                { c -> JSONArray(com.myassistant.app.control.AutoReply.people(c)).toString() },
+                { c, v ->
+                    val want = runCatching { JSONArray(v) }.getOrNull()?.let { a -> (0 until a.length()).map { a.optString(it).trim() } }
+                        ?.filter { it.isNotEmpty() } ?: return@Pair
+                    com.myassistant.app.control.AutoReply.people(c).forEach { com.myassistant.app.control.AutoReply.remove(c, it) }
+                    want.forEach { com.myassistant.app.control.AutoReply.add(c, it) }
+                },
+            ),
+            "auto_reply.away" to Pair(
+                { c -> JSONArray(com.myassistant.app.control.AutoReply.awayRules(c)).toString() },
+                { c, v ->
+                    val rules = runCatching { JSONArray(v) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: return@Pair
+                    com.myassistant.app.control.AutoReply.setAwayRules(c, rules)
+                },
+            ),
+        )
 
         /** Loose Arabic/English matching for ready-made commands. */
         fun normalize(s: String): String = s.lowercase()

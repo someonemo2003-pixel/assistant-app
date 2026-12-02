@@ -50,9 +50,69 @@ object AutoReply {
         return people(ctx).any { p -> val n = norm(p).split(' ').filter { it.isNotEmpty() }; n.isNotEmpty() && words.containsAll(n) }
     }
 
+    // ---------- ready-made replies at set times ("away") ----------
+
+    /** Rules: {from:"23:00", to:"07:00", days:["sat",…] (empty = every day), text:"…", scope:"list"|"all"}. */
+    fun awayRules(ctx: Context): List<JSONObject> =
+        runCatching { JSONArray(prefs(ctx).getString("away", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrDefault(emptyList())
+
+    fun setAwayRules(ctx: Context, rules: List<JSONObject>) = prefs(ctx).edit().putString("away", JSONArray(rules).toString()).apply()
+
+    private val DAY_KEYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat") // Calendar.SUNDAY = 1
+
+    private fun minutes(hhmm: String): Int? {
+        val p = hhmm.trim().split(':')
+        val h = p.getOrNull(0)?.toIntOrNull() ?: return null
+        val m = p.getOrNull(1)?.toIntOrNull() ?: 0
+        return if (h in 0..23 && m in 0..59) h * 60 + m else null
+    }
+
+    /** The rule active now and when its current window started, or null. */
+    fun activeAway(ctx: Context, now: Long = System.currentTimeMillis()): Pair<JSONObject, Long>? {
+        val cal = java.util.Calendar.getInstance().apply { timeInMillis = now }
+        val nowMin = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE)
+        val today = DAY_KEYS[cal.get(java.util.Calendar.DAY_OF_WEEK) - 1]
+        val yesterday = DAY_KEYS[(cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7]
+        for (r in awayRules(ctx)) {
+            val text = r.optString("text").trim()
+            val from = minutes(r.optString("from")) ?: continue
+            val to = minutes(r.optString("to")) ?: continue
+            if (text.isEmpty() || from == to) continue
+            val days = r.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optString(it).lowercase() } }.orEmpty()
+            fun dayOk(d: String) = days.isEmpty() || d in days
+            val (inside, startDay, startOffset) = if (from < to) {
+                Triple(nowMin in from until to && dayOk(today), 0, from)
+            } else if (nowMin >= from) {
+                Triple(dayOk(today), 0, from) // e.g. 23:00 → midnight, started today
+            } else {
+                Triple(nowMin < to && dayOk(yesterday), -1, from) // after midnight, started yesterday
+            }
+            if (!inside) continue
+            val start = (cal.clone() as java.util.Calendar).apply {
+                add(java.util.Calendar.DAY_OF_MONTH, startDay)
+                set(java.util.Calendar.HOUR_OF_DAY, startOffset / 60); set(java.util.Calendar.MINUTE, startOffset % 60)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+            return r to start
+        }
+        return null
+    }
+
+    /** The ready-made reply to send to this chat now, or null (once per chat per time window). */
+    fun awayReply(ctx: Context, conversation: String, group: Boolean): String? {
+        if (!enabled(ctx) || group) return null
+        val (rule, start) = activeAway(ctx) ?: return null
+        if (rule.optString("scope", "list") != "all" && !listed(ctx, conversation)) return null
+        if (prefs(ctx).getLong("away_" + norm(conversation), 0) >= start) return null
+        return rule.optString("text").trim()
+    }
+
     /** Whether a reply to this chat would be allowed right now (and why not). */
-    fun check(ctx: Context, conversation: String, group: Boolean): String? {
+    fun check(ctx: Context, conversation: String, group: Boolean, text: String? = null): String? {
         if (!enabled(ctx)) return "auto replies are off"
+        // A ready-made "away" reply may go to anyone the rule covers — but only its exact text, once per window.
+        val away = awayReply(ctx, conversation, group)
+        if (away != null && text != null && text.trim() == away) return null
         if (!listed(ctx, conversation)) return "this chat isn't on the user's list"
         if (group && people(ctx).none { norm(it) == norm(conversation) }) return "groups need to be listed by their exact name"
         val p = prefs(ctx)
@@ -66,7 +126,8 @@ object AutoReply {
 
     /** Sends through the notification's Reply box. Returns a result line. */
     fun send(ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp"): String {
-        check(ctx, conversation, group)?.let { return "Not sent: $it." }
+        check(ctx, conversation, group, text)?.let { return "Not sent: $it." }
+        val isAway = awayReply(ctx, conversation, group) == text.trim()
         val msg = text.trim().take(600)
         if (msg.isEmpty()) return "Not sent: empty."
         val reader = NotificationReader.current ?: return "Not sent: notification access is off."
@@ -86,7 +147,8 @@ object AutoReply {
         val times = (p.getString("t_$key", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.filter { now - it < 3_600_000L } + now)
         val log = JSONArray(p.getString("log", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             .plus(JSONObject().put("to", conversation).put("text", msg).put("at", now)).takeLast(40)
-        p.edit().putString("t_$key", times.joinToString(",")).putString("log", JSONArray(log).toString()).apply()
+        p.edit().putString("t_$key", times.joinToString(",")).putString("log", JSONArray(log).toString())
+            .apply { if (isAway) putLong("away_$key", now) }.apply()
         return "Sent to $conversation."
     }
 

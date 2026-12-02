@@ -140,7 +140,9 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
                 set: function (key, value) { return __j('storage.set', { key: key, value: value === undefined ? null : value }); }
               },
               memory: { search: function (q, n) { return __j('memory', { query: String(q), limit: n || 8 }); } },
+              settings: { get: function (key) { return __j('settings.get', { key: String(key) }); } },
               reply: {
+                away: function (chat, group) { return __j('reply.away', { chat: String(chat), group: !!group }); },
                 allowed: function (chat, group) { return __j('reply.allowed', { chat: String(chat), group: !!group }); },
                 send: function (chat, text, group, app) { return __j('reply.send', { chat: String(chat), text: String(text), group: !!group, app: app || 'whatsapp' }); }
               },
