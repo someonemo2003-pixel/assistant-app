@@ -37,7 +37,9 @@ class ModulesTest {
         val away = m.settings.first { it.key == "away" }
         assertEquals("auto_reply.away", away.bind)
         assertEquals(listOf("from", "to", "days", "text", "scope"), away.fields.map { it.key })
-        assertEquals("think", m.settings.first { it.key == "mode" }.default)
+        assertEquals("fast", m.settings.first { it.key == "mode" }.default)
+        assertEquals("model", m.settings.first { it.key == "model" }.type)
+        assertEquals(2.0, m.events.single().settleSeconds, 0.0)
         assertEquals("message", m.events.single().on)
     }
 
