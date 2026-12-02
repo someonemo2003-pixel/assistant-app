@@ -6,7 +6,8 @@ import org.junit.Test
 
 class SlashCommandsTest {
     @Test fun suggestsWhileTyping() {
-        assertEquals(5, SlashCommands.matching("/").size)
+        assertEquals(SlashCommands.all.size, SlashCommands.matching("/").size)
+        assertEquals("/modules", SlashCommands.matching("/mod").first().command)
         assertEquals("/extension", SlashCommands.matching("/ext").first().command)
         assertEquals("/blockapps", SlashCommands.matching("/blo").first().command)
         assertTrue(SlashCommands.matching("/xyz").isEmpty())
