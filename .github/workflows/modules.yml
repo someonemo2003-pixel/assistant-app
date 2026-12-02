@@ -1,0 +1,50 @@
+name: Publish modules
+
+# Any change under modules/ is signed and published to the modules-dist branch, which Nova checks for updates.
+# No APK is built: phones pick the change up within a few hours (or at once from /modules).
+on:
+  push:
+    branches: [main]
+    paths: ['modules/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: modules
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check the modules' JavaScript parses
+        run: |
+          for f in modules/*/main.js; do node --check "$f"; done
+
+      - name: Sign
+        id: sign
+        env:
+          NOVA_MODULES_KEY: ${{ secrets.NOVA_MODULES_KEY }}
+        run: |
+          if [ -z "$NOVA_MODULES_KEY" ]; then
+            echo "::warning::NOVA_MODULES_KEY secret is missing: modules were checked but not published."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pip install --quiet cryptography
+          python3 scripts/sign_modules.py
+
+      - name: Publish to modules-dist
+        if: steps.sign.outputs.skip != '1'
+        run: |
+          cd dist
+          git init -q -b modules-dist
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Modules from ${GITHUB_SHA::7}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${GITHUB_REPOSITORY}.git" modules-dist

@@ -6,6 +6,8 @@ on:
   push:
     branches: [main]
     tags: ['v*']
+    # Module changes don't need an APK: they're signed and published by modules.yml.
+    paths-ignore: ['modules/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml']
   workflow_dispatch:
 
 permissions:

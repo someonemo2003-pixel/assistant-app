@@ -23,3 +23,13 @@
 # Room (used by WorkManager) creates its databases by reflection with the no-argument constructor.
 # The stricter R8 in AGP 9 removed it, so the app crashed on start: keep it.
 -keep class * extends androidx.room.RoomDatabase { <init>(); }
+
+# Modules run JavaScript on Rhino, which finds its own classes by reflection. Keep it whole and quiet its
+# optional references to Java desktop APIs that Android doesn't have.
+-keep class org.mozilla.javascript.** { *; }
+-keep class org.mozilla.classfile.** { *; }
+-dontwarn org.mozilla.javascript.**
+-dontwarn org.mozilla.classfile.**
+-dontwarn java.beans.**
+-dontwarn javax.script.**
+-dontwarn jdk.dynalink.**

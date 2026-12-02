@@ -1,0 +1,23 @@
+{
+  "id": "rates",
+  "name": "أسعار العملات",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "سعر الدولار واليورو وأي عملة بالجنيه أو بأي عملة تانية، من غير مودل.",
+  "permissions": ["net", "storage"],
+  "tools": [
+    {
+      "name": "exchange_rate",
+      "title": "سعر العملة",
+      "description": "Current exchange rate between two currencies (ISO codes like USD, EUR, SAR, EGP), optionally converting an amount. Use for any currency price question.",
+      "params": { "from": "Currency code, e.g. USD", "to": "Currency code, default EGP", "amount": "Optional amount to convert" },
+      "required": ["from"],
+      "function": "exchangeRate"
+    }
+  ],
+  "commands": [
+    { "phrases": ["سعر الدولار", "الدولار بكام", "الدولار النهارده", "سعر الدولار النهارده"], "tool": "exchange_rate", "args": { "from": "USD", "to": "EGP" } },
+    { "phrases": ["سعر اليورو", "اليورو بكام"], "tool": "exchange_rate", "args": { "from": "EUR", "to": "EGP" } },
+    { "phrases": ["سعر الريال السعودي", "الريال بكام"], "tool": "exchange_rate", "args": { "from": "SAR", "to": "EGP" } }
+  ]
+}

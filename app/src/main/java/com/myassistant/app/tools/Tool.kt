@@ -93,10 +93,19 @@ fun ToolContext.has(perms: List<String>) = perms.all {
     androidx.core.content.ContextCompat.checkSelfPermission(app, it) == android.content.pm.PackageManager.PERMISSION_GRANTED
 }
 
-class ToolRegistry(val all: List<Tool>) {
-    private val byName = all.associateBy { it.name }
+/** Nova's tools: the core ones ([base]) plus tools added by modules ([setExtra]), which can change at run time. */
+class ToolRegistry(val base: List<Tool>) {
+    @Volatile private var extra: List<Tool> = emptyList()
+    @Volatile private var byName: Map<String, Tool> = base.associateBy { it.name }
+    val all: List<Tool> get() = base + extra
     operator fun get(name: String): Tool? = byName[name]
     fun specs(): List<ToolSpec> = all.map { ToolSpec(it.name, it.description, it.parameters) }
+
+    fun setExtra(tools: List<Tool>) {
+        val core = base.map { it.name }.toSet()
+        extra = tools.filter { it.name !in core }
+        byName = (base + extra).associateBy { it.name }
+    }
 }
 
 /** Tiny helper to write argument schemas that both Gemini and OpenAI-style APIs accept. */

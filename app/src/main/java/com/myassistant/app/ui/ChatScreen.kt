@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.GraphicEq
@@ -481,6 +482,7 @@ private fun SlashSuggestions(input: String, onPick: (String) -> Unit) {
                             "/blockapps" -> Icons.Filled.Lock
                             "/update" -> Icons.Filled.Refresh
                             "/extension" -> Icons.Filled.Language
+                            "/modules" -> Icons.Filled.Extension
                             "/tasks" -> Icons.Filled.CheckCircle
                             "/web" -> Icons.Filled.Search
                             else -> Icons.Filled.Edit

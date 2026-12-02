@@ -27,6 +27,8 @@ class Agent(
     private val memory: MemoryStore,
     private val toolContext: ToolContext,
     private val learnFromAi: () -> Boolean,
+    private val modules: com.myassistant.app.modules.ModuleHost? = null,
+    private val dispatcher: Dispatcher? = null,
 ) {
 
     private val fastBrain = FastBrain(tools, toolContext)
@@ -59,16 +61,41 @@ class Agent(
             }
         }
 
-        // 2) Cloud AI for everything else.
-        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) + when (mode) {
+        // 1b) A module's ready-made command (e.g. "سعر الدولار") → run it directly, no AI.
+        if (!corrected && mode != ChatMode.TALK && history.lastOrNull()?.role == Role.USER) {
+            modules?.matchCommand(lastUser)?.let { hit ->
+                AgentStatus.set(hit.tool.title + "…")
+                val result = modules.run(hit)
+                if (!result.startsWith("Error")) {
+                    val msg = ChatMessage(role = Role.ASSISTANT, text = result, providerName = "⚡ ${hit.module.manifest.name}")
+                    history += msg
+                    emit(msg)
+                    return
+                }
+            }
+        }
+
+        // 2) Cloud AI for everything else. The manager picks the kind of request, the model and the tools.
+        val kind = when (mode) {
+            ChatMode.TALK -> Dispatcher.Kind.CHAT
+            ChatMode.PHONE -> Dispatcher.Kind.PHONE
+            else -> dispatcher?.classify(lastUser) ?: Dispatcher.Kind.CHAT
+        }
+        val moduleLines = modules?.promptLines().orEmpty()
+        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) +
+            (if (moduleLines.isNotBlank()) "\nFROM YOUR MODULES:\n$moduleLines\n" else "") + when (mode) {
             ChatMode.TALK -> "\n- MODE: the user chose \"just talk\". Only converse and answer; do not operate the phone, apps, the terminal or OpenCode. You may only remember or look up memories and past chats."
             ChatMode.PHONE -> "\n- MODE: the user chose \"phone\": carry out the request on the phone with your tools (not OpenCode)."
             else -> ""
         }
-        val specs = when (mode) {
+        val usedBefore = history.filter { it.role == Role.TOOL }.mapNotNull { it.toolName }.toSet()
+        val picked = if (mode == ChatMode.AUTO) {
+            runCatching { dispatcher?.pickTools(lastUser, kind, tools.all, usedBefore) }.getOrNull()
+        } else null
+        var specs = when (mode) {
             ChatMode.TALK -> tools.specs().filter { it.name in TALK_TOOLS }
             ChatMode.PHONE -> tools.specs().filter { !it.name.startsWith("opencode") }
-            else -> tools.specs()
+            else -> picked?.plus(FIND_TOOLS) ?: tools.specs()
         }
 
         val actions = mutableListOf<Pair<com.myassistant.app.core.ToolCall, String>>()
@@ -82,13 +109,23 @@ class Agent(
         var usedWeb = Smarts.isWebRequest(lastUser)
         val failures = mutableMapOf<String, Int>()
         repeat(MAX_STEPS) {
-            // Talking → the chat brain; operating the phone → the (faster) action brain.
-            val fast = usedScreen || usedWeb || mode == ChatMode.PHONE
-            val preferred = (if (fast) settings.effectiveAction() else settings.effectiveChat()).ifEmpty { null }
-            val then = if (fast) listOf("gemini") else emptyList()
-            val reply = router.complete(system, trimmed(history), specs, preferred, then) { name, failedBefore ->
-                AgentStatus.set(if (failedBefore != null) "$failedBefore مردش، بجرّب $name…" else "بيفكّر ($name)…")
+            // The kind can change mid-task: once it operates the screen or a site, the fast brains take over.
+            val stepKind = when {
+                usedScreen -> Dispatcher.Kind.PHONE
+                usedWeb -> Dispatcher.Kind.WEB
+                else -> kind
             }
+            val chatBrain = settings.effectiveChat()
+            val actionBrain = settings.effectiveAction()
+            val order = dispatcher?.order(stepKind, chatBrain, actionBrain, router.ids()) ?: run {
+                val fast = stepKind == Dispatcher.Kind.PHONE || stepKind == Dispatcher.Kind.WEB
+                listOfNotNull((if (fast) actionBrain else chatBrain).ifEmpty { null }) + if (fast) listOf("gemini") else emptyList()
+            }
+            val reply = router.complete(system, trimmed(history), specs, order.firstOrNull(), order.drop(1)) { name, failedBefore ->
+                AgentStatus.set(if (failedBefore != null) "$failedBefore مردش، بجرّب $name…" else "بيفكّر ($name)…")
+                if (failedBefore != null) router.idOf(failedBefore)?.let { dispatcher?.record(stepKind, it, ok = false) }
+            }
+            reply.providerName?.let { n -> router.idOf(n)?.let { dispatcher?.record(stepKind, it, ok = true) } }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])
             history += reply
             emit(reply)
@@ -108,6 +145,19 @@ class Agent(
             if (reply.toolCalls.any { it.name.startsWith("web_") && it.name != "web_search" }) usedWeb = true
 
             for (call in reply.toolCalls) {
+                if (call.name == FIND_TOOLS.name) {
+                    val q = runCatching { JSONObject(call.argsJson).optString("need") }.getOrDefault("")
+                    val found = findTools(q).filter { f -> specs.none { it.name == f.name } }
+                    specs = specs + found
+                    val msg = ChatMessage(
+                        role = Role.TOOL, toolCallId = call.id, toolName = call.name,
+                        text = if (found.isEmpty()) "No other tools match. Available now: ${specs.joinToString { it.name }}"
+                        else "Now available: " + found.joinToString("; ") { "${it.name}: ${it.description.take(120)}" },
+                    )
+                    history += msg
+                    emit(msg)
+                    continue
+                }
                 val tool = tools[call.name]
                 tool?.takeIf { it.background }?.let { AgentStatus.set("بيشتغل…") }
                 tool?.takeUnless { it.background }?.let { t ->
@@ -169,6 +219,17 @@ class Agent(
         history += wrap
         emit(wrap)
         logAi(lastUser, actions, wrap.text, startedAt, usedScreen)
+    }
+
+    /** Tools whose name/title/description share words with [need] (for find_tools). */
+    private fun findTools(need: String): List<com.myassistant.app.ai.ToolSpec> {
+        val words = need.lowercase().split(Regex("[^\\p{L}\\p{N}_]+")).filter { it.length >= 3 }
+        if (words.isEmpty()) return emptyList()
+        return tools.all.map { t ->
+            val hay = (t.name.replace('_', ' ') + " " + t.title + " " + t.description).lowercase()
+            t to words.count { hay.contains(it) }
+        }.filter { it.second > 0 }.sortedByDescending { it.second }.take(8)
+            .map { (t, _) -> com.myassistant.app.ai.ToolSpec(t.name, t.description, t.parameters) }
     }
 
     /** Notes how the big brain handled a request (for the nightly teacher). */
@@ -323,6 +384,12 @@ class Agent(
         const val TOOL_KEEP_CHARS = 300
         const val RECAP_CHARS = 2_500
         const val ALWAYS_INCLUDE = 30
+        val FIND_TOOLS = com.myassistant.app.ai.ToolSpec(
+            "find_tools",
+            "You only see the tools related to this request. If you need one that isn't listed (e.g. alarms, calls, " +
+                "expenses, files, settings), call this with what you need; the matching tools become available next step.",
+            com.myassistant.app.tools.Schema.obj("need" to com.myassistant.app.tools.Schema.string("What you need to do, in a few words"), required = listOf("need")),
+        )
         val CORE_CATEGORIES = setOf("personal", "people", "preferences")
         const val CORE_LIMIT = 12
     }

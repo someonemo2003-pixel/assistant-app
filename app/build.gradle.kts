@@ -102,7 +102,10 @@ dependencies {
     implementation("com.sun.mail:android-activation:1.6.7")
     implementation("androidx.work:work-runtime-ktx:2.10.0")
 
+    // Modules: sandboxed JavaScript engine (pure Java, runs interpreted on Android).
+    implementation("org.mozilla:rhino:1.7.15")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
     // Desktop ONNX Runtime so CI can check the on-device model code on a normal computer.
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.22.0")
 }

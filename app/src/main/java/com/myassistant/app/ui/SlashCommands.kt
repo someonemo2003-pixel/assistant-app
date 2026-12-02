@@ -9,6 +9,7 @@ object SlashCommands {
         Command("/extension", "المتصفح والمواقع"),
         Command("/tasks", "Google Tasks"),
         Command("/web", "متصفح Nova"),
+        Command("/modules", "القطع"),
         Command("/update", "شوف فيه تحديث"),
     )
 

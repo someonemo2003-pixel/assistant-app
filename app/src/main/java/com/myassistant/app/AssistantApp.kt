@@ -150,12 +150,21 @@ class AppGraph(context: Context) {
     val toolContext = ToolContext(context.applicationContext, memory, chats, experience, recall, settings).also { it.mail = mail }
     val router = ProviderRouter { providers.activeProviders() }
 
+    /** Modules ("قطع"): small signed add-ons that update without a new APK. */
+    val modules = com.myassistant.app.modules.ModuleHost(context.applicationContext, tools, toolContext, router, settings)
+    val moduleUpdater = com.myassistant.app.modules.ModuleUpdater(context.applicationContext, modules)
+
+    /** The manager in front of the big brains: kind of request → model → related tools. */
+    val dispatcher = com.myassistant.app.agent.Dispatcher(context.applicationContext, meaning)
+
     val agent = Agent(
         router = router,
         tools = tools,
         memory = memory,
         toolContext = toolContext,
         learnFromAi = { settings.learnFromAi.value },
+        modules = modules,
+        dispatcher = dispatcher,
     )
 
     val memoryExtractor = MemoryExtractor(router, memory)
@@ -173,6 +182,9 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.places.PlaceTracker.start(appContext) }
         runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(appContext) }
         runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
+        runCatching { modules.reload() }
+        runCatching { com.myassistant.app.modules.ModuleUpdater.schedule(appContext) }
+        appScope.launch { runCatching { moduleUpdater.check() } }
         runCatching { com.myassistant.app.proactive.Proactive.schedule(appContext) }
         runCatching { com.myassistant.app.update.Updater.schedule(appContext) }
         runCatching { com.myassistant.app.health.Health.schedule(appContext) }

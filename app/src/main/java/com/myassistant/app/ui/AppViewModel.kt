@@ -25,7 +25,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web }
+enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -34,6 +34,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private val graph = (app as AssistantApp).graph
     val providerStore = graph.providers
     val tools = graph.tools
+    val modules = graph.modules
+    val moduleUpdater = graph.moduleUpdater
     val settings = graph.settings
     val meaningState = graph.meaning.state
 
@@ -61,6 +63,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "chats" -> screen = Screen.Chats
                     "data" -> screen = Screen.Memory
                     "web" -> screen = Screen.Web
+                    "modules" -> screen = Screen.Modules
                     else -> if (s.startsWith("web:")) { webUrl = s.removePrefix("web:"); screen = Screen.Web }
                         else { setupSection = s; screen = Screen.Settings }
                 }
@@ -190,6 +193,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/blockapps" -> { screen = Screen.BlockApps; loadApps() }
             "/extension", "/sites" -> screen = Screen.Browser
             "/web" -> screen = Screen.Web
+            "/modules" -> screen = Screen.Modules
             "/tasks" -> { setupSection = "tasks"; screen = Screen.Settings }
             "/memory" -> screen = Screen.Memory
             "/learned" -> screen = Screen.Learned

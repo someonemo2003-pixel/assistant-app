@@ -42,6 +42,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 Screen.BlockApps -> BlockAppsScreen(vm)
                 Screen.Browser -> BrowserScreen(vm)
                 Screen.Web -> WebScreen(vm)
+                Screen.Modules -> ModulesScreen(vm)
             }
         }
     }

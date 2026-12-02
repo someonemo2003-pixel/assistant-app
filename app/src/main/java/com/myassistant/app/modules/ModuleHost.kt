@@ -1,0 +1,280 @@
+package com.myassistant.app.modules
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.myassistant.app.ai.ProviderRouter
+import com.myassistant.app.core.ChatMessage
+import com.myassistant.app.core.Role
+import com.myassistant.app.data.AppSettings
+import com.myassistant.app.tools.Schema
+import com.myassistant.app.tools.Tool
+import com.myassistant.app.tools.ToolContext
+import com.myassistant.app.tools.ToolRegistry
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+import java.util.Calendar
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+
+/**
+ * Runs the installed modules ("قطع"): registers their tools in Nova, answers their `nova.*` calls (only what each
+ * module's manifest allows), runs their scheduled jobs, and matches their ready-made commands. The core never
+ * depends on a module: with every module off, Nova works as before.
+ *
+ * Files: filesDir/modules/<id>/current/{manifest.json, main.js} (+ prev/ for rollback).
+ */
+class ModuleHost(
+    private val context: Context,
+    private val tools: ToolRegistry,
+    private val toolContext: ToolContext,
+    private val router: ProviderRouter,
+    private val settings: AppSettings,
+) {
+    val dir = File(context.filesDir, "modules").apply { mkdirs() }
+    private val prefs = context.getSharedPreferences("modules", Context.MODE_PRIVATE)
+    private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
+
+    class Loaded(val manifest: ModuleManifest, val source: String) {
+        @Volatile private var compiled: ModuleScript? = null
+        fun script(bridge: ModuleScript.Bridge): ModuleScript =
+            compiled ?: synchronized(this) { compiled ?: ModuleScript(manifest.id, source, bridge).also { compiled = it } }
+    }
+
+    data class Info(val manifest: ModuleManifest, val enabled: Boolean, val canRollBack: Boolean, val error: String?)
+
+    private val loaded = ConcurrentHashMap<String, Loaded>()
+    private val errors = ConcurrentHashMap<String, String>()
+    private val _list = MutableStateFlow<List<Info>>(emptyList())
+    /** Installed modules, for the /modules screen. */
+    val list: StateFlow<List<Info>> = _list.asStateFlow()
+
+    fun enabled(id: String) = prefs.getBoolean("on_$id", true)
+
+    fun setEnabled(id: String, on: Boolean) {
+        prefs.edit().putBoolean("on_$id", on).apply()
+        reload()
+    }
+
+    /** Reads every installed module from disk and (re)registers the enabled ones' tools. */
+    @Synchronized
+    fun reload() {
+        loaded.clear(); errors.clear()
+        val infos = mutableListOf<Info>()
+        dir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.forEach { d ->
+            val cur = File(d, "current")
+            val m = runCatching { ModuleManifest.parse(File(cur, "manifest.json").readText()) }.getOrNull() ?: return@forEach
+            val on = enabled(m.id)
+            var err: String? = null
+            if (on) {
+                runCatching {
+                    val l = Loaded(m, File(cur, "main.js").readText())
+                    l.script(bridge) // compile now so a broken module is reported, not used
+                    loaded[m.id] = l
+                }.onFailure { err = it.message ?: "خطأ"; errors[m.id] = err!! }
+            }
+            infos += Info(m, on, File(d, "prev/manifest.json").exists(), err)
+        }
+        _list.value = infos
+        val core = tools.base.map { it.name }.toSet()
+        tools.setExtra(
+            loaded.values.flatMap { l -> l.manifest.tools.filter { it.name !in core }.map { ModuleTool(l, it) } }.distinctBy { it.name },
+        )
+    }
+
+    /** Extra lines for Nova's instructions from enabled modules. */
+    fun promptLines(): String = loaded.values.mapNotNull { l ->
+        l.manifest.prompt.takeIf { it.isNotBlank() }?.let { "- [${l.manifest.name}] $it" }
+    }.joinToString("\n")
+
+    // ---------- ready-made commands ----------
+
+    data class CommandHit(val module: Loaded, val tool: ModuleManifest.ToolDef, val args: JSONObject)
+
+    /** A module's ready-made command that matches what the user typed (no AI needed), or null. */
+    fun matchCommand(text: String): CommandHit? {
+        val t = normalize(text)
+        if (t.isBlank()) return null
+        for (l in loaded.values) for (c in l.manifest.commands) {
+            if (c.phrases.any { p -> val n = normalize(p); n.isNotBlank() && (t == n || (t.contains(n) && t.length <= n.length + 10)) }) {
+                val def = l.manifest.tools.firstOrNull { it.name == c.tool } ?: continue
+                if (def.confirm) continue // anything that needs an OK goes through the big brain
+                return CommandHit(l, def, c.args)
+            }
+        }
+        return null
+    }
+
+    suspend fun run(hit: CommandHit): String = runTool(hit.module, hit.tool, hit.args)
+
+    suspend fun runTool(l: Loaded, def: ModuleManifest.ToolDef, args: JSONObject): String = withContext(Dispatchers.IO) {
+        runCatching { l.script(bridge).invoke(def.function, args.toString()) }
+            .getOrElse { "Error: ${it.message}" }
+            .ifBlank { "Done." }
+    }
+
+    inner class ModuleTool(private val l: Loaded, private val def: ModuleManifest.ToolDef) : Tool {
+        override val name = def.name
+        override val title = def.title
+        override val description = def.description + " (module: ${l.manifest.name})"
+        override val parameters = Schema.obj(
+            *def.params.map { (k, v) -> k to Schema.string(v) }.toTypedArray(),
+            required = def.required,
+        )
+        override val requiresConfirmation = def.confirm
+        override val background = def.background
+        override suspend fun execute(args: JSONObject, ctx: ToolContext) = runTool(l, def, args)
+    }
+
+    // ---------- scheduled jobs ----------
+
+    /** Runs the jobs that are due (called every ~15 minutes in the background). */
+    suspend fun tick() {
+        val now = System.currentTimeMillis()
+        for (l in loaded.values) for (s in l.manifest.schedules) {
+            val key = "last_${l.manifest.id}_${s.function}"
+            val last = prefs.getLong(key, 0)
+            val due = when {
+                s.at != null -> {
+                    val (h, m) = s.at.split(':').map { it.trim().toIntOrNull() ?: 0 } + listOf(0, 0)
+                    val at = Calendar.getInstance().apply {
+                        set(Calendar.HOUR_OF_DAY, h.coerceIn(0, 23)); set(Calendar.MINUTE, m.coerceIn(0, 59))
+                        set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+                    }.timeInMillis
+                    now >= at && last < at
+                }
+                s.everyMinutes > 0 -> now - last >= s.everyMinutes * 60_000L
+                else -> false
+            }
+            if (!due) continue
+            prefs.edit().putLong(key, now).apply()
+            withContext(Dispatchers.IO) { runCatching { l.script(bridge).invoke(s.function) } }
+                .onFailure { Log.w("Modules", "${l.manifest.id}.${s.function}: ${it.message}") }
+        }
+    }
+
+    // ---------- the nova.* API ----------
+
+    private val bridge = ModuleScript.Bridge { id, name, json -> answer(id, name, JSONObject(json)) }
+
+    private fun deny(what: String) = "{\"error\":" + ModuleScript.quote("This module isn't allowed to use $what (add it to permissions).") + "}"
+
+    private fun answer(id: String, name: String, a: JSONObject): String {
+        val m = loaded[id]?.manifest ?: return "{\"error\":\"module not loaded\"}"
+        return when (name) {
+            "log" -> { Log.d("Module/$id", a.optString("text").take(500)); "{}" }
+            "http" -> if (!m.may("net")) deny("the internet") else httpCall(a)
+            "ai" -> if (!m.may("ai")) deny("the AI") else ModuleScript.quote(ask(a.optString("prompt"), a.optJSONObject("opts")))
+            "tool" -> {
+                val tool = a.optString("name")
+                val t = tools.base.firstOrNull { it.name == tool } ?: tools[tool]
+                when {
+                    t == null -> "{\"error\":\"no tool $tool\"}"
+                    !m.mayUseTool(tool) -> deny("the tool $tool")
+                    t.requiresConfirmation -> deny("$tool here (it needs the user's OK; ask Nova to do it instead)")
+                    t.permissions.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } ->
+                        "{\"error\":" + ModuleScript.quote("Nova doesn't have the Android permission for $tool yet.") + "}"
+                    else -> ModuleScript.quote(runBlocking { withTimeout(30_000) { t.execute(a.optJSONObject("args") ?: JSONObject(), toolContext) } })
+                }
+            }
+            "storage.get" -> if (!m.may("storage")) deny("storage")
+                else context.getSharedPreferences("module_$id", Context.MODE_PRIVATE).getString(a.optString("key"), null) ?: "null"
+            "storage.set" -> if (!m.may("storage")) deny("storage") else {
+                val v = a.opt("value")
+                val p = context.getSharedPreferences("module_$id", Context.MODE_PRIVATE).edit()
+                if (v == null || v == JSONObject.NULL) p.remove(a.optString("key")) else p.putString(a.optString("key"), JSONObject.wrap(v)?.toString() ?: v.toString())
+                p.apply(); "true"
+            }
+            "memory" -> if (!m.may("memory")) deny("memory") else {
+                val items = runBlocking { toolContext.recall.memories(a.optString("query"), a.optInt("limit", 8).coerceIn(1, 20)) }
+                JSONArray(items.map { it.text }).toString()
+            }
+            "notify" -> if (!m.may("notify")) deny("notifications") else { notify(m, a.optString("title"), a.optString("text")); "true" }
+            else -> "{\"error\":\"unknown call $name\"}"
+        }
+    }
+
+    private fun httpCall(a: JSONObject): String {
+        val url = a.optString("url")
+        if (!url.startsWith("https://")) return "{\"error\":\"only https addresses\"}"
+        val b = Request.Builder().url(url)
+        a.optJSONObject("headers")?.let { h -> h.keys().forEach { k -> b.header(k, h.optString(k)) } }
+        if (a.optString("method") == "POST") {
+            b.post(a.optString("body").toRequestBody((a.optJSONObject("headers")?.optString("Content-Type") ?: "application/json").toMediaTypeOrNull()))
+        }
+        http.newCall(b.build()).execute().use { r ->
+            val body = r.body?.byteStream()?.use { s -> s.readNBytesCompat(1_000_000) }?.toString(Charsets.UTF_8).orEmpty()
+            return JSONObject().put("status", r.code).put("body", body).toString()
+        }
+    }
+
+    private fun java.io.InputStream.readNBytesCompat(max: Int): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        while (out.size() < max) {
+            val n = read(buf, 0, minOf(buf.size, max - out.size()))
+            if (n < 0) break
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
+    private fun ask(prompt: String, opts: JSONObject?): String = runBlocking {
+        val fast = opts?.optBoolean("fast") == true
+        val preferred = (if (fast) settings.effectiveAction() else settings.effectiveChat()).ifEmpty { null }
+        withTimeout(60_000) {
+            router.complete(
+                opts?.optString("system").orEmpty().ifBlank { "You are Nova, a helpful assistant. Answer briefly." },
+                listOf(ChatMessage(role = Role.USER, text = prompt.take(20_000))), emptyList(), preferred,
+            ).text.trim()
+        }
+    }
+
+    private fun notify(m: ModuleManifest, title: String, text: String) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = context.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "القطع", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        val n = NotificationCompat.Builder(context, CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title.ifBlank { m.name }.take(80))
+            .setContentText(text.take(200))
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(1000)))
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(context).notify(6000 + (m.id.hashCode() and 0xfff), n) }
+    }
+
+    companion object {
+        private const val CHANNEL = "modules"
+
+        /** Loose Arabic/English matching for ready-made commands. */
+        fun normalize(s: String): String = s.lowercase()
+            .replace(Regex("[\\u064B-\\u0652\\u0640]"), "")
+            .replace(Regex("[إأآا]"), "ا").replace('ى', 'ي').replace('ة', 'ه')
+            .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
+            .replace(Regex("\\s+"), " ").trim()
+    }
+}
