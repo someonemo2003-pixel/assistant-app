@@ -48,7 +48,7 @@ data class ModuleManifest(
     data class CommandDef(val phrases: List<String>, val tool: String, val args: JSONObject)
     data class ScheduleDef(val function: String, val everyMinutes: Int, val at: String?)
     /** Something that happens on the phone, e.g. "message" (a new chat message). */
-    data class EventDef(val on: String, val function: String)
+    data class EventDef(val on: String, val function: String, val settleSeconds: Double = 3.0)
 
     fun may(permission: String) = permission in permissions
     fun mayUseTool(name: String) = "tools:*" in permissions || "tools:$name" in permissions
@@ -88,7 +88,7 @@ data class ModuleManifest(
             val schedules = o.optJSONArray("schedules").objects().map { s ->
                 ScheduleDef(s.getString("function"), s.optInt("every_minutes", 0).coerceAtLeast(0), s.optString("at").ifBlank { null })
             }
-            val events = o.optJSONArray("events").objects().map { e -> EventDef(e.getString("on"), e.getString("function")) }
+            val events = o.optJSONArray("events").objects().map { e -> EventDef(e.getString("on"), e.getString("function"), e.optDouble("settle_seconds", 3.0)) }
             val settings = o.optJSONArray("settings").objects().mapNotNull { parseSetting(it) }
             return ModuleManifest(
                 id = id, name = o.optString("name", id), version = o.optString("version", "0"), api = api,
@@ -97,7 +97,7 @@ data class ModuleManifest(
             )
         }
 
-        val SETTING_TYPES = setOf("toggle", "text", "textarea", "choice", "list", "time", "days", "items")
+        val SETTING_TYPES = setOf("toggle", "text", "textarea", "choice", "list", "time", "days", "items", "model")
 
         private fun parseSetting(o: JSONObject): SettingDef? {
             val key = o.optString("key").takeIf { it.matches(Regex("^[a-z][a-z0-9_]{0,40}$")) } ?: return null

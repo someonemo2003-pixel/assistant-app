@@ -225,6 +225,9 @@ class ProviderRouter(private val providers: () -> List<Pair<String, LlmProvider>
     /** Ids of the brains that can be used now (enabled with a key). */
     fun ids(): List<String> = providers().map { it.first }
 
+    /** Display name of the brain with this id. */
+    fun nameOf(id: String): String? = providers().firstOrNull { it.first == id }?.second?.name
+
     /** Id of the brain with this display name. */
     fun idOf(name: String): String? = providers().firstOrNull { it.second.name == name }?.first
 

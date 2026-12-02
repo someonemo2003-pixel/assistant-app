@@ -85,7 +85,7 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
         ) {
             m.settings.forEach { d ->
                 item(key = d.key) {
-                    Field(d, values[d.key], onChange = { values[d.key] = it; saved = false })
+                    Field(vm, d, values[d.key], onChange = { values[d.key] = it; saved = false })
                 }
             }
             item {
@@ -102,7 +102,7 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Field(d: SettingDef, value: Any?, onChange: (Any) -> Unit) {
+private fun Field(vm: AppViewModel, d: SettingDef, value: Any?, onChange: (Any) -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -119,6 +119,12 @@ private fun Field(d: SettingDef, value: Any?, onChange: (Any) -> Unit) {
         when (d.type) {
             "toggle" -> Unit
             "items" -> ItemsEditor(d, value as? List<*> ?: emptyList<Any>(), onChange)
+            "model" -> {
+                val models = remember { listOf("auto" to "تلقائي (العقل السريع)") + vm.modules.models() }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    models.forEach { (v, label) -> FilterChip(selected = (value ?: "auto") == v, onClick = { onChange(v) }, label = { Text(label) }) }
+                }
+            }
             else -> SimpleEditor(d, value, onChange)
         }
     }

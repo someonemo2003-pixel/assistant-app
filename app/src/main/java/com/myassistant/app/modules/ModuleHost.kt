@@ -298,13 +298,30 @@ class ModuleHost(
 
     private fun ask(prompt: String, opts: JSONObject?): String = runBlocking {
         val fast = opts?.optBoolean("fast") == true
-        val preferred = (if (fast) settings.effectiveAction() else settings.effectiveChat()).ifEmpty { null }
+        // A module may name the model to use (e.g. its settings page lets the user pick one); unknown → normal choice.
+        val chosen = opts?.optString("model").orEmpty().takeIf { it.isNotBlank() && it != "auto" && it in router.ids() }
+        val preferred = chosen ?: (if (fast) settings.effectiveAction() else settings.effectiveChat()).ifEmpty { null }
+        val then = listOfNotNull(settings.effectiveAction().ifEmpty { null }, "groq", "gemini").filter { it != preferred }
         withTimeout(60_000) {
             router.complete(
                 opts?.optString("system").orEmpty().ifBlank { "You are Nova, a helpful assistant. Answer briefly." },
-                listOf(ChatMessage(role = Role.USER, text = prompt.take(20_000))), emptyList(), preferred,
+                listOf(ChatMessage(role = Role.USER, text = prompt.take(20_000))), emptyList(), preferred, then,
             ).text.trim()
         }
+    }
+
+    /** Brains the user can pick on a settings page ("model" fields): id to name. */
+    fun models(): List<Pair<String, String>> = router.ids().map { id -> id to (router.nameOf(id) ?: id) }
+
+    /** How long to wait after the last message in a chat before modules react (some people send several lines). */
+    fun settleMs(event: String): Long {
+        val waits = loaded.values.flatMap { l ->
+            l.manifest.events.filter { it.on == event }.map { e ->
+                val chosen = if (l.manifest.settings.any { it.key == "wait_seconds" }) settingJson(l.manifest.id, "wait_seconds") else "null"
+                (chosen.trim('"').toDoubleOrNull() ?: e.settleSeconds) * 1000
+            }
+        }
+        return (waits.minOrNull() ?: 3000.0).toLong().coerceIn(0, 60_000)
     }
 
     private fun notify(m: ModuleManifest, title: String, text: String) {

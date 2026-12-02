@@ -8,11 +8,10 @@ import com.myassistant.app.control.SavedNotification
 import org.json.JSONObject
 
 /**
- * Turns phone happenings into module events. New chat messages are grouped per chat for a few seconds (people
- * often send several lines in a row), then modules with an "on: message" handler get one event with the latest.
+ * Turns phone happenings into module events. New chat messages are grouped per chat for a short wait the module
+ * chooses (0 = at once; people often send several lines in a row), then "on: message" handlers get the latest.
  */
 object ModuleEvents {
-    private const val SETTLE_MS = 20_000L
     private val main = Handler(Looper.getMainLooper())
     private val pending = HashMap<String, Runnable>()
 
@@ -35,7 +34,7 @@ object ModuleEvents {
                 )
             }
             pending[key] = r
-            main.postDelayed(r, SETTLE_MS)
+            main.postDelayed(r, host.settleMs("message"))
         }
     }
 }

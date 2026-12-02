@@ -42,10 +42,10 @@ var WHO =
   'matching how close the user is to this person. Never say you are an AI or an assistant.\n';
 
 function context(chat, e) {
-  var history = nova.messages.recent(chat, 14) || [];
+  var history = nova.messages.recent(chat, 10) || [];
   var lines = history.map(function (m) { return m.sender + ': ' + m.text; }).join('\n');
   var memories = [];
-  try { memories = nova.memory.search(chat, 6) || []; } catch (err) {}
+  try { memories = nova.memory.search(chat, 4) || []; } catch (err) {}
   var style = styleFor(chat);
   return (style ? 'HOW THE USER WANTS TO SOUND:\n' + style + '\n\n' : '') +
     (memories.length ? 'WHAT NOVA KNOWS (about the user / this person):\n- ' + memories.join('\n- ') + '\n\n' : '') +
@@ -56,25 +56,35 @@ function clean(s) {
   return String(s || '').trim().replace(/^["“”'«»]+|["“”'«»]+$/g, '').trim();
 }
 
+function brain() {
+  return { model: setting('model', 'groq'), fast: true };
+}
+
+function ask(prompt, system) {
+  var o = brain();
+  o.system = system;
+  return nova.ai.ask(prompt, o);
+}
+
 function fastReply(ctx) {
-  return clean(nova.ai.ask(ctx + '\n\nWrite the user\'s reply to the last message, or ' + SKIP + '.', { system: WHO + RULES }));
+  return clean(ask(ctx + '\n\nWrite the user\'s reply to the last message, or ' + SKIP + '.', WHO + RULES));
 }
 
 // "Think" mode: first understand the situation and decide, then write, then check the draft.
 function thinkReply(ctx) {
-  var analysis = String(nova.ai.ask(
+  var analysis = String(ask(
     ctx + '\n\nThink it through before anyone replies. In a few short lines: who this person is to the user, what they want, ' +
     'their mood, whether the chat already contains what is needed to answer truthfully, and the best way the user would answer. ' +
     'Last line exactly "DECISION: REPLY" or "DECISION: SKIP" (use SKIP if any rule below applies).\n\n' + RULES,
-    { system: 'You carefully analyse a WhatsApp conversation for the user. Be honest and brief.' }
+    'You carefully analyse a WhatsApp conversation for the user. Be honest and brief.'
   ) || '');
   if (/DECISION:\s*SKIP/i.test(analysis)) return SKIP;
-  var draft = clean(nova.ai.ask(
+  var draft = clean(ask(
     ctx + '\n\nYOUR NOTES ABOUT THIS CHAT:\n' + analysis.slice(0, 1500) +
     '\n\nNow write the user\'s reply to the last message. Before answering, check it: does it sound like the user, ' +
     'is every fact in it true from the chat, does it promise nothing? If it fails, fix it, or answer ' + SKIP + '.\n' +
     'Output only the final reply text.',
-    { system: WHO + RULES }
+    WHO + RULES
   ));
   return draft;
 }
@@ -95,7 +105,7 @@ function onMessage(e) {
   // 2) A real reply, only for people on the list (checked before spending any AI call).
   if (nova.reply.allowed(chat, group) !== true) return;
   var ctx = context(chat, e);
-  var reply = setting('mode', 'think') === 'fast' ? fastReply(ctx) : thinkReply(ctx);
+  var reply = setting('mode', 'fast') === 'think' ? thinkReply(ctx) : fastReply(ctx);
 
   if (!reply || reply.toUpperCase().indexOf(SKIP) === 0 || reply.length > 400) {
     if (setting('notify_skips', true) !== false) nova.notify('رسالة من ' + chat + ' محتاجاك', String(e.text || '').slice(0, 200));
