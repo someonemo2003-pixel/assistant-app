@@ -106,6 +106,7 @@ fun SettingsScreen(vm: AppViewModel) {
             )
         },
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),

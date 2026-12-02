@@ -163,6 +163,7 @@ fun ChatScreen(vm: AppViewModel) {
     )
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             androidx.compose.material3.TopAppBar(
                 modifier = Modifier.hazeEffect(state = haze, style = glass),

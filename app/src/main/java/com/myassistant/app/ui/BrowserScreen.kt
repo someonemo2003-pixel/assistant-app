@@ -70,6 +70,7 @@ fun BrowserScreen(vm: AppViewModel) {
 
     Scaffold(
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
                 title = { Text("المتصفح والمواقع") },

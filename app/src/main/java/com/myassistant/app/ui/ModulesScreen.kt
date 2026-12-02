@@ -67,6 +67,8 @@ fun ModulesScreen(vm: AppViewModel) {
 
     Scaffold(
         containerColor = Color.Transparent,
+        // Transparent container → no content color of its own; set it so text is light in the dark theme.
+        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
                 title = { Text("القطع") },
@@ -93,13 +95,14 @@ fun ModulesScreen(vm: AppViewModel) {
                 Text("مفيش قطع لسه. دوس على زرار التحديث فوق.", modifier = Modifier.padding(top = 24.dp))
             }
             items(list, key = { it.manifest.id }) { m ->
+                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(m.manifest.name, style = MaterialTheme.typography.titleMedium)
+                            Text(m.manifest.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
                             Text("نسخة ${m.manifest.version}", style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -107,12 +110,13 @@ fun ModulesScreen(vm: AppViewModel) {
                     }
                     if (m.manifest.description.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(m.manifest.description, style = MaterialTheme.typography.bodyMedium)
+                        Text(m.manifest.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
                     }
                     val perms = m.manifest.permissions.map {
                         when {
                             it == "net" -> "النت"; it == "notify" -> "الإشعارات"; it == "ai" -> "العقل"
                             it == "storage" -> "حفظ بيانات"; it == "memory" -> "الذاكرة"
+                            it == "reply" -> "الرد على الرسايل"; it == "messages" -> "قراية الرسايل"
                             else -> "أداة " + it.removePrefix("tools:")
                         }
                     }
@@ -126,6 +130,7 @@ fun ModulesScreen(vm: AppViewModel) {
                             status = if (vm.moduleUpdater.rollback(m.manifest.id)) "رجعت ${m.manifest.name} للنسخة اللي قبلها" else "مفيش نسخة قديمة"
                         }) { Text("رجّعها للنسخة القديمة") }
                     }
+                }
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }

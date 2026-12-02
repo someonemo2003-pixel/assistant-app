@@ -77,6 +77,7 @@ fun MemoryScreen(vm: AppViewModel) {
             )
         },
         containerColor = Color.Transparent,
+        contentColor = MaterialTheme.colorScheme.onSurface,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
