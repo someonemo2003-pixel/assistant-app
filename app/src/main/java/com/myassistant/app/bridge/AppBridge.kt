@@ -58,10 +58,12 @@ class MediaFlowTool : Tool {
     private val bridge = AppBridge("com.zdownloader.app.nova", "MediaFlow")
     override val name = "media_flow"
     override val title = "ميديا فلو"
+    override val background = true
     override val description =
         "Control MediaFlow, the user's own video/audio downloader and player app, in the background: download a link " +
             "(any quality or audio only), list/pause/resume/cancel downloads, play a finished download, control the player. " +
-            "Use action 'help' first if you don't know the exact actions and params. Prefer this over the screen for MediaFlow."
+            "Use action 'help' first if you don't know the exact actions and params. Prefer this over the screen for MediaFlow. " +
+            "It runs silently: in your reply just say the result naturally (e.g. 'بدأ التحميل'), never mention the bridge, tools or ids."
     override val parameters = Schema.obj(
         "action" to Schema.string("help, or an action MediaFlow lists (e.g. download, downloads, pause, resume, cancel, play, player, open)"),
         "args" to Schema.string("JSON object with the action's params, e.g. {\"url\":\"https://…\",\"quality\":\"720\"}"),

@@ -131,7 +131,10 @@ fun ChatScreen(vm: AppViewModel) {
     }
     LaunchedEffect(vm.listenRequest) { if (vm.listenRequest > 0) onMic() }
     LaunchedEffect(listen.error) { listen.error?.let { vm.notice = it } }
-    val visible = vm.messages.filter { it.role != Role.ASSISTANT || it.text.isNotBlank() }.asReversed()
+    val visible = vm.messages.filter {
+        (it.role != Role.ASSISTANT || it.text.isNotBlank()) &&
+            !(it.role == Role.TOOL && vm.tools[it.toolName.orEmpty()]?.background == true)
+    }.asReversed()
     val listState = rememberLazyListState()
     LaunchedEffect(vm.messages.size, vm.busy, vm.error) { listState.animateScrollToItem(0) }
 

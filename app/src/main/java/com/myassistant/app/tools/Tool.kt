@@ -33,6 +33,8 @@ interface Tool {
     val requiresConfirmation: Boolean get() = false
     /** If true, the fast brain may learn phrases that trigger this tool and replay them offline. */
     val learnable: Boolean get() = false
+    /** Works quietly: no step shown in the chat and no status line naming it (the user only sees the answer). */
+    val background: Boolean get() = false
     /** Tools in the same group share one approval per request (e.g. "screen"). Empty = ask each time. */
     val group: String get() = ""
 

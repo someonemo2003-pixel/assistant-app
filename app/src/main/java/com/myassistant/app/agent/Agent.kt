@@ -109,7 +109,8 @@ class Agent(
 
             for (call in reply.toolCalls) {
                 val tool = tools[call.name]
-                tool?.let { t ->
+                tool?.takeIf { it.background }?.let { AgentStatus.set("بيشتغل…") }
+                tool?.takeUnless { it.background }?.let { t ->
                     val what = runCatching { t.describe(JSONObject(call.argsJson.ifBlank { "{}" })) }.getOrNull()?.takeIf { it.isNotBlank() }
                     AgentStatus.set(t.title + (what?.let { ": " + it.take(60) } ?: "") + "…")
                 }
