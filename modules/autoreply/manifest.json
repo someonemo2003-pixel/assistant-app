@@ -1,7 +1,7 @@
 {
   "id": "autoreply",
   "name": "الرد التلقائي على الواتساب",
-  "version": "1.5.0",
+  "version": "1.6.0",
   "api": 1,
   "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، ويتعلم من ردودك الحقيقية. بيعرف حالتك من الموبايل (التقويم، الصلاة، المكان، السواقة)، وبيديك ثواني تلغي قبل ما يبعت، ويفكرك بالرسايل اللي سابهالك، ويبعتلك ملخص بالليل.",
   "permissions": [
@@ -51,7 +51,7 @@
     {
       "name": "autoreply_rules",
       "title": "قواعد الرد التلقائي",
-      "description": "The user's rules for WhatsApp auto replies, in their own words: who not to answer, at what times, topics to leave to them, a fixed reply, a 'I'll reply soon' message, how to talk to someone, what replies may say. add = turn the user's instruction into rules (pass their exact words) and repeat back what was saved; list = explain everything that decides the replies in plain words; remove = delete rule numbers; clear = delete all. Use list whenever the user asks how the auto reply works or what it will do.",
+      "description": "The user's rules for WhatsApp auto replies, in their own words: who not to answer, at what times, topics to leave to them, a fixed reply, a 'I'll reply soon' message, how to talk to someone, what replies may say, a CHARACTER that replies instead of the user (name, age, personality, a mark at the end), 'only reply if I haven't answered within N seconds', and a message to send every day at a set time. add = turn the user's instruction into rules (pass their exact words) and repeat back what was saved; list = explain everything that decides the replies in plain words; remove = delete rule numbers; clear = delete all. Use list whenever the user asks how the auto reply works or what it will do.",
       "params": {
         "action": "add | list | remove | clear",
         "instruction": "For add: the user's instruction, in their exact words",

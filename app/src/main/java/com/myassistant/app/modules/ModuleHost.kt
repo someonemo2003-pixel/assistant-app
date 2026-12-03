@@ -264,6 +264,18 @@ class ModuleHost(
                     delaySeconds = a.optInt("delay", 0),
                 ),
             )
+            "sleep" -> { Thread.sleep(a.optLong("ms", 0).coerceIn(0, 120_000)); "true" } // modules run on background threads
+            "reply.answered" -> if (!m.may("reply")) deny("replying") else {
+                // Did the user answer this chat themselves since [since]? (a message from them, or they opened the chat)
+                val chat = com.myassistant.app.control.AutoReply.norm(a.optString("chat"))
+                val since = a.optLong("since", System.currentTimeMillis())
+                val replied = com.myassistant.app.control.NotificationStore.get(context)
+                    .query(since - 1_000, onlyMessages = true, limit = 300)
+                    .any { it.fromMe && it.time >= since && com.myassistant.app.control.AutoReply.norm(it.conversation.ifBlank { it.sender }) == chat }
+                // The notification went away = they opened the chat (only knowable when the message came by notification).
+                val opened = a.optString("key").isNotBlank() && !com.myassistant.app.control.AutoReply.isLive(a.optString("chat"))
+                JSONObject().put("replied", replied).put("opened", opened).toString()
+            }
             "reply.log" -> if (!m.may("reply")) deny("replying") else
                 JSONArray(com.myassistant.app.control.AutoReply.log(context).takeLast(a.optInt("limit", 30).coerceIn(1, 60))).toString()
             "replies.similar" -> if (!m.may("messages")) deny("reading messages") else com.myassistant.app.control.ReplyMemory.get(context).let { mem ->

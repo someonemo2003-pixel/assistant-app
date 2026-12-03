@@ -145,7 +145,8 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
                 away: function (chat, group) { return __j('reply.away', { chat: String(chat), group: !!group }); },
                 allowed: function (chat, group) { return __j('reply.allowed', { chat: String(chat), group: !!group }); },
                 send: function (chat, text, group, app, key, delay) { return __j('reply.send', { chat: String(chat), text: String(text), group: !!group, app: app || 'whatsapp', key: key || '', delay: delay || 0 }); },
-                log: function (n) { return __j('reply.log', { limit: n || 30 }); }
+                log: function (n) { return __j('reply.log', { limit: n || 30 }); },
+                answered: function (chat, since, key) { return __j('reply.answered', { chat: String(chat), since: since || 0, key: key || '' }); }
               },
               replies: { similar: function (chat, text, n) { return __j('replies.similar', { chat: String(chat), text: String(text), limit: n || 5 }); } },
               status: function () { return __j('status', {}); },
@@ -155,7 +156,8 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
               },
               notify: function (title, text) { return __j('notify', { title: String(title), text: String(text || '') }); },
               log: function (m) { __call('log', JSON.stringify({ text: String(m) })); },
-              now: function () { return Date.now(); }
+              now: function () { return Date.now(); },
+              sleep: function (ms) { return __j('sleep', { ms: ms || 0 }); }
             };
         """.trimIndent()
     }
