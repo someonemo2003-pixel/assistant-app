@@ -876,6 +876,8 @@ function statusText() {
   var people = safe(function () { return setting('people', []); }, []) || [];
   var lines = [];
   lines.push(on === true || on === 'true' ? '✅ الرد التلقائي شغّال' : '⏸️ الرد التلقائي مقفول');
+  var asleep = (nova.status ? safe(function () { return nova.status(); }, []) : []).filter(function (f) { return /asleep/.test(f); })[0];
+  if (asleep) lines.push('😴 نوفا شايفك نايم ' + (/since ([^)]+)/.exec(asleep) || ['', ''])[1].replace(/^/, 'من '));
   lines.push(people.length ? 'بيرد على: ' + people.join('، ') : 'لسه مش بيرد على حد — ضيف ناس تحت في «بيرد على مين».');
   rules().filter(function (r) { return r.action === 'persona'; }).forEach(function (r) {
     var who = r.who[0], name = personaName(r);

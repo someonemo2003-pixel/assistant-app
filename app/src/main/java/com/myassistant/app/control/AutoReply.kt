@@ -76,6 +76,14 @@ object AutoReply {
         val yesterday = DAY_KEYS[(cal.get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7]
         for (r in awayRules(ctx)) {
             val text = r.optString("text").trim()
+            // "While I'm asleep": no times, Nova knows (SleepDetector); once per chat per night.
+            if (r.optString("when") == "sleep") {
+                if (text.isEmpty()) continue
+                val since = SleepDetector.asleepSince(ctx, now) ?: continue
+                val days = r.optJSONArray("days")?.let { a -> (0 until a.length()).map { a.optString(it).lowercase() } }.orEmpty()
+                if (days.isNotEmpty() && today !in days && yesterday !in days) continue
+                return r to since
+            }
             val from = minutes(r.optString("from")) ?: continue
             val to = minutes(r.optString("to")) ?: continue
             if (text.isEmpty() || from == to) continue

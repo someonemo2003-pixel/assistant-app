@@ -28,6 +28,7 @@ class NotificationReader : NotificationListenerService() {
     private val store by lazy { NotificationStore.get(this) }
 
     override fun onListenerConnected() {
+        runCatching { SleepDetector.register(this) }
         instance = WeakReference(this)
         runCatching { activeNotifications?.forEach { handle(it, alert = false) } }
     }

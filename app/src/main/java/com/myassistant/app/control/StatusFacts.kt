@@ -24,6 +24,9 @@ object StatusFacts {
         val now = System.currentTimeMillis()
         val tf = SimpleDateFormat("h:mm a", Locale("ar"))
 
+        // Asleep (screen off for a while at night) — so replies can say so instead of guessing.
+        SleepDetector.asleepSince(ctx, now)?.let { out += "The user is asleep (since ${tf.format(it)}) and will answer when they wake up" }
+
         // Calendar: what's on now, or starting within 90 minutes.
         if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
             runCatching {

@@ -322,6 +322,8 @@ class Agent(
             appendLine("- You run ON this phone and control it: open and operate any app (open_app, read_screen, do_steps), WhatsApp/SMS/calls, notifications, email, your own browser, alarms/timers/reminders, calendar, contacts, files, settings, the terminal. You only see the tools for this request; if you need another, call find_tools — never say you can't before checking.")
             withContext(Dispatchers.IO) { runCatching { com.myassistant.app.control.PhoneState.contextLine(toolContext.app) }.getOrNull() }
                 ?.let { appendLine("- Phone right now: $it") }
+            runCatching { com.myassistant.app.control.SleepDetector.describe(toolContext.app) }.getOrNull()
+                ?.let { appendLine("- Sleep: $it") }
             withContext(Dispatchers.IO) { runCatching { com.myassistant.app.control.PhoneState.missing(toolContext.app) }.getOrNull() }
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { appendLine("- Switched OFF (don't try these; if the request needs one, tell the user briefly and offer open_setup): " + it.joinToString("; ")) }
