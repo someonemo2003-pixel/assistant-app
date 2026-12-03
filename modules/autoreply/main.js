@@ -42,12 +42,16 @@ var WHO =
   'matching how close the user is to this person. Never say you are an AI or an assistant.\n';
 
 function context(chat, e) {
-  var history = nova.messages.recent(chat, 10) || [];
+  var history = nova.messages.recent(chat, 25) || [];
   var lines = history.map(function (m) { return m.sender + ': ' + m.text; }).join('\n');
   var memories = [];
   try { memories = nova.memory.search(chat, 4) || []; } catch (err) {}
   var style = styleFor(chat);
+  var examples = String(setting('examples', '') || '').trim().split('\n')
+    .map(function (l) { return l.trim(); }).filter(function (l) { return l; }).slice(0, 20);
   return (style ? 'HOW THE USER WANTS TO SOUND:\n' + style + '\n\n' : '') +
+    (examples.length ? 'REAL MESSAGES THE USER WROTE (copy this voice: words, length, spelling, emoji habits — not the content):\n- ' +
+      examples.join('\n- ') + '\n\n' : '') +
     (memories.length ? 'WHAT NOVA KNOWS (about the user / this person):\n- ' + memories.join('\n- ') + '\n\n' : '') +
     'CHAT WITH ' + chat + ' (oldest first):\n' + (lines || (e.sender + ': ' + e.text));
 }

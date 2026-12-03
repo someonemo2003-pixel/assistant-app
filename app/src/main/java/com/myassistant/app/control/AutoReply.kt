@@ -127,8 +127,15 @@ object AutoReply {
     }
 
     /** Sends through the notification's Reply box. Returns a result line. */
-    fun send(ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp", key: String? = null): String {
-        val r = sendInner(ctx, conversation, text, group, appHint, key)
+    /**
+     * [inApp]: when the notification is gone, a way to send inside WhatsApp itself (opens the chat and presses
+     * Send). Only used when the phone is unlocked and the user isn't in WhatsApp already (then they're handling it).
+     */
+    fun send(
+        ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp", key: String? = null,
+        inApp: ((String, String) -> String)? = null,
+    ): String {
+        val r = sendInner(ctx, conversation, text, group, appHint, key, inApp)
         if (r.startsWith("Not sent")) logFailure(ctx, conversation, r)
         return r
     }
@@ -140,7 +147,10 @@ object AutoReply {
         p.edit().putString("log", JSONArray(log).toString()).apply()
     }
 
-    private fun sendInner(ctx: Context, conversation: String, text: String, group: Boolean, appHint: String, key: String?): String {
+    private fun sendInner(
+        ctx: Context, conversation: String, text: String, group: Boolean, appHint: String, key: String?,
+        inApp: ((String, String) -> String)?,
+    ): String {
         check(ctx, conversation, group, text)?.let { return "Not sent: $it." }
         val last = prefs(ctx).getString("t_" + norm(conversation), "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.maxOrNull() ?: 0L
         val wait = MIN_GAP_MS - (System.currentTimeMillis() - last)
@@ -160,8 +170,17 @@ object AutoReply {
             (title.contains(c) || conv.contains(c) || (c.isNotEmpty() && c.contains(title) && title.isNotEmpty())) &&
                 sbn.packageName.contains(appHint.lowercase().removeSuffix("app")) &&
                 sbn.notification.actions?.any { a -> a.remoteInputs?.isNotEmpty() == true } == true
-        }.maxByOrNull { it.postTime } ?: return "Not sent: the message notification is gone (the user may have opened the chat)."
-        if (!reader.reply(target, msg)) return "Not sent: the reply box didn't accept it."
+        }.maxByOrNull { it.postTime }
+        if (target == null || !reader.reply(target, msg)) {
+            val why = if (target == null) "the message notification is gone" else "the reply box didn't accept it"
+            if (inApp == null || !appHint.contains("whats")) return "Not sent: $why."
+            val locked = ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+            if (locked) return "Not sent: $why, and the phone is locked."
+            val onScreen = ScreenService.current?.rootInActiveWindow?.packageName?.toString().orEmpty()
+            if (onScreen.startsWith("com.whatsapp")) return "Not sent: the user is in WhatsApp now."
+            val r = runCatching { inApp(conversation, msg) }.getOrElse { "failed: ${it.message}" }
+            if (!r.startsWith("Sent")) return "Not sent: $why, and sending inside WhatsApp failed ($r)."
+        }
         val p = prefs(ctx)
         val key = norm(conversation)
         val now = System.currentTimeMillis()

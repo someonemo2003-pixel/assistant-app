@@ -260,6 +260,7 @@ class ModuleHost(
                 com.myassistant.app.control.AutoReply.send(
                     context, a.optString("chat"), a.optString("text"), a.optBoolean("group"), a.optString("app", "whatsapp"),
                     a.optString("key").ifBlank { null },
+                    inApp = { chat, msg -> runBlocking { withTimeout(40_000) { com.myassistant.app.control.WhatsAppSender.send(toolContext, chat, msg) } } },
                 ),
             )
             "messages" -> if (!m.may("messages")) deny("reading messages") else {
