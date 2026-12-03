@@ -200,7 +200,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/memory" -> screen = Screen.Memory
             "/learned" -> screen = Screen.Learned
             "/permissions" -> screen = Screen.Permissions
-            "/keys" -> screen = Screen.Settings
+            "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings }
             "/update" -> {
                 notice = "بدوّر على تحديث…"
                 viewModelScope.launch {
@@ -604,6 +604,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun deleteProvider(id: String) = providerStore.remove(id)
     fun moveProvider(id: String, delta: Int) = providerStore.move(id, delta)
     fun toggleProvider(config: ProviderConfig, enabled: Boolean) = providerStore.upsert(config.copy(enabled = enabled))
+
+    /** Sends a tiny message to check the provider works; a short line for the user. */
+    suspend fun testProvider(config: ProviderConfig, typedKey: String?): String {
+        val key = typedKey?.takeIf { it.isNotBlank() } ?: providerStore.apiKey(config.id) ?: return "اكتب مفتاح الـ API الأول"
+        if (config.model.isBlank()) return "اختار موديل الأول"
+        val start = System.currentTimeMillis()
+        return try {
+            val r = withContext(Dispatchers.IO) {
+                com.myassistant.app.ai.ProviderFactory.create(config, key.trim()).complete(
+                    "Answer in one short Arabic sentence.",
+                    listOf(com.myassistant.app.core.ChatMessage(role = com.myassistant.app.core.Role.USER, text = "قول أهلًا")),
+                    emptyList(),
+                )
+            }
+            val secs = (System.currentTimeMillis() - start) / 100 / 10.0
+            "شغال ✓ في $secs ثانية: " + r.text.trim().take(80)
+        } catch (e: Exception) {
+            "مش شغال: " + (e.message ?: "خطأ").take(180)
+        }
+    }
+
+    /** Same service (and key), another model: a copy to edit. */
+    fun duplicateProvider(c: ProviderConfig): ProviderConfig {
+        val copy = c.copy(id = "custom-" + com.myassistant.app.core.newId(), name = c.name + " (2)", builtIn = false)
+        providerStore.upsert(copy)
+        return copy
+    }
 
     suspend fun fetchModels(config: ProviderConfig, typedKey: String?): List<String> {
         val key = typedKey?.takeIf { it.isNotBlank() } ?: providerStore.apiKey(config.id)

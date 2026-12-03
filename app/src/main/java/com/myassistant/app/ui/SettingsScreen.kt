@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +29,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -148,6 +151,10 @@ fun SettingsScreen(vm: AppViewModel) {
                     onUp = { vm.moveProvider(c.id, -1) },
                     onDown = { vm.moveProvider(c.id, 1) },
                     onEdit = { editing = c },
+                    roles = listOfNotNull(
+                        "الدردشة".takeIf { chatBrain == c.id },
+                        "الأوامر".takeIf { actionBrain == c.id },
+                    ),
                 )
             }
             item {
@@ -172,7 +179,7 @@ fun SettingsScreen(vm: AppViewModel) {
 
     editing?.let { cfg ->
         val isNew = configs.none { it.id == cfg.id }
-        ProviderDialog(
+        androidx.compose.runtime.key(cfg.id) { ProviderDialog(
             initial = cfg,
             isNew = isNew,
             hasKey = vm.providerStore.hasKey(cfg.id),
@@ -180,7 +187,9 @@ fun SettingsScreen(vm: AppViewModel) {
             onSave = { c, key -> vm.saveProvider(c, key); editing = null },
             onDelete = if (!cfg.builtIn && !isNew) ({ vm.deleteProvider(cfg.id); editing = null }) else null,
             fetchModels = { c, key -> vm.fetchModels(c, key) },
-        )
+            test = { c, key -> vm.testProvider(c, key) },
+            onDuplicate = if (!isNew) ({ c: ProviderConfig -> editing = vm.duplicateProvider(c) }) else null,
+        ) }
     }
 }
 
@@ -363,6 +372,7 @@ private fun ProviderCard(
     onUp: () -> Unit,
     onDown: () -> Unit,
     onEdit: () -> Unit,
+    roles: List<String> = emptyList(),
 ) {
     Card(
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
@@ -398,6 +408,15 @@ private fun ProviderCard(
                         style = MaterialTheme.typography.labelSmall,
                         color = if (hasKey) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
                     )
+                    if (roles.isNotEmpty()) {
+                        Spacer(Modifier.size(8.dp))
+                        Text(
+                            "بيستخدم في: " + roles.joinToString("، "),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                 }
             }
             Column {
@@ -423,6 +442,8 @@ private fun ProviderDialog(
     onSave: (ProviderConfig, String?) -> Unit,
     onDelete: (() -> Unit)?,
     fetchModels: suspend (ProviderConfig, String?) -> List<String>,
+    test: suspend (ProviderConfig, String?) -> String = { _, _ -> "" },
+    onDuplicate: ((ProviderConfig) -> Unit)? = null,
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var type by remember { mutableStateOf(initial.type) }
@@ -433,10 +454,29 @@ private fun ProviderDialog(
     var menuOpen by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var fetchError by remember { mutableStateOf<String?>(null) }
+    var testing by remember { mutableStateOf(false) }
+    var testResult by remember { mutableStateOf<String?>(null) }
+    var keyUrl by remember { mutableStateOf(initial.keyUrl) }
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
 
-    fun current() = initial.copy(name = name.trim(), type = type, baseUrl = baseUrl.trim(), model = model.trim())
+    fun current() = initial.copy(name = name.trim(), type = type, baseUrl = baseUrl.trim(), model = model.trim(), keyUrl = keyUrl)
+
+    fun loadModels() {
+        loading = true
+        fetchError = null
+        scope.launch {
+            try {
+                models = fetchModels(current(), key).sorted()
+                menuOpen = models.isNotEmpty()
+                if (models.isEmpty()) fetchError = "مفيش موديلات راجعة"
+            } catch (e: Exception) {
+                fetchError = e.message
+            } finally {
+                loading = false
+            }
+        }
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -446,6 +486,21 @@ private fun ProviderDialog(
                 Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (isNew) {
+                    Text("اختار جاهز، أو املا البيانات بنفسك:", style = MaterialTheme.typography.labelMedium)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PROVIDER_TEMPLATES.forEach { t ->
+                            FilterChip(
+                                selected = baseUrl == t.baseUrl,
+                                onClick = {
+                                    name = t.name; type = t.type; baseUrl = t.baseUrl; model = t.model; keyUrl = t.keyUrl
+                                    models = emptyList(); fetchError = null; testResult = null
+                                },
+                                label = { Text(t.name) },
+                            )
+                        }
+                    }
+                }
                 if (!initial.builtIn) {
                     OutlinedTextField(name, { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -476,7 +531,7 @@ private fun ProviderDialog(
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
-                initial.keyUrl?.let { url ->
+                keyUrl?.let { url ->
                     Text(
                         "هات مفتاح مجاني من هنا ",
                         color = MaterialTheme.colorScheme.primary,
@@ -486,48 +541,52 @@ private fun ProviderDialog(
                     )
                 }
 
-                Box {
-                    OutlinedTextField(
-                        value = model,
-                        onValueChange = { model = it },
-                        label = { Text("الموديل") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        trailingIcon = {
-                            if (loading) {
-                                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                            } else {
-                                IconButton(onClick = {
-                                    loading = true
-                                    fetchError = null
-                                    scope.launch {
-                                        try {
-                                            models = fetchModels(current(), key)
-                                            menuOpen = models.isNotEmpty()
-                                            if (models.isEmpty()) fetchError = "مفيش موديلات راجعة"
-                                        } catch (e: Exception) {
-                                            fetchError = e.message
-                                        } finally {
-                                            loading = false
-                                        }
-                                    }
-                                }) { Icon(Icons.Filled.Refresh, "جلب الموديلات") }
+                OutlinedTextField(
+                    value = model,
+                    onValueChange = { model = it },
+                    label = { Text("الموديل") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        if (loading) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        } else {
+                            IconButton(onClick = { if (models.isNotEmpty()) menuOpen = true else loadModels() }) {
+                                Icon(Icons.Filled.Search, "اختار موديل")
                             }
-                        },
-                    )
-                    DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        models.forEach { m ->
-                            DropdownMenuItem(text = { Text(m) }, onClick = { model = m; menuOpen = false })
                         }
-                    }
-                }
+                    },
+                )
                 Text(
-                    "دوس عشان تختار من الموديلات المتاحة لمفتاحك.",
+                    "دوس على العدسة عشان تدوّر وتختار من كل الموديلات المتاحة لمفتاحك.",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 fetchError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedButton(
+                        onClick = {
+                            testing = true
+                            testResult = null
+                            scope.launch { testResult = runCatching { test(current(), key) }.getOrElse { it.message }; testing = false }
+                        },
+                        enabled = !testing && model.isNotBlank() && baseUrl.startsWith("http"),
+                    ) { Text(if (testing) "بيجرّب…" else "جرّب") }
+                    if (testing) {
+                        Spacer(Modifier.size(10.dp))
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    }
+                }
+                testResult?.let {
+                    Text(
+                        it, style = MaterialTheme.typography.bodySmall,
+                        color = if (it.startsWith("شغال")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                    )
+                }
+                if (onDuplicate != null) {
+                    TextButton(onClick = { onDuplicate(current()) }) { Text("نسخة بموديل تاني (نفس المفتاح)") }
+                }
                 if (onDelete != null) {
                     TextButton(onClick = onDelete) { Text("حذف المزوّد", color = MaterialTheme.colorScheme.error) }
                 }
@@ -541,7 +600,89 @@ private fun ProviderDialog(
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
     )
+
+    if (menuOpen) {
+        ModelSearchDialog(
+            models = models,
+            current = model,
+            onPick = { model = it; menuOpen = false; testResult = null },
+            onRefresh = { loadModels() },
+            onDismiss = { menuOpen = false },
+        )
+    }
 }
+
+/** All the models a key can use, with search — free ones marked and listed first. */
+@Composable
+private fun ModelSearchDialog(
+    models: List<String>,
+    current: String,
+    onPick: (String) -> Unit,
+    onRefresh: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var onlyFree by remember { mutableStateOf(false) }
+    fun isFree(m: String) = m.endsWith(":free") || m.contains("/free") || m.contains("-free")
+    val shown = remember(models, query, onlyFree) {
+        val words = query.trim().lowercase().split(' ').filter { it.isNotEmpty() }
+        models.filter { m -> words.all { m.lowercase().contains(it) } && (!onlyFree || isFree(m)) }
+            .sortedWith(compareBy<String>({ !isFree(it) }, { it }))
+    }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("اختار الموديل (${models.size})") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    placeholder = { Text("دوّر… مثلًا deepseek أو flash") },
+                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                )
+                if (models.any { isFree(it) }) {
+                    FilterChip(selected = onlyFree, onClick = { onlyFree = !onlyFree }, label = { Text("المجاني بس") })
+                }
+                LazyColumn(Modifier.heightIn(max = 380.dp)) {
+                    items(shown, key = { it }) { m ->
+                        Row(
+                            Modifier.fillMaxWidth().clickable { onPick(m) }.padding(vertical = 10.dp, horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                m, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (m == current) FontWeight.Bold else FontWeight.Normal,
+                                color = if (m == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                            if (isFree(m)) {
+                                Text("مجاني", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
+                        }
+                        HorizontalDivider()
+                    }
+                }
+                if (shown.isEmpty()) Text("مفيش موديل بالاسم ده.", style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل") } },
+        dismissButton = { TextButton(onClick = onRefresh) { Text("تحديث القايمة") } },
+    )
+}
+
+/** Ready-made services for "add a provider" (all speak the OpenAI format). */
+private val PROVIDER_TEMPLATES = listOf(
+    ProviderConfig("t-deepseek", ProviderType.OPENAI_COMPATIBLE, "DeepSeek", "https://api.deepseek.com/v1", "deepseek-flash",
+        keyUrl = "https://platform.deepseek.com/api_keys"),
+    ProviderConfig("t-openai", ProviderType.OPENAI_COMPATIBLE, "OpenAI", "https://api.openai.com/v1", "",
+        keyUrl = "https://platform.openai.com/api-keys"),
+    ProviderConfig("t-mistral", ProviderType.OPENAI_COMPATIBLE, "Mistral", "https://api.mistral.ai/v1", "mistral-small-latest",
+        keyUrl = "https://console.mistral.ai/api-keys"),
+    ProviderConfig("t-cerebras", ProviderType.OPENAI_COMPATIBLE, "Cerebras", "https://api.cerebras.ai/v1", "",
+        keyUrl = "https://cloud.cerebras.ai"),
+    ProviderConfig("t-together", ProviderType.OPENAI_COMPATIBLE, "Together", "https://api.together.xyz/v1", "",
+        keyUrl = "https://api.together.ai/settings/api-keys"),
+    ProviderConfig("t-xai", ProviderType.OPENAI_COMPATIBLE, "xAI Grok", "https://api.x.ai/v1", "",
+        keyUrl = "https://console.x.ai"),
+)
 
 
 @Composable

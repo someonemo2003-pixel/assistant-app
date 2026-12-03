@@ -486,6 +486,8 @@ private fun SlashSuggestions(input: String, onPick: (String) -> Unit) {
                             "/modules" -> Icons.Filled.Extension
                             "/tasks" -> Icons.Filled.CheckCircle
                             "/web" -> Icons.Filled.Search
+                            "/providers" -> Icons.Filled.Settings
+                            "/models" -> Icons.Filled.Refresh
                             else -> Icons.Filled.Edit
                         },
                         null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp),
