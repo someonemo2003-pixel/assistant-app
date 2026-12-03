@@ -621,6 +621,50 @@ function personaPause(args) {
   return name + ' نايم لحد ' + t.getHours() + ':' + (t.getMinutes() < 10 ? '0' : '') + t.getMinutes() + '، مش هيرد لحد كده.';
 }
 
+
+/** The other person can put the character to bed too ("نام يا عمر") or wake it ("اصحى يا عمر"). */
+var SLEEP_WORDS = ['نام', 'ناام', 'نااام', 'نامي', 'اتخمد', 'نيم', 'يتخمد'];
+var WAKE_WORDS = ['اصحي', 'اصحى', 'اصحا', 'صحي', 'صحى', 'قوم', 'فوق'];
+var GOODNIGHT = ['حاضر يا ماما، تصبحي على خير 😴', 'ماشي يا ماما… بس بكرة نلعب 😂', 'حاضل يا ماما 😴'];
+var GOODMORNING = ['صحيت يا ماما 😂', 'أنا صاحي أهو 😜'];
+
+function personaCommand(e, chat, persona, history) {
+  var raw = String(e.text || '');
+  if (/[?؟]/.test(raw)) return null; // "عمر نام؟" is a question, not an order
+  var words = norm(raw).split(' ');
+  var name = norm(personaName(persona));
+  var sign = persona.sign || '';
+  var talkingToHim = words.indexOf(name) >= 0 || history.slice(-3).some(function (m) {
+    return m.fromMe && sign && String(m.text || '').indexOf(sign) >= 0 && nova.now() - (m.time || 0) < 15 * 60000;
+  });
+  if (!talkingToHim) return null;
+  if (words.some(function (w) { return SLEEP_WORDS.indexOf(w) >= 0; })) return 'sleep';
+  if (words.some(function (w) { return WAKE_WORDS.indexOf(w) >= 0; })) return 'wake';
+  return null;
+}
+
+function handlePersonaCommand(cmd, e, chat, group, persona) {
+  var name = personaName(persona);
+  var until = 0;
+  if (cmd === 'sleep') {
+    var d = new Date(nova.now());
+    if (d.getHours() >= 18 || d.getHours() < 6) { // evening → until 8 in the morning; daytime → a 2-hour nap
+      d.setHours(8, 0, 0, 0);
+      if (d.getTime() <= nova.now()) d.setDate(d.getDate() + 1);
+      until = d.getTime();
+    } else until = nova.now() + 2 * 3600000;
+  }
+  var asleep = nova.now() < pausedUntil(chat);
+  if (cmd === 'wake' && !asleep) return; // already awake: a normal message
+  nova.storage.set('persona_pause:' + norm(chat), until);
+  var pool = cmd === 'sleep' ? GOODNIGHT : GOODMORNING;
+  var text = signed(pool[Math.floor(Math.random() * pool.length)], persona.sign || '');
+  send(chat, text, group, e.key);
+  var t = new Date(until);
+  nova.notify(cmd === 'sleep' ? chat + ' نيّمت ' + name : chat + ' صحّت ' + name,
+    cmd === 'sleep' ? 'نايم لحد ' + t.getHours() + ':' + (t.getMinutes() < 10 ? '0' : '') + t.getMinutes() : name + ' رجع يرد.');
+}
+
 // ---------- daily messages ("كل يوم 10 بالليل قول لماما مساء الخير") ----------
 
 function composeDaily(who, r, persona) {
@@ -711,6 +755,12 @@ function onMessage(e) {
 
   // "Only if I'm late": wait for the user to answer themselves first.
   var persona = pick(active, 'persona');
+  // "نام يا عمر" / "اصحى يا عمر" from them: obeyed right away, even while he's asleep.
+  if (persona) {
+    var recent = safe(function () { return nova.messages.recent(chat, 12); }, []) || [];
+    var cmd = personaCommand(e, chat, persona, recent);
+    if (cmd) { handlePersonaCommand(cmd, e, chat, group, persona); return; }
+  }
   // Cheap checks first, so nothing is spent on a message the character won't answer.
   if (persona && personaGate(chat, persona, safe(function () { return nova.messages.recent(chat, 12); }, []) || [], e.text)) return;
   var waitSec = 0;
