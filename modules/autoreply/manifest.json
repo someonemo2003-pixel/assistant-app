@@ -1,7 +1,7 @@
 {
   "id": "autoreply",
   "name": "الرد التلقائي على الواتساب",
-  "version": "1.9.0",
+  "version": "2.0.0",
   "api": 1,
   "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، ويتعلم من ردودك الحقيقية. بيعرف حالتك من الموبايل (التقويم، الصلاة، المكان، السواقة)، وبيديك ثواني تلغي قبل ما يبعت، ويفكرك بالرسايل اللي سابهالك، ويبعتلك ملخص بالليل.",
   "permissions": [
@@ -79,91 +79,32 @@
     {
       "key": "on",
       "type": "toggle",
-      "label": "تشغيل الرد التلقائي",
-      "bind": "auto_reply.on"
+      "label": "شغّال",
+      "bind": "auto_reply.on",
+      "section": "basic",
+      "help": "لو مقفول، نوفا مش هيرد على حد خالص."
     },
     {
       "key": "people",
       "type": "list",
-      "label": "الناس اللي نوفا يرد عليهم",
+      "label": "بيرد على مين",
       "help": "اكتب الاسم زي ما هو في الواتساب. الجروب لازم اسمه بالظبط.",
-      "bind": "auto_reply.people"
-    },
-    {
-      "key": "mode",
-      "type": "choice",
-      "label": "طريقة الرد",
-      "options": [
-        "fast:سريع (رد في ثواني)",
-        "think:يفكر قبل ما يرد (أدق، أبطأ)"
-      ],
-      "default": "fast"
+      "bind": "auto_reply.people",
+      "section": "basic"
     },
     {
       "key": "model",
       "type": "model",
-      "label": "العقل اللي يرد",
-      "help": "Groq الأسرع. Kimi الأذكى بس أبطأ. لو اللي اخترته وقع، نوفا يجرب اللي بعده لوحده.",
-      "default": "groq"
-    },
-    {
-      "key": "wait_seconds",
-      "type": "choice",
-      "label": "يستنى قد إيه قبل ما يرد",
-      "help": "لو الشخص بيبعت كذا رسالة ورا بعض، الاستنا بيخليه يرد عليهم مرة واحدة.",
-      "options": [
-        "0:فوري",
-        "2:ثانيتين",
-        "8:8 ثواني",
-        "20:20 ثانية"
-      ],
-      "default": "2"
-    },
-    {
-      "key": "cancel_seconds",
-      "type": "choice",
-      "label": "ثواني تقدر تلغي فيها قبل ما يتبعت",
-      "help": "بيظهرلك إشعار فيه الرد وزرار «إلغاء».",
-      "options": [
-        "0:من غير استنا",
-        "5:5 ثواني",
-        "10:10 ثواني",
-        "20:20 ثانية"
-      ],
-      "default": "10"
-    },
-    {
-      "key": "memory_instant",
-      "type": "toggle",
-      "label": "يرد فورًا بكلامك انت في الحاجات المتكررة",
-      "help": "زي السلام والشكر و«تمام»: لو انت رديت قبل كده بنفس الشكل، يبعت ردك انت من غير ما يسأل العقل.",
-      "default": true
-    },
-    {
-      "key": "split",
-      "type": "toggle",
-      "label": "يقسم الرد لكذا رسالة قصيرة زيك",
-      "default": true
-    },
-    {
-      "key": "style",
-      "type": "textarea",
-      "label": "أسلوبك في الكلام",
-      "help": "مثلًا: ردودي قصيرة، بهزر مع صحابي، من غير إيموجي. وتقدر تقول لنوفا في الشات أسلوبك مع شخص معيّن.",
-      "default": ""
-    },
-    {
-      "key": "examples",
-      "type": "textarea",
-      "label": "أمثلة من كلامك",
-      "help": "الصق 5 لـ 10 رسايل انت كاتبها بنفسك لناس مختلفة (كل رسالة في سطر). دي أكتر حاجة بتخلي الرد شبهك.",
-      "default": ""
+      "label": "العقل اللي بيكتب الرد",
+      "help": "لو وقع، نوفا يجرب اللي بعده لوحده.",
+      "default": "groq",
+      "section": "basic"
     },
     {
       "key": "personas",
       "type": "items",
-      "label": "شخصيات بترد بدالك",
-      "help": "لشخص معيّن: نوفا يرد بالشخصية دي مش بأسلوبك. اكتب وصفها بالتفصيل، وهي هتتبع الكلام ده بالحرف.",
+      "label": "الشخصيات",
+      "help": "كل شخصية بترد على حد واحد بدالك (زي عمر لفطوم).",
       "fields": [
         {
           "key": "person",
@@ -229,13 +170,31 @@
           "type": "textarea",
           "label": "الرسالة اليومية تقول إيه"
         }
-      ]
+      ],
+      "section": "personas",
+      "item_title": "person"
+    },
+    {
+      "key": "style",
+      "type": "textarea",
+      "label": "أسلوبك في الكلام",
+      "help": "مثلًا: ردودي قصيرة، بهزر مع صحابي، من غير إيموجي.",
+      "default": "",
+      "section": "style"
+    },
+    {
+      "key": "examples",
+      "type": "textarea",
+      "label": "أمثلة من رسايلك",
+      "help": "الصق كام رسالة انت كاتبها بنفسك، كل واحدة في سطر.",
+      "default": "",
+      "section": "style"
     },
     {
       "key": "profiles",
       "type": "items",
       "label": "الناس اللي بترد عليهم",
-      "help": "قول لنوفا مين ده بالنسبالك وبتكلمه إزاي. نوفا كمان بيتعلم لوحده من الشات.",
+      "help": "مين الشخص ده بالنسبالك وبتكلمه إزاي.",
       "fields": [
         {
           "key": "person",
@@ -257,13 +216,15 @@
           "type": "textarea",
           "label": "ملاحظات (بكلمه رسمي، بهزر معاه…)"
         }
-      ]
+      ],
+      "section": "style",
+      "item_title": "person"
     },
     {
       "key": "away",
       "type": "items",
-      "label": "ردود جاهزة في أوقات معينة",
-      "help": "في الوقت ده نوفا يبعت الرد ده مرة واحدة لكل شخص، من غير تفكير.",
+      "label": "الردود الجاهزة",
+      "help": "",
       "bind": "auto_reply.away",
       "fields": [
         {
@@ -296,44 +257,141 @@
           ],
           "default": "list"
         }
-      ]
+      ],
+      "section": "away",
+      "item_title": "text"
     },
     {
       "key": "notify_skips",
       "type": "toggle",
       "label": "بلّغني بالرسايل اللي محتاجاني",
-      "default": true
+      "default": true,
+      "section": "alerts",
+      "help": ""
     },
     {
       "key": "followup_minutes",
       "type": "choice",
-      "label": "فكرني بالرسايل اللي سابهالي",
-      "help": "لو لسه مافتحتش الشات بعد الوقت ده.",
+      "label": "فكّرني لو مارديتش",
+      "help": "",
       "options": [
         "0:لا",
         "30:بعد نص ساعة",
         "60:بعد ساعة",
         "120:بعد ساعتين"
       ],
-      "default": "60"
+      "default": "60",
+      "section": "alerts"
     },
     {
       "key": "summary",
       "type": "toggle",
-      "label": "ملخص بالليل",
-      "default": true
+      "label": "ملخص كل يوم بالليل",
+      "default": true,
+      "section": "alerts",
+      "help": ""
     },
     {
       "key": "summary_time",
       "type": "time",
       "label": "ساعة الملخص",
-      "default": "22:00"
+      "default": "22:00",
+      "section": "alerts",
+      "help": ""
+    },
+    {
+      "key": "mode",
+      "type": "choice",
+      "label": "طريقة الرد",
+      "options": [
+        "fast:سريع (رد في ثواني)",
+        "think:يفكر قبل ما يرد (أدق، أبطأ)"
+      ],
+      "default": "fast",
+      "section": "basic",
+      "advanced": true,
+      "help": ""
+    },
+    {
+      "key": "wait_seconds",
+      "type": "choice",
+      "label": "يستنى قد إيه قبل ما يرد",
+      "help": "لو الشخص بيبعت كذا رسالة ورا بعض، الاستنا بيخليه يرد عليهم مرة واحدة.",
+      "options": [
+        "0:فوري",
+        "2:ثانيتين",
+        "8:8 ثواني",
+        "20:20 ثانية"
+      ],
+      "default": "2",
+      "section": "basic",
+      "advanced": true
+    },
+    {
+      "key": "cancel_seconds",
+      "type": "choice",
+      "label": "ثواني تقدر تلغي فيها الرد",
+      "help": "بيظهرلك إشعار فيه الرد وزرار إلغاء.",
+      "options": [
+        "0:من غير استنا",
+        "5:5 ثواني",
+        "10:10 ثواني",
+        "20:20 ثانية"
+      ],
+      "default": "10",
+      "section": "basic",
+      "advanced": true
+    },
+    {
+      "key": "memory_instant",
+      "type": "toggle",
+      "label": "يرد فورًا بكلامك انت في الحاجات المتكررة",
+      "help": "زي السلام والشكر و«تمام»: لو انت رديت قبل كده بنفس الشكل، يبعت ردك انت من غير ما يسأل العقل.",
+      "default": true,
+      "section": "style",
+      "advanced": true
+    },
+    {
+      "key": "split",
+      "type": "toggle",
+      "label": "يقسم الرد لكذا رسالة قصيرة زيك",
+      "default": true,
+      "section": "style",
+      "advanced": true
     }
   ],
   "schedules": [
     {
       "function": "every15",
       "every_minutes": 15
+    }
+  ],
+  "status_function": "statusText",
+  "sections": [
+    {
+      "id": "basic",
+      "title": "الأساسي",
+      "help": "تشغيل، وبيرد على مين، وبأنهي عقل"
+    },
+    {
+      "id": "personas",
+      "title": "عمر والشخصيات",
+      "help": "شخصية بترد بدالك على حد معيّن"
+    },
+    {
+      "id": "style",
+      "title": "أسلوبك",
+      "help": "عشان الرد يطلع شبه كلامك"
+    },
+    {
+      "id": "away",
+      "title": "ردود جاهزة في أوقات معينة",
+      "help": "نوم، شغل، صلاة…"
+    },
+    {
+      "id": "alerts",
+      "title": "التنبيهات والملخص",
+      "help": "يبلغك بإيه وإمتى"
     }
   ]
 }

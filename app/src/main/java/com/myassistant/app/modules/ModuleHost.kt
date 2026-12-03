@@ -126,6 +126,13 @@ class ModuleHost(
 
     suspend fun run(hit: CommandHit): String = runTool(hit.module, hit.tool, hit.args)
 
+    /** The few status lines a module shows on top of its settings page (null if it has none). */
+    suspend fun status(id: String): String? = withContext(Dispatchers.IO) {
+        val l = loaded[id] ?: return@withContext null
+        val fn = l.manifest.statusFunction ?: return@withContext null
+        runCatching { l.script(bridge).invoke(fn) }.getOrNull()?.takeIf { it.isNotBlank() && !it.startsWith("Error") }
+    }
+
     suspend fun runTool(l: Loaded, def: ModuleManifest.ToolDef, args: JSONObject): String = withContext(Dispatchers.IO) {
         runCatching { l.script(bridge).invoke(def.function, args.toString()) }
             .getOrElse { "Error: ${it.message}" }

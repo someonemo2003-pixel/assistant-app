@@ -1,6 +1,15 @@
 package com.myassistant.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.text.font.FontWeight
+import com.myassistant.app.modules.ModuleManifest.SectionDef
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -54,8 +63,9 @@ import org.json.JSONObject
 private val DAYS = listOf("sat" to "س", "sun" to "ح", "mon" to "ن", "tue" to "ث", "wed" to "ر", "thu" to "خ", "fri" to "ج")
 
 /**
- * Settings page of one module, drawn from the fields its manifest declares. Values are kept as simple Kotlin
- * values while editing (Boolean, String, list of strings, list of rows) and saved as JSON.
+ * Settings page of one module, drawn from the fields its manifest declares: a status card on top (if the module
+ * has one), then its sections as cards that open and close, the rarely used fields under "متقدم". Every change is
+ * saved right away. Values are kept as simple Kotlin values while editing and saved as JSON.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,14 +75,42 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
     val values = remember(id) {
         mutableStateMapOf<String, Any>().apply { m.settings.forEach { d -> put(d.key, fromJson(d, vm.modules.settingJson(id, d.key))) } }
     }
-    var saved by remember { mutableStateOf(false) }
+    var savedAt by remember { mutableStateOf(0L) }
+    var status by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(id, savedAt) {
+        if (savedAt > 0) delay(800) // after a pause in typing
+        status = vm.modules.status(id)
+    }
+    fun change(d: SettingDef, v: Any) {
+        values[d.key] = v
+        vm.modules.setSetting(id, d.key, toJson(d, v))
+        savedAt = System.currentTimeMillis()
+    }
+
+    val known = m.sections.map { it.id }.toSet()
+    val groups = buildList {
+        val first = m.sections.firstOrNull()?.id
+        if (m.sections.isEmpty()) add(SectionDef("", "", "") to m.settings.filter { !it.advanced })
+        m.sections.forEach { sec ->
+            add(sec to m.settings.filter { d -> !d.advanced && (d.section == sec.id || (sec.id == first && d.section !in known)) })
+        }
+        m.settings.filter { it.advanced }.takeIf { it.isNotEmpty() }?.let {
+            add(SectionDef("__advanced", "متقدم", "حاجات نادرًا ما هتحتاج تغيّرها.") to it)
+        }
+    }.filter { it.second.isNotEmpty() }
+    val open = remember(id) { mutableStateMapOf<String, Boolean>().apply { groups.firstOrNull()?.let { put(it.first.id, true) } } }
 
     Scaffold(
         containerColor = Color.Transparent,
         contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
             TopAppBar(
-                title = { Text(m.name) },
+                title = {
+                    Column {
+                        Text(m.name, maxLines = 1)
+                        if (savedAt > 0) Text("اتحفظ ✓", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 navigationIcon = { IconButton(onClick = { vm.screen = Screen.Modules }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
@@ -81,21 +119,53 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            m.settings.forEach { d ->
-                item(key = d.key) {
-                    Field(vm, d, values[d.key], onChange = { values[d.key] = it; saved = false })
+            status?.let { st ->
+                item(key = "__status") {
+                    Column(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.primaryContainer).padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        st.lines().filter { it.isNotBlank() }.forEachIndexed { i, line ->
+                            Text(
+                                line,
+                                style = if (i == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (i == 0) FontWeight.Bold else FontWeight.Normal,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
                 }
             }
-            item {
-                Button(onClick = {
-                    m.settings.forEach { d -> values[d.key]?.let { vm.modules.setSetting(id, d.key, toJson(d, it)) } }
-                    saved = true
-                }, modifier = Modifier.fillMaxWidth()) { Text("حفظ") }
-                if (saved) Text("اتحفظ", color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 8.dp))
-                Spacer(Modifier.height(32.dp))
+            groups.forEach { (sec, fields) ->
+                item(key = "sec_" + sec.id) {
+                    val isOpen = open[sec.id] == true || groups.size == 1
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer)) {
+                        if (sec.title.isNotBlank()) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable { open[sec.id] = !isOpen }.padding(horizontal = 18.dp, vertical = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(sec.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                    if (sec.help.isNotBlank()) {
+                                        Text(sec.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                Icon(if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null)
+                            }
+                        }
+                        if (isOpen) {
+                            fields.forEachIndexed { i, d ->
+                                if (i > 0 || sec.title.isNotBlank()) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                                Field(vm, d, values[d.key], onChange = { change(d, it) })
+                            }
+                        }
+                    }
+                }
             }
+            item { Spacer(Modifier.height(32.dp)) }
         }
     }
 }
@@ -103,24 +173,24 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun Field(vm: AppViewModel, d: SettingDef, value: Any?, onChange: (Any) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (d.type == "toggle") {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(d.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                Column(Modifier.weight(1f)) {
+                    Text(d.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+                    if (d.help.isNotBlank()) Text(d.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Spacer(Modifier.width(8.dp))
                 Switch(checked = value == true, onCheckedChange = { onChange(it) })
             }
-        } else {
-            Text(d.label, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
+            return@Column
         }
+        Text(d.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         if (d.help.isNotBlank()) Text(d.help, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         when (d.type) {
-            "toggle" -> Unit
             "items" -> ItemsEditor(d, value as? List<*> ?: emptyList<Any>(), onChange)
             "model" -> {
-                val models = remember { listOf("auto" to "تلقائي (العقل السريع)") + vm.modules.models() }
+                val models = remember { listOf("auto" to "تلقائي") + vm.modules.models() }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     models.forEach { (v, label) -> FilterChip(selected = (value ?: "auto") == v, onClick = { onChange(v) }, label = { Text(label) }) }
                 }
@@ -183,22 +253,51 @@ private fun SimpleEditor(d: SettingDef, value: Any?, onChange: (Any) -> Unit) {
 private fun ItemsEditor(d: SettingDef, rows: List<*>, onChange: (Any) -> Unit) {
     @Suppress("UNCHECKED_CAST")
     val list = rows.map { (it as? Map<String, Any>).orEmpty() }
+    val expanded = remember(d.key) { mutableStateMapOf<Int, Boolean>() }
+    var confirmDelete by remember { mutableStateOf(-1) }
+    val titleKey = d.itemTitle ?: d.fields.firstOrNull()?.key
     list.forEachIndexed { i, row ->
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh).padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            d.fields.forEach { f ->
-                Text(f.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-                SimpleEditor(f, row[f.key]) { v -> onChange(list.toMutableList().also { it[i] = row + (f.key to v) }) }
+        val isOpen = expanded[i] == true
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            Row(
+                Modifier.fillMaxWidth().clickable { expanded[i] = !isOpen }.padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                val title = titleKey?.let { row[it]?.toString() }.orEmpty().ifBlank { "جديد — دوس عشان تملاه" }
+                val sub = d.fields.filter { it.key != titleKey && (it.type == "text" || it.type == "time" || it.type == "textarea") }
+                    .mapNotNull { f -> row[f.key]?.toString()?.takeIf { it.isNotBlank() } }.firstOrNull().orEmpty()
+                Column(Modifier.weight(1f)) {
+                    Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                    if (sub.isNotBlank() && !isOpen) {
+                        Text(sub.replace('\n', ' '), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    }
+                }
+                Icon(if (isOpen) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown, null)
             }
-            OutlinedButton(onClick = { onChange(list.filterIndexed { j, _ -> j != i }) }) {
-                Icon(Icons.Filled.Delete, null); Text("امسح")
+            if (isOpen) {
+                Column(Modifier.padding(start = 14.dp, end = 14.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    d.fields.forEach { f ->
+                        Text(f.label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                        SimpleEditor(f, row[f.key]) { v -> onChange(list.toMutableList().also { it[i] = row + (f.key to v) }) }
+                    }
+                    TextButton(onClick = {
+                        if (confirmDelete == i) {
+                            onChange(list.filterIndexed { j, _ -> j != i }); confirmDelete = -1; expanded.clear()
+                        } else confirmDelete = i
+                    }) {
+                        Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error)
+                        Spacer(Modifier.width(6.dp))
+                        Text(if (confirmDelete == i) "متأكد؟ دوس تاني للمسح" else "امسح", color = MaterialTheme.colorScheme.error)
+                    }
+                }
             }
         }
     }
-    OutlinedButton(onClick = { onChange(list + d.fields.associate { it.key to defaultOf(it) }) }) {
-        Icon(Icons.Filled.Add, null); Text("ضيف")
+    OutlinedButton(onClick = {
+        onChange(list + d.fields.associate { it.key to defaultOf(it) })
+        expanded[list.size] = true
+    }) {
+        Icon(Icons.Filled.Add, null); Spacer(Modifier.width(6.dp)); Text("ضيف")
     }
 }
 

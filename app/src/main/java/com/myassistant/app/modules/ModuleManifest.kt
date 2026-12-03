@@ -29,7 +29,13 @@ data class ModuleManifest(
     val prompt: String,
     val events: List<EventDef> = emptyList(),
     val settings: List<SettingDef> = emptyList(),
+    /** Groups on the settings page (in order); settings name theirs with "section". */
+    val sections: List<SectionDef> = emptyList(),
+    /** A module function returning a few plain lines shown at the top of its settings page. */
+    val statusFunction: String? = null,
 ) {
+    data class SectionDef(val id: String, val title: String, val help: String)
+
     /**
      * One field on the module's settings page. type: toggle | text | textarea | choice | list | time | days | items.
      * options (choice): "value:label". fields (items): the sub-fields of each row. bind: a core setting the field
@@ -38,6 +44,9 @@ data class ModuleManifest(
     data class SettingDef(
         val key: String, val type: String, val label: String, val help: String,
         val options: List<Pair<String, String>>, val fields: List<SettingDef>, val bind: String?, val default: Any?,
+        val section: String = "", val advanced: Boolean = false,
+        /** items: which field names each row on the page. */
+        val itemTitle: String? = null,
     )
 
     data class ToolDef(
@@ -94,6 +103,10 @@ data class ModuleManifest(
                 id = id, name = o.optString("name", id), version = o.optString("version", "0"), api = api,
                 description = o.optString("description"), permissions = perms, tools = tools,
                 commands = commands, schedules = schedules, prompt = o.optString("prompt").take(1500), events = events, settings = settings,
+                sections = o.optJSONArray("sections").objects().mapNotNull { x ->
+                    x.optString("id").ifBlank { null }?.let { SectionDef(it, x.optString("title", it), x.optString("help")) }
+                },
+                statusFunction = o.optString("status_function").ifBlank { null },
             )
         }
 
@@ -108,6 +121,8 @@ data class ModuleManifest(
                 fields = if (type == "items") o.optJSONArray("fields").objects().mapNotNull { parseSetting(it) }.filter { it.type != "items" } else emptyList(),
                 bind = o.optString("bind").ifBlank { null },
                 default = if (o.has("default")) o.get("default") else null,
+                section = o.optString("section"), advanced = o.optBoolean("advanced", false),
+                itemTitle = o.optString("item_title").ifBlank { null },
             )
         }
 

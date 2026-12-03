@@ -868,3 +868,26 @@ function every15() {
   safe(function () { summary(inbox); }, null);
   safe(function () { dailyMessages(); }, null);
 }
+
+// ---------- the card on top of the settings page ----------
+
+function statusText() {
+  var on = setting('on', false);
+  var people = safe(function () { return setting('people', []); }, []) || [];
+  var lines = [];
+  lines.push(on === true || on === 'true' ? '✅ الرد التلقائي شغّال' : '⏸️ الرد التلقائي مقفول');
+  lines.push(people.length ? 'بيرد على: ' + people.join('، ') : 'لسه مش بيرد على حد — ضيف ناس تحت في «بيرد على مين».');
+  rules().filter(function (r) { return r.action === 'persona'; }).forEach(function (r) {
+    var who = r.who[0], name = personaName(r);
+    var until = pausedUntil(who);
+    var state;
+    if (nova.now() < until) {
+      var t = new Date(until);
+      state = 'نايم لحد ' + t.getHours() + ':' + (t.getMinutes() < 10 ? '0' : '') + t.getMinutes();
+    } else state = 'صاحي';
+    lines.push(name + ' (مع ' + who + '): ' + state + '، رد النهارده ' + countToday(who) + ' مرة');
+  });
+  var chatRules = (safe(function () { return nova.storage.get('rules'); }, []) || []).length;
+  if (chatRules) lines.push('قواعد قلتها لنوفا في الشات: ' + chatRules + ' (اسأل نوفا «الرد التلقائي شغال إزاي؟» تشوفها)');
+  return lines.join('\n');
+}
