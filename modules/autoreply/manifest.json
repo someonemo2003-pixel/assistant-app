@@ -1,7 +1,7 @@
 {
   "id": "autoreply",
   "name": "الرد التلقائي على الواتساب",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "api": 1,
   "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، ويتعلم من ردودك الحقيقية. بيعرف حالتك من الموبايل (التقويم، الصلاة، المكان، السواقة)، وبيديك ثواني تلغي قبل ما يبعت، ويفكرك بالرسايل اللي سابهالك، ويبعتلك ملخص بالليل.",
   "permissions": [
@@ -47,9 +47,23 @@
         "person"
       ],
       "function": "personTool"
+    },
+    {
+      "name": "autoreply_rules",
+      "title": "قواعد الرد التلقائي",
+      "description": "The user's rules for WhatsApp auto replies, in their own words: who not to answer, at what times, topics to leave to them, a fixed reply, a 'I'll reply soon' message, how to talk to someone, what replies may say. add = turn the user's instruction into rules (pass their exact words) and repeat back what was saved; list = explain everything that decides the replies in plain words; remove = delete rule numbers; clear = delete all. Use list whenever the user asks how the auto reply works or what it will do.",
+      "params": {
+        "action": "add | list | remove | clear",
+        "instruction": "For add: the user's instruction, in their exact words",
+        "ids": "For remove: rule numbers, e.g. 2 or 2,3"
+      },
+      "required": [
+        "action"
+      ],
+      "function": "rulesTool"
     }
   ],
-  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Save how they should sound with autoreply_style, and facts about one person with autoreply_person.",
+  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Any instruction about HOW or WHEN to reply (times, topics, people to skip, fixed replies, tone) goes to autoreply_rules add with the user's exact words; then tell them in plain Arabic exactly what was saved. To explain how it works, use autoreply_rules list.",
   "settings": [
     {
       "key": "on",

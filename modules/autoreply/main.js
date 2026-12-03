@@ -152,18 +152,21 @@ function splitRule() {
       'short messages on separate lines; each line is sent as its own message. Otherwise one line.';
 }
 
-function context(chat, e, history, past) {
+function context(chat, e, history, past, active) {
+  active = active || [];
   var lines = history.map(function (m) { return (m.fromMe ? 'أنا (the user)' : m.sender) + ': ' + m.text; }).join('\n');
   var memories = safe(function () { return nova.memory.search(chat, 4); }, []);
   var style = styleFor(chat);
   var profile = profileText(chat);
-  var facts = nova.status ? safe(function () { return nova.status(); }, []) : [];
+  var facts = (nova.status ? safe(function () { return nova.status(); }, []) : []).concat(ruleFacts(active));
+  var userRules = ruleLines(active);
   var examples = String(setting('examples', '') || '').trim().split('\n')
     .map(function (l) { return l.trim(); }).filter(function (l) { return l; }).slice(0, 20);
   var pastLines = past.slice(0, 5).map(function (x) {
     return (x.sameChat ? '[same person] ' : '') + 'THEM: ' + x.incoming.replace(/\n/g, ' / ') + '\nUSER: ' + x.reply.replace(/\n/g, ' ⏎ ');
   });
-  return (style ? 'HOW THE USER WANTS TO SOUND:\n' + style + '\n\n' : '') +
+  return (userRules.length ? 'THE USER\'S OWN RULES (always follow them, they beat everything else):\n- ' + userRules.join('\n- ') + '\n\n' : '') +
+    (style ? 'HOW THE USER WANTS TO SOUND:\n' + style + '\n\n' : '') +
     (profile ? 'ABOUT ' + chat + ':\n' + profile + '\n\n' : '') +
     (pastLines.length ? 'HOW THE USER REALLY ANSWERED SIMILAR MESSAGES (copy the voice, length and habits; ⏎ = a separate message; ' +
       'do not copy facts that may be out of date):\n' + pastLines.join('\n\n') + '\n\n' : '') +
@@ -227,6 +230,176 @@ function instantFromMemory(text, past) {
   return best.reply;
 }
 
+
+// ---------- the user's rules, set by talking to Nova ----------
+// Each rule: { id, who: ['أحمد'] or ['*'], from: 'HH:MM', to: 'HH:MM', days: [0..6] (0 = Sunday),
+//   action: never | ask | ready | hold | avoid | style | fact, text, note (the user's own words) }
+// What a rule does is decided here in code, not by the AI, so it always does exactly what it says.
+
+var ACTIONS = ['never', 'ask', 'ready', 'hold', 'avoid', 'style', 'fact'];
+var DAY_NAMES = ['الحد', 'الاتنين', 'التلات', 'الأربع', 'الخميس', 'الجمعة', 'السبت'];
+
+function rules() {
+  var r = safe(function () { return nova.storage.get('rules'); }, []);
+  return r && r.length ? r : [];
+}
+
+function minutesOf(t) {
+  var p = parseTime(t);
+  return p ? p.h * 60 + p.m : null;
+}
+
+function ruleActive(r, chat) {
+  if (!r.who || !r.who.length) return false;
+  var c = norm(chat);
+  var forChat = r.who.some(function (w) {
+    if (w === '*') return true;
+    var n = norm(w);
+    return n && (c === n || c.indexOf(n) >= 0 || n.indexOf(c) >= 0);
+  });
+  if (!forChat) return false;
+  var d = new Date(nova.now());
+  if (r.days && r.days.length && r.days.indexOf(d.getDay()) < 0) return false;
+  var from = minutesOf(r.from), to = minutesOf(r.to);
+  if (from === null || to === null) return true;
+  var now = d.getHours() * 60 + d.getMinutes();
+  return from <= to ? (now >= from && now < to) : (now >= from || now < to); // e.g. 22:00 → 07:00
+}
+
+function activeRules(chat) {
+  return rules().filter(function (r) { return ruleActive(r, chat); });
+}
+
+function pick(list, action) {
+  // A rule for this person beats a rule for everyone.
+  var hits = list.filter(function (r) { return r.action === action; });
+  return hits.filter(function (r) { return r.who.indexOf('*') < 0; })[0] || hits[0] || null;
+}
+
+/** The rules as plain Arabic, exactly as the code applies them. */
+function describe(r) {
+  var who = r.who.indexOf('*') >= 0 ? 'أي حد في القايمة' : r.who.join(' أو ');
+  var when = '';
+  if (r.from && r.to) when += ' من ' + r.from + ' لـ ' + r.to;
+  if (r.days && r.days.length) when += ' (' + r.days.map(function (d) { return DAY_NAMES[d]; }).join('، ') + ')';
+  var what = {
+    never: 'مايردش خالص',
+    ask: 'مايردش، ويبلّغك إن الرسالة محتاجاك',
+    ready: 'يبعت الرد ده بالظبط (مرة كل ٣ ساعات): «' + r.text + '»',
+    hold: 'يبعت «' + (r.text || 'ثواني وهرد عليك') + '» ويسيب لك الرسالة',
+    avoid: 'لو الكلام عن «' + r.text + '» مايردش ويسيبهالك',
+    style: 'يكلّمه كده: ' + r.text,
+    fact: 'مسموح يقول: ' + r.text
+  }[r.action];
+  return what + ' — مع ' + who + when;
+}
+
+var RULE_PROMPT =
+  'Turn the user\'s instruction about their WhatsApp auto-replies into rules. Output ONLY a JSON array, nothing else.\n' +
+  'Each rule: {"who":["name as written"] or ["*"] for everyone, "from":"HH:MM" (optional), "to":"HH:MM" (optional), ' +
+  '"days":[0-6, 0=Sunday] (optional), "action":one of never|ask|ready|hold|avoid|style|fact, "text":"..."}\n' +
+  'Actions: never = don\'t reply at all; ask = don\'t reply, tell the user; ready = send exactly this text; ' +
+  'hold = send a short "I\'ll reply soon" text (text = that text in the user\'s dialect) and leave the message to the user; ' +
+  'avoid = if the message is about this topic (text = topic) don\'t reply; style = how to talk to them (text); ' +
+  'fact = something the user allows replies to say (text, first person).\n' +
+  'Times are 24h. "بالليل بعد 10" → from 22:00 to 06:00. Keep names exactly as the user wrote them (without a leading ل). ' +
+  'If the instruction is about adding/removing people from the reply list, or is unclear, output [].';
+
+function parseRules(raw) {
+  var s = String(raw || '');
+  var a = s.indexOf('['), b = s.lastIndexOf(']');
+  if (a < 0 || b < a) return [];
+  var list = safe(function () { return JSON.parse(s.slice(a, b + 1)); }, []);
+  if (!list || !list.length) return [];
+  return list.map(function (r) {
+    r = r || {};
+    var who = (r.who && r.who.length ? r.who : ['*']).map(function (w) { return String(w).trim(); }).filter(function (w) { return w; });
+    var out = { who: who.length ? who : ['*'], action: String(r.action || '').trim(), text: String(r.text || '').trim().slice(0, 400) };
+    if (parseTime(r.from) && parseTime(r.to)) { out.from = String(r.from).slice(0, 5); out.to = String(r.to).slice(0, 5); }
+    if (r.days && r.days.length) out.days = r.days.map(Number).filter(function (d) { return d >= 0 && d <= 6; });
+    return out;
+  }).filter(function (r) {
+    return ACTIONS.indexOf(r.action) >= 0 && (r.text || r.action === 'never' || r.action === 'ask' || r.action === 'hold');
+  });
+}
+
+function rulesTool(args) {
+  var action = String(args.action || 'list').trim();
+  var list = rules();
+  if (action === 'add') {
+    var said = String(args.instruction || '').trim();
+    if (!said) return 'قولّي القاعدة بكلامك.';
+    var made = parseRules(ask(said, RULE_PROMPT));
+    if (!made.length) return 'NOT SAVED: couldn\'t turn this into a rule (if it is about who gets replies, use the auto_reply tool). Ask the user to say it differently.';
+    var next = list.length ? Math.max.apply(null, list.map(function (r) { return r.id || 0; })) + 1 : 1;
+    made.forEach(function (r) { r.id = next++; r.note = said.slice(0, 200); list.push(r); });
+    nova.storage.set('rules', list);
+    return 'Saved. Tell the user exactly this, in Arabic, so they can check it:\n' +
+      made.map(function (r) { return r.id + ') ' + describe(r); }).join('\n') + '\nIf it is wrong they can say "امسح قاعدة رقم N".';
+  }
+  if (action === 'remove') {
+    var ids = String(args.ids || args.id || '').match(/\d+/g) || [];
+    if (!ids.length) return 'Which rule number? Show them the list first.';
+    var keep = list.filter(function (r) { return ids.indexOf(String(r.id)) < 0; });
+    nova.storage.set('rules', keep);
+    return 'Removed ' + (list.length - keep.length) + ' rule(s).';
+  }
+  if (action === 'clear') {
+    nova.storage.set('rules', []);
+    return 'All rules removed.';
+  }
+  // list: everything that decides the replies, in plain words.
+  var people = safe(function () { return setting('people', []); }, []);
+  var on = setting('on', false);
+  var lines = ['الرد التلقائي: ' + (on === true || on === 'true' ? 'شغال' : 'مقفول'),
+    'بيرد على: ' + (people && people.length ? people.join('، ') : 'محدش لسه'),
+    'طريقة الرد: ' + (setting('mode', 'fast') === 'think' ? 'يفكر قبل ما يرد' : 'سريع') +
+      '، وقبل ما يبعت بيستنى ' + num('cancel_seconds', 10) + ' ثواني تقدر تلغي فيهم'];
+  lines.push(list.length ? 'القواعد:\n' + list.map(function (r) { return r.id + ') ' + describe(r); }).join('\n') : 'مفيش قواعد لسه.');
+  return 'Show the user this as is:\n' + lines.join('\n');
+}
+
+/** Lines for the AI prompt from the active avoid/style/fact rules. */
+function ruleLines(list) {
+  var out = [];
+  list.forEach(function (r) {
+    if (r.action === 'avoid') out.push('If the message is about "' + r.text + '" (even indirectly), answer ' + SKIP + '.');
+    if (r.action === 'style') out.push('How to talk to this person: ' + r.text);
+  });
+  return out;
+}
+
+function ruleFacts(list) {
+  return list.filter(function (r) { return r.action === 'fact'; }).map(function (r) { return r.text; });
+}
+
+/** Handles never/ask/ready/hold. Returns true when the message is done with. */
+function applyHardRules(e, chat, group, list) {
+  if (pick(list, 'never')) return true;
+  if (pick(list, 'ask')) { leftForUser(chat, e.text, 'rule'); return true; }
+  var ready = pick(list, 'ready');
+  if (ready) {
+    var k = 'ready:' + ready.id + ':' + norm(chat);
+    var last = safe(function () { return nova.storage.get(k); }, 0) || 0;
+    if (nova.now() - last < 3 * 3600000) return true;
+    var r = send(chat, ready.text, group, e.key);
+    if (r.indexOf('Sent') === 0) { nova.storage.set(k, nova.now()); nova.notify('نوفا رد على ' + chat + ' (قاعدة ' + ready.id + ')', ready.text); }
+    return true;
+  }
+  var hold = pick(list, 'hold');
+  if (hold) {
+    var hk = 'hold:' + norm(chat);
+    var lastHold = safe(function () { return nova.storage.get(hk); }, 0) || 0;
+    if (nova.now() - lastHold > 3600000) {
+      var text = hold.text || 'ثواني وهرد عليك';
+      if (send(chat, text, group, e.key).indexOf('Sent') === 0) nova.storage.set(hk, nova.now());
+    }
+    leftForUser(chat, e.text, 'rule');
+    return true;
+  }
+  return false;
+}
+
 // ---------- sending ----------
 
 function reason(r) {
@@ -262,6 +435,9 @@ function onMessage(e) {
   var chat = String(e.chat || '');
   var group = !!e.group;
 
+  var active = activeRules(chat);
+  if (pick(active, 'never')) return;
+
   // 1) A ready-made reply for this time of day (sleep, work, prayer…): send as is, once per person.
   var away = nova.reply.away ? nova.reply.away(chat, group) : null;
   if (away) {
@@ -272,15 +448,17 @@ function onMessage(e) {
 
   // 2) A real reply, only for people on the list (checked before spending any AI call).
   if (nova.reply.allowed(chat, group) !== true) return;
+  if (applyHardRules(e, chat, group, active)) return;
   var past = nova.replies ? safe(function () { return nova.replies.similar(chat, e.text, 6); }, []) : [];
 
   // 2a) Routine message the user always answers the same way: their own words, no AI.
-  var instant = instantFromMemory(e.text, past);
+  // (not when a topic/style rule is on: those need the AI to check the message)
+  var instant = active.some(function (r) { return r.action === 'avoid' || r.action === 'style'; }) ? null : instantFromMemory(e.text, past);
   var reply = instant;
   var history = [];
   if (!reply) {
     history = safe(function () { return nova.messages.recent(chat, 25); }, []);
-    var ctx = context(chat, e, history, past);
+    var ctx = context(chat, e, history, past, active);
     reply = setting('mode', 'fast') === 'think' ? thinkReply(ctx) : fastReply(ctx);
   }
 
