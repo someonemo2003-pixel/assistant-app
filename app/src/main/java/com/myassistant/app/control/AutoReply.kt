@@ -133,9 +133,9 @@ object AutoReply {
      */
     fun send(
         ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp", key: String? = null,
-        inApp: ((String, String) -> String)? = null,
+        inApp: ((String, String) -> String)? = null, delaySeconds: Int = 0,
     ): String {
-        val r = sendInner(ctx, conversation, text, group, appHint, key, inApp)
+        val r = sendInner(ctx, conversation, text, group, appHint, key, inApp, delaySeconds.coerceIn(0, 60))
         if (r.startsWith("Not sent")) logFailure(ctx, conversation, r)
         return r
     }
@@ -149,7 +149,7 @@ object AutoReply {
 
     private fun sendInner(
         ctx: Context, conversation: String, text: String, group: Boolean, appHint: String, key: String?,
-        inApp: ((String, String) -> String)?,
+        inApp: ((String, String) -> String)?, delaySeconds: Int,
     ): String {
         check(ctx, conversation, group, text)?.let { return "Not sent: $it." }
         val last = prefs(ctx).getString("t_" + norm(conversation), "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.maxOrNull() ?: 0L
@@ -159,27 +159,16 @@ object AutoReply {
         val msg = text.trim().take(600)
         if (msg.isEmpty()) return "Not sent: empty."
         val reader = NotificationReader.current ?: return "Not sent: notification access is off."
-        val c = norm(conversation)
-        val live = reader.live()
-        // The exact notification the message came in (most reliable), else the newest one for this chat.
-        val byKey = key?.let { k -> live.firstOrNull { it.key == k && it.notification.actions?.any { a -> a.remoteInputs?.isNotEmpty() == true } == true } }
-        val target = byKey ?: live.filter { sbn ->
-            val ex = sbn.notification.extras
-            val title = norm(ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty())
-            val conv = norm(ex.getCharSequence(android.app.Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty())
-            (title.contains(c) || conv.contains(c) || (c.isNotEmpty() && c.contains(title) && title.isNotEmpty())) &&
-                sbn.packageName.contains(appHint.lowercase().removeSuffix("app")) &&
-                sbn.notification.actions?.any { a -> a.remoteInputs?.isNotEmpty() == true } == true
-        }.maxByOrNull { it.postTime }
-        if (target == null || !reader.reply(target, msg)) {
-            val why = if (target == null) "the message notification is gone" else "the reply box didn't accept it"
-            if (inApp == null || !appHint.contains("whats")) return "Not sent: $why."
-            val locked = ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
-            if (locked) return "Not sent: $why, and the phone is locked."
-            val onScreen = ScreenService.current?.rootInActiveWindow?.packageName?.toString().orEmpty()
-            if (onScreen.startsWith("com.whatsapp")) return "Not sent: the user is in WhatsApp now."
-            val r = runCatching { inApp(conversation, msg) }.getOrElse { "failed: ${it.message}" }
-            if (!r.startsWith("Sent")) return "Not sent: $why, and sending inside WhatsApp failed ($r)."
+        // A few seconds to cancel, from a notification, before anything goes out.
+        if (delaySeconds > 0 && !waitForCancel(ctx, conversation, msg, delaySeconds)) return "Not sent: cancelled by the user."
+
+        // Several short lines = several messages, like the user types (max 3).
+        val parts = if (isAway) listOf(msg) else msg.split('\n').map { it.trim() }.filter { it.isNotEmpty() }.take(3).ifEmpty { listOf(msg) }
+        parts.forEachIndexed { i, part ->
+            if (i > 0) Thread.sleep(1_300)
+            deliver(ctx, reader, conversation, part, appHint, if (i == 0) key else null, inApp)?.let { why ->
+                return if (i == 0) "Not sent: $why." else "Not sent (only $i of ${parts.size} parts went): $why."
+            }
         }
         val p = prefs(ctx)
         val key = norm(conversation)
@@ -190,6 +179,87 @@ object AutoReply {
         p.edit().putString("t_$key", times.joinToString(",")).putString("log", JSONArray(log).toString())
             .apply { if (isAway) putLong("away_$key", now) }.apply()
         return "Sent to $conversation."
+    }
+
+    /** True while this chat still has an unread notification (the user hasn't opened it). */
+    fun isLive(conversation: String, appHint: String = "whatsapp"): Boolean {
+        val c = norm(conversation).ifEmpty { return false }
+        return NotificationReader.current?.live().orEmpty().any { sbn ->
+            val ex = sbn.notification.extras
+            val title = norm(ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty())
+            val conv = norm(ex.getCharSequence(android.app.Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty())
+            sbn.packageName.contains(appHint.lowercase().removeSuffix("app")) && (title.contains(c) || conv.contains(c))
+        }
+    }
+
+    /** Sends one message to the chat; null when it went, else why not. */
+    private fun deliver(
+        ctx: Context, reader: NotificationReader, conversation: String, msg: String, appHint: String, key: String?,
+        inApp: ((String, String) -> String)?,
+    ): String? {
+        val c = norm(conversation)
+        val live = reader.live()
+        fun replyable(sbn: android.service.notification.StatusBarNotification) =
+            sbn.notification.actions?.any { a -> a.remoteInputs?.isNotEmpty() == true } == true
+        // The exact notification the message came in (most reliable), else the newest one for this chat.
+        val byKey = key?.let { k -> live.firstOrNull { it.key == k && replyable(it) } }
+        val target = byKey ?: live.filter { sbn ->
+            val ex = sbn.notification.extras
+            val title = norm(ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty())
+            val conv = norm(ex.getCharSequence(android.app.Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty())
+            (title.contains(c) || conv.contains(c) || (c.isNotEmpty() && c.contains(title) && title.isNotEmpty())) &&
+                sbn.packageName.contains(appHint.lowercase().removeSuffix("app")) && replyable(sbn)
+        }.maxByOrNull { it.postTime }
+        if (target != null && reader.reply(target, msg)) return null
+        val why = if (target == null) "the message notification is gone" else "the reply box didn't accept it"
+        if (inApp == null || !appHint.contains("whats")) return why
+        val locked = ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
+        if (locked) return "$why, and the phone is locked"
+        val onScreen = ScreenService.current?.rootInActiveWindow?.packageName?.toString().orEmpty()
+        if (onScreen.startsWith("com.whatsapp")) return "the user is in WhatsApp now"
+        val r = runCatching { inApp(conversation, msg) }.getOrElse { "failed: ${it.message}" }
+        return if (r.startsWith("Sent")) null else "$why, and sending inside WhatsApp failed ($r)"
+    }
+
+    // ---------- a few seconds to cancel ----------
+
+    private const val CANCEL_CHANNEL = "auto_reply_cancel"
+    const val ACTION_CANCEL = "com.myassistant.app.AUTO_REPLY_CANCEL"
+    private val cancelled: MutableSet<Int> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+
+    fun cancel(id: Int) { cancelled += id }
+
+    /** Shows "sending to X… [إلغاء]" for [seconds]; false if the user cancelled. */
+    private fun waitForCancel(ctx: Context, conversation: String, msg: String, seconds: Int): Boolean {
+        val id = 7000 + ((conversation.hashCode() xor System.nanoTime().toInt()) and 0xffff)
+        val canNotify = android.os.Build.VERSION.SDK_INT < 33 ||
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) ==
+            android.content.pm.PackageManager.PERMISSION_GRANTED
+        if (!canNotify) return true
+        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
+        if (android.os.Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CANCEL_CHANNEL) == null) {
+            nm.createNotificationChannel(
+                android.app.NotificationChannel(CANCEL_CHANNEL, "الرد التلقائي قبل ما يتبعت", android.app.NotificationManager.IMPORTANCE_HIGH),
+            )
+        }
+        val cancelIntent = android.app.PendingIntent.getBroadcast(
+            ctx, id, android.content.Intent(ACTION_CANCEL).setPackage(ctx.packageName).putExtra("id", id),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val n = androidx.core.app.NotificationCompat.Builder(ctx, CANCEL_CHANNEL)
+            .setSmallIcon(android.R.drawable.ic_menu_send)
+            .setContentTitle("هيتبعت لـ $conversation خلال $seconds ثواني")
+            .setContentText(msg.replace('\n', ' '))
+            .setStyle(androidx.core.app.NotificationCompat.BigTextStyle().bigText(msg))
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "إلغاء", cancelIntent)
+            .setOngoing(true)
+            .setTimeoutAfter(seconds * 1000L + 2000)
+            .build()
+        runCatching { androidx.core.app.NotificationManagerCompat.from(ctx).notify(id, n) }
+        val until = System.currentTimeMillis() + seconds * 1000L
+        while (System.currentTimeMillis() < until && id !in cancelled) Thread.sleep(250)
+        runCatching { nm.cancel(id) }
+        return !cancelled.remove(id)
     }
 
     fun log(ctx: Context): List<JSONObject> = JSONArray(prefs(ctx).getString("log", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
@@ -235,5 +305,12 @@ class AutoReplyTool : Tool {
                 }
             }
         }
+    }
+}
+
+/** The "إلغاء" button on the "about to send" notification. */
+class AutoReplyCancelReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: android.content.Intent) {
+        if (intent.action == AutoReply.ACTION_CANCEL) AutoReply.cancel(intent.getIntExtra("id", -1))
     }
 }

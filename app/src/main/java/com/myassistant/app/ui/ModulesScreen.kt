@@ -116,7 +116,7 @@ fun ModulesScreen(vm: AppViewModel) {
                         when {
                             it == "net" -> "النت"; it == "notify" -> "الإشعارات"; it == "ai" -> "العقل"
                             it == "storage" -> "حفظ بيانات"; it == "memory" -> "الذاكرة"
-                            it == "reply" -> "الرد على الرسايل"; it == "messages" -> "قراية الرسايل"
+                            it == "reply" -> "الرد على الرسايل"; it == "messages" -> "قراية الرسايل"; it == "status" -> "حالتك (التقويم والمكان والصلاة)"
                             else -> "أداة " + it.removePrefix("tools:")
                         }
                     }

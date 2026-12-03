@@ -261,15 +261,43 @@ class ModuleHost(
                     context, a.optString("chat"), a.optString("text"), a.optBoolean("group"), a.optString("app", "whatsapp"),
                     a.optString("key").ifBlank { null },
                     inApp = { chat, msg -> runBlocking { withTimeout(40_000) { com.myassistant.app.control.WhatsAppSender.send(toolContext, chat, msg) } } },
+                    delaySeconds = a.optInt("delay", 0),
                 ),
             )
+            "reply.log" -> if (!m.may("reply")) deny("replying") else
+                JSONArray(com.myassistant.app.control.AutoReply.log(context).takeLast(a.optInt("limit", 30).coerceIn(1, 60))).toString()
+            "replies.similar" -> if (!m.may("messages")) deny("reading messages") else com.myassistant.app.control.ReplyMemory.get(context).let { mem ->
+                mem.toJson(mem.similar(a.optString("chat"), a.optString("text"), a.optInt("limit", 5).coerceIn(1, 10)))
+            }
+            "status" -> if (!m.may("status")) deny("reading your status") else
+                JSONArray(com.myassistant.app.control.StatusFacts.now(context)).toString()
+            "messages.inbox" -> if (!m.may("messages")) deny("reading messages") else {
+                // Chats whose last message is from them (not answered yet), newest first.
+                val since = System.currentTimeMillis() - a.optInt("hours", 24).coerceIn(1, 72) * 3_600_000L
+                val app = a.optString("app", "whatsapp").lowercase()
+                val items = com.myassistant.app.control.NotificationStore.get(context)
+                    .query(since, onlyMessages = true, limit = 800)
+                    .filter { app.isBlank() || it.pkg.contains(app) || it.app.lowercase().contains(app) }
+                    .groupBy { com.myassistant.app.control.AutoReply.norm(it.conversation.ifBlank { it.sender }) }
+                    .mapNotNull { (_, list) ->
+                        val sorted = list.sortedBy { it.time }
+                        val last = sorted.last()
+                        if (last.fromMe) return@mapNotNull null
+                        val waiting = sorted.takeLastWhile { !it.fromMe }
+                        JSONObject().put("chat", last.conversation.ifBlank { last.sender }).put("text", last.text.take(300))
+                            .put("time", last.time).put("count", waiting.size).put("since", waiting.first().time)
+                            .put("unread", com.myassistant.app.control.AutoReply.isLive(last.conversation.ifBlank { last.sender }, app.ifBlank { "whatsapp" }))
+                    }
+                    .sortedByDescending { it.optLong("time") }.take(a.optInt("limit", 20).coerceIn(1, 50))
+                JSONArray(items).toString()
+            }
             "messages" -> if (!m.may("messages")) deny("reading messages") else {
                 val chat = com.myassistant.app.control.AutoReply.norm(a.optString("chat"))
                 val items = com.myassistant.app.control.NotificationStore.get(context)
                     .query(System.currentTimeMillis() - 3 * 86_400_000L, onlyMessages = true, limit = 400)
                     .filter { com.myassistant.app.control.AutoReply.norm(it.conversation.ifBlank { it.sender }) == chat }
                     .sortedBy { it.time }.takeLast(a.optInt("limit", 12).coerceIn(1, 40))
-                JSONArray(items.map { JSONObject().put("sender", it.sender).put("text", it.text).put("time", it.time) }).toString()
+                JSONArray(items.map { JSONObject().put("sender", it.sender).put("text", it.text).put("time", it.time).put("fromMe", it.fromMe) }).toString()
             }
             else -> "{\"error\":\"unknown call $name\"}"
         }

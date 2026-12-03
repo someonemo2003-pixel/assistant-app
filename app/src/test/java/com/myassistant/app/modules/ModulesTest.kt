@@ -41,6 +41,11 @@ class ModulesTest {
         assertEquals("model", m.settings.first { it.key == "model" }.type)
         assertEquals(2.0, m.events.single().settleSeconds, 0.0)
         assertEquals("message", m.events.single().on)
+        assertTrue(m.may("status") && m.may("messages"))
+        assertEquals("10", m.settings.first { it.key == "cancel_seconds" }.default)
+        assertEquals(listOf("person", "relation", "nickname", "notes"), m.settings.first { it.key == "profiles" }.fields.map { it.key })
+        assertEquals(15, m.schedules.single().everyMinutes)
+        assertTrue(m.tools.any { it.function == "personTool" })
     }
 
     @Test(expected = IllegalArgumentException::class) fun rejectsBadId() {

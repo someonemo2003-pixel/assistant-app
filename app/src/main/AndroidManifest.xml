@@ -179,6 +179,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".control.AutoReplyCancelReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".terminal.TermuxResultReceiver"
             android:exported="false" />
 

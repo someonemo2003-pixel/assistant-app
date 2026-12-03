@@ -62,12 +62,13 @@ class NotificationReader : NotificationListenerService() {
             for (m in style.messages) {
                 val text = m.text?.toString()?.trim().orEmpty()
                 if (text.isEmpty()) continue
-                val sender = m.person?.name?.toString() ?: conv
-                val item = SavedNotification(0, sbn.key, sbn.packageName, app, conv, sender, text.take(1500), m.timestamp, isEmail, true, account)
+                // The user's own messages (no person, or the device user) are kept as theirs and never trigger anything.
+                val mine = m.person == null || (style.user.name != null && m.person?.name?.toString() == style.user.name?.toString())
+                val sender = if (mine) ME else m.person?.name?.toString() ?: conv
+                val item = SavedNotification(0, sbn.key, sbn.packageName, app, conv, sender, text.take(1500), m.timestamp, isEmail, true, account, fromMe = mine)
                 if (store.save(item)) {
-                    fresh += item
-                    // The user's own messages (no person, or the device user) never trigger anything.
-                    val mine = m.person == null || (style.user.name != null && m.person?.name?.toString() == style.user.name?.toString())
+                    if (!mine) fresh += item
+                    if (mine) com.myassistant.app.control.ReplyMemory.get(this).learn(item)
                     if (alert && !mine) com.myassistant.app.modules.ModuleEvents.message(this, item, style.isGroupConversation)
                 }
             }
@@ -180,6 +181,8 @@ class NotificationReader : NotificationListenerService() {
 
     companion object {
         private const val ALERT_CHANNEL = "alerts"
+        /** Sender name stored for the user's own messages. */
+        const val ME = "أنا"
         @Volatile private var instance: WeakReference<NotificationReader>? = null
         val current: NotificationReader? get() = instance?.get()
 

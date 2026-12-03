@@ -57,7 +57,7 @@ data class ModuleManifest(
         const val API = 1
         private val ID = Regex("^[a-z][a-z0-9_-]{1,40}$")
         private val TOOL_NAME = Regex("^[a-z][a-z0-9_]{1,50}$")
-        val KNOWN_PERMISSIONS = setOf("net", "notify", "ai", "storage", "memory", "reply", "messages")
+        val KNOWN_PERMISSIONS = setOf("net", "notify", "ai", "storage", "memory", "reply", "messages", "status")
 
         fun parse(text: String): ModuleManifest {
             val o = JSONObject(text)

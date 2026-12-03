@@ -1,16 +1,17 @@
 {
   "id": "autoreply",
   "name": "الرد التلقائي على الواتساب",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "api": 1,
-  "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، وبيفكر قبل ما يرد. وكمان ردود جاهزة في أوقات معينة (نوم، شغل، صلاة). أي رسالة محتاجاك انت بيسيبهالك ويبلّغك.",
+  "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، ويتعلم من ردودك الحقيقية. بيعرف حالتك من الموبايل (التقويم، الصلاة، المكان، السواقة)، وبيديك ثواني تلغي قبل ما يبعت، ويفكرك بالرسايل اللي سابهالك، ويبعتلك ملخص بالليل.",
   "permissions": [
     "ai",
     "memory",
     "storage",
     "notify",
     "reply",
-    "messages"
+    "messages",
+    "status"
   ],
   "events": [
     {
@@ -32,9 +33,23 @@
         "style"
       ],
       "function": "setStyle"
+    },
+    {
+      "name": "autoreply_person",
+      "title": "اللي نوفا عارفه عن شخص في الرد التلقائي",
+      "description": "Show, add a note to, or forget what the WhatsApp auto-reply knows about one person (relation, tone, topics). Use when the user says e.g. 'Ahmed is my manager, be formal' or 'what do you know about Sara for replies'.",
+      "params": {
+        "person": "The person's name as in WhatsApp",
+        "action": "show | note | forget",
+        "note": "For note: what to remember, in the user's words"
+      },
+      "required": [
+        "person"
+      ],
+      "function": "personTool"
     }
   ],
-  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Save how they should sound with autoreply_style.",
+  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Save how they should sound with autoreply_style, and facts about one person with autoreply_person.",
   "settings": [
     {
       "key": "on",
@@ -80,6 +95,32 @@
       "default": "2"
     },
     {
+      "key": "cancel_seconds",
+      "type": "choice",
+      "label": "ثواني تقدر تلغي فيها قبل ما يتبعت",
+      "help": "بيظهرلك إشعار فيه الرد وزرار «إلغاء».",
+      "options": [
+        "0:من غير استنا",
+        "5:5 ثواني",
+        "10:10 ثواني",
+        "20:20 ثانية"
+      ],
+      "default": "10"
+    },
+    {
+      "key": "memory_instant",
+      "type": "toggle",
+      "label": "يرد فورًا بكلامك انت في الحاجات المتكررة",
+      "help": "زي السلام والشكر و«تمام»: لو انت رديت قبل كده بنفس الشكل، يبعت ردك انت من غير ما يسأل العقل.",
+      "default": true
+    },
+    {
+      "key": "split",
+      "type": "toggle",
+      "label": "يقسم الرد لكذا رسالة قصيرة زيك",
+      "default": true
+    },
+    {
       "key": "style",
       "type": "textarea",
       "label": "أسلوبك في الكلام",
@@ -92,6 +133,34 @@
       "label": "أمثلة من كلامك",
       "help": "الصق 5 لـ 10 رسايل انت كاتبها بنفسك لناس مختلفة (كل رسالة في سطر). دي أكتر حاجة بتخلي الرد شبهك.",
       "default": ""
+    },
+    {
+      "key": "profiles",
+      "type": "items",
+      "label": "الناس اللي بترد عليهم",
+      "help": "قول لنوفا مين ده بالنسبالك وبتكلمه إزاي. نوفا كمان بيتعلم لوحده من الشات.",
+      "fields": [
+        {
+          "key": "person",
+          "type": "text",
+          "label": "الاسم زي الواتساب"
+        },
+        {
+          "key": "relation",
+          "type": "text",
+          "label": "مين بالنسبالك (أمي، مديري، صاحبي…)"
+        },
+        {
+          "key": "nickname",
+          "type": "text",
+          "label": "بتناديه بإيه"
+        },
+        {
+          "key": "notes",
+          "type": "textarea",
+          "label": "ملاحظات (بكلمه رسمي، بهزر معاه…)"
+        }
+      ]
     },
     {
       "key": "away",
@@ -137,6 +206,37 @@
       "type": "toggle",
       "label": "بلّغني بالرسايل اللي محتاجاني",
       "default": true
+    },
+    {
+      "key": "followup_minutes",
+      "type": "choice",
+      "label": "فكرني بالرسايل اللي سابهالي",
+      "help": "لو لسه مافتحتش الشات بعد الوقت ده.",
+      "options": [
+        "0:لا",
+        "30:بعد نص ساعة",
+        "60:بعد ساعة",
+        "120:بعد ساعتين"
+      ],
+      "default": "60"
+    },
+    {
+      "key": "summary",
+      "type": "toggle",
+      "label": "ملخص بالليل",
+      "default": true
+    },
+    {
+      "key": "summary_time",
+      "type": "time",
+      "label": "ساعة الملخص",
+      "default": "22:00"
+    }
+  ],
+  "schedules": [
+    {
+      "function": "every15",
+      "every_minutes": 15
     }
   ]
 }

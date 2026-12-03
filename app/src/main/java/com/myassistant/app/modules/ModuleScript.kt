@@ -144,9 +144,15 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
               reply: {
                 away: function (chat, group) { return __j('reply.away', { chat: String(chat), group: !!group }); },
                 allowed: function (chat, group) { return __j('reply.allowed', { chat: String(chat), group: !!group }); },
-                send: function (chat, text, group, app, key) { return __j('reply.send', { chat: String(chat), text: String(text), group: !!group, app: app || 'whatsapp', key: key || '' }); }
+                send: function (chat, text, group, app, key, delay) { return __j('reply.send', { chat: String(chat), text: String(text), group: !!group, app: app || 'whatsapp', key: key || '', delay: delay || 0 }); },
+                log: function (n) { return __j('reply.log', { limit: n || 30 }); }
               },
-              messages: { recent: function (chat, n) { return __j('messages', { chat: String(chat), limit: n || 12 }); } },
+              replies: { similar: function (chat, text, n) { return __j('replies.similar', { chat: String(chat), text: String(text), limit: n || 5 }); } },
+              status: function () { return __j('status', {}); },
+              messages: {
+                recent: function (chat, n) { return __j('messages', { chat: String(chat), limit: n || 12 }); },
+                inbox: function (hours, app) { return __j('messages.inbox', { hours: hours || 24, app: app === undefined ? 'whatsapp' : app }); }
+              },
               notify: function (title, text) { return __j('notify', { title: String(title), text: String(text || '') }); },
               log: function (m) { __call('log', JSON.stringify({ text: String(m) })); },
               now: function () { return Date.now(); }
