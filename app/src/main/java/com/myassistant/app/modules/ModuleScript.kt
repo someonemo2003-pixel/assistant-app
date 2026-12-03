@@ -144,7 +144,7 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
               reply: {
                 away: function (chat, group) { return __j('reply.away', { chat: String(chat), group: !!group }); },
                 allowed: function (chat, group) { return __j('reply.allowed', { chat: String(chat), group: !!group }); },
-                send: function (chat, text, group, app) { return __j('reply.send', { chat: String(chat), text: String(text), group: !!group, app: app || 'whatsapp' }); }
+                send: function (chat, text, group, app, key) { return __j('reply.send', { chat: String(chat), text: String(text), group: !!group, app: app || 'whatsapp', key: key || '' }); }
               },
               messages: { recent: function (chat, n) { return __j('messages', { chat: String(chat), limit: n || 12 }); } },
               notify: function (title, text) { return __j('notify', { title: String(title), text: String(text || '') }); },

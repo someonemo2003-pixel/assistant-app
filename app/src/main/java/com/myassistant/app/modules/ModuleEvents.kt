@@ -30,7 +30,7 @@ object ModuleEvents {
                         .put("app", item.app).put("pkg", item.pkg)
                         .put("chat", item.conversation.ifBlank { item.sender })
                         .put("sender", item.sender).put("text", item.text)
-                        .put("group", group).put("time", item.time),
+                        .put("group", group).put("time", item.time).put("key", item.key),
                 )
             }
             pending[key] = r

@@ -17,8 +17,9 @@ import org.json.JSONObject
 object AutoReply {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("auto_reply", Context.MODE_PRIVATE)
 
-    private const val MIN_GAP_MS = 90_000L
-    private const val MAX_PER_HOUR = 8
+    // Enough to follow a live chat, still stops two auto-repliers from looping forever.
+    private const val MIN_GAP_MS = 12_000L
+    private const val MAX_PER_HOUR = 30
 
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
     fun setEnabled(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("on", on).apply()
@@ -108,7 +109,7 @@ object AutoReply {
     }
 
     /** Whether a reply to this chat would be allowed right now (and why not). */
-    fun check(ctx: Context, conversation: String, group: Boolean, text: String? = null): String? {
+    fun check(ctx: Context, conversation: String, group: Boolean, text: String? = null, ignoreGap: Boolean = true): String? {
         if (!enabled(ctx)) return "auto replies are off"
         // A ready-made "away" reply may go to anyone the rule covers — but only its exact text, once per window.
         val away = awayReply(ctx, conversation, group)
@@ -119,20 +120,40 @@ object AutoReply {
         val key = norm(conversation)
         val now = System.currentTimeMillis()
         val times = p.getString("t_$key", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.filter { now - it < 3_600_000L }
-        if (times.isNotEmpty() && now - times.max() < MIN_GAP_MS) return "replied to this chat less than 90 seconds ago"
+        // A reply a few seconds after the last one waits its turn (see sendInner) instead of being dropped.
+        if (!ignoreGap && times.isNotEmpty() && now - times.max() < MIN_GAP_MS) return "replied to this chat a few seconds ago"
         if (times.size >= MAX_PER_HOUR) return "too many replies to this chat this hour"
         return null
     }
 
     /** Sends through the notification's Reply box. Returns a result line. */
-    fun send(ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp"): String {
+    fun send(ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp", key: String? = null): String {
+        val r = sendInner(ctx, conversation, text, group, appHint, key)
+        if (r.startsWith("Not sent")) logFailure(ctx, conversation, r)
+        return r
+    }
+
+    private fun logFailure(ctx: Context, conversation: String, why: String) {
+        val p = prefs(ctx)
+        val log = JSONArray(p.getString("log", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
+            .plus(JSONObject().put("to", conversation).put("failed", why).put("at", System.currentTimeMillis())).takeLast(40)
+        p.edit().putString("log", JSONArray(log).toString()).apply()
+    }
+
+    private fun sendInner(ctx: Context, conversation: String, text: String, group: Boolean, appHint: String, key: String?): String {
         check(ctx, conversation, group, text)?.let { return "Not sent: $it." }
+        val last = prefs(ctx).getString("t_" + norm(conversation), "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.maxOrNull() ?: 0L
+        val wait = MIN_GAP_MS - (System.currentTimeMillis() - last)
+        if (wait > 0) Thread.sleep(wait) // runs on a module's background thread
         val isAway = awayReply(ctx, conversation, group) == text.trim()
         val msg = text.trim().take(600)
         if (msg.isEmpty()) return "Not sent: empty."
         val reader = NotificationReader.current ?: return "Not sent: notification access is off."
         val c = norm(conversation)
-        val target = reader.live().filter { sbn ->
+        val live = reader.live()
+        // The exact notification the message came in (most reliable), else the newest one for this chat.
+        val byKey = key?.let { k -> live.firstOrNull { it.key == k && it.notification.actions?.any { a -> a.remoteInputs?.isNotEmpty() == true } == true } }
+        val target = byKey ?: live.filter { sbn ->
             val ex = sbn.notification.extras
             val title = norm(ex.getCharSequence(android.app.Notification.EXTRA_TITLE)?.toString().orEmpty())
             val conv = norm(ex.getCharSequence(android.app.Notification.EXTRA_CONVERSATION_TITLE)?.toString().orEmpty())
@@ -188,7 +209,10 @@ class AutoReplyTool : Tool {
                 if (log.isNotEmpty()) {
                     appendLine("Last replies:")
                     val f = java.text.SimpleDateFormat("d/M HH:mm", java.util.Locale.US)
-                    log.forEach { appendLine("- ${f.format(java.util.Date(it.optLong("at")))} → ${it.optString("to")}: ${it.optString("text")}") }
+                    log.forEach {
+                        val what = if (it.has("failed")) "(${it.optString("failed")})" else it.optString("text")
+                        appendLine("- ${f.format(java.util.Date(it.optLong("at")))} → ${it.optString("to")}: $what")
+                    }
                 }
             }
         }

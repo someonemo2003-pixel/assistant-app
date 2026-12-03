@@ -89,6 +89,14 @@ function thinkReply(ctx) {
   return draft;
 }
 
+function reason(r) {
+  if (/notification is gone/.test(r)) return 'الإشعار اتقفل (يمكن فتحت الشات).';
+  if (/too many/.test(r)) return 'وصل للحد: 30 رد في الساعة للشات ده.';
+  if (/reply box/.test(r)) return 'الواتساب مقبلش الرد من الإشعار.';
+  if (/off/.test(r)) return 'الرد التلقائي مقفول.';
+  return r;
+}
+
 function onMessage(e) {
   if (!/whatsapp/i.test(e.pkg || '')) return;
   var chat = String(e.chat || '');
@@ -97,7 +105,7 @@ function onMessage(e) {
   // 1) A ready-made reply for this time of day (sleep, work, prayer…): send as is, once per person.
   var away = nova.reply.away ? nova.reply.away(chat, group) : null;
   if (away) {
-    var r = String(nova.reply.send(chat, away, group, 'whatsapp'));
+    var r = String(nova.reply.send(chat, away, group, 'whatsapp', e.key));
     if (r.indexOf('Sent') === 0) nova.notify('نوفا رد على ' + chat + ' (رد جاهز)', away);
     return;
   }
@@ -111,7 +119,7 @@ function onMessage(e) {
     if (setting('notify_skips', true) !== false) nova.notify('رسالة من ' + chat + ' محتاجاك', String(e.text || '').slice(0, 200));
     return;
   }
-  var result = String(nova.reply.send(chat, reply, group, 'whatsapp'));
+  var result = String(nova.reply.send(chat, reply, group, 'whatsapp', e.key));
   if (result.indexOf('Sent') === 0) nova.notify('نوفا رد على ' + chat, reply);
-  else nova.log(result);
+  else nova.notify('ما قدرتش أرد على ' + chat, reason(result) + '\nالرد كان: ' + reply);
 }

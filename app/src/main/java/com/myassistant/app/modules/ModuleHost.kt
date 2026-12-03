@@ -257,7 +257,10 @@ class ModuleHost(
             "reply.allowed" -> if (!m.may("reply")) deny("replying") else
                 (com.myassistant.app.control.AutoReply.check(context, a.optString("chat"), a.optBoolean("group")) == null).toString()
             "reply.send" -> if (!m.may("reply")) deny("replying") else ModuleScript.quote(
-                com.myassistant.app.control.AutoReply.send(context, a.optString("chat"), a.optString("text"), a.optBoolean("group"), a.optString("app", "whatsapp")),
+                com.myassistant.app.control.AutoReply.send(
+                    context, a.optString("chat"), a.optString("text"), a.optBoolean("group"), a.optString("app", "whatsapp"),
+                    a.optString("key").ifBlank { null },
+                ),
             )
             "messages" -> if (!m.may("messages")) deny("reading messages") else {
                 val chat = com.myassistant.app.control.AutoReply.norm(a.optString("chat"))
