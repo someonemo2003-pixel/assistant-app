@@ -241,7 +241,27 @@ var DAY_NAMES = ['الحد', 'الاتنين', 'التلات', 'الأربع', '
 
 function rules() {
   var r = safe(function () { return nova.storage.get('rules'); }, []);
-  return r && r.length ? r : [];
+  return settingRules().concat(r && r.length ? r : []);
+}
+
+/** Characters written in the settings page (kept word for word; they beat rules made in chat). */
+function settingRules() {
+  var list = safe(function () { return setting('personas', []); }, []);
+  if (typeof list === 'string') list = safe(function () { return JSON.parse(list); }, []);
+  var out = [];
+  (list || []).forEach(function (p, i) {
+    p = p || {};
+    var who = String(p.person || '').trim();
+    if (!who || !String(p.description || '').trim()) return;
+    var w = parseInt(p.wait, 10);
+    out.push({ id: 'p' + (i + 1), who: [who], action: 'persona', text: String(p.description).trim().slice(0, 4000),
+      sign: String(p.sign || '').trim().slice(0, 8), wait: w > 0 ? w : 0, fromSettings: true });
+    if (parseTime(p.daily_at) && String(p.daily_text || '').trim()) {
+      out.push({ id: 'p' + (i + 1) + 'd', who: [who], action: 'daily', at: String(p.daily_at).slice(0, 5),
+        text: String(p.daily_text).trim(), fromSettings: true });
+    }
+  });
+  return out;
 }
 
 function minutesOf(t) {
@@ -342,7 +362,7 @@ function parseRules(raw) {
 
 function rulesTool(args) {
   var action = String(args.action || 'list').trim();
-  var list = rules();
+  var list = safe(function () { return nova.storage.get('rules'); }, []) || [];
   if (action === 'add') {
     var said = String(args.instruction || '').trim();
     if (!said) return 'قولّي القاعدة بكلامك.';
@@ -374,7 +394,14 @@ function rulesTool(args) {
     'بيرد على: ' + (people && people.length ? people.join('، ') : 'محدش لسه'),
     'طريقة الرد: ' + (setting('mode', 'fast') === 'think' ? 'يفكر قبل ما يرد' : 'سريع') +
       '، وقبل ما يبعت بيستنى ' + num('cancel_seconds', 10) + ' ثواني تقدر تلغي فيهم'];
-  lines.push(list.length ? 'القواعد:\n' + list.map(function (r) { return r.id + ') ' + describe(r); }).join('\n') : 'مفيش قواعد لسه.');
+  var fromSettings = settingRules();
+  if (fromSettings.length) {
+    lines.push('من صفحة الإعدادات (الشخصيات):\n' + fromSettings.map(function (r) {
+      return '- ' + (r.action === 'persona' ? 'مع ' + r.who[0] + ': يرد بشخصية (' + personaName(r) + ')' + (r.sign ? ' وفي الآخر ' + r.sign : '') +
+        (r.wait ? '، بعد ' + r.wait + ' ثانية لو انت مارديتش' : '') : describe(r));
+    }).join('\n'));
+  }
+  lines.push(list.length ? 'القواعد:\n' + list.map(function (r) { return r.id + ') ' + describe(r); }).join('\n') : 'مفيش قواعد من الشات.');
   return 'Show the user this as is:\n' + lines.join('\n');
 }
 
@@ -496,7 +523,7 @@ function personaReply(e, chat, group, persona, active) {
 }
 
 function personaName(persona) {
-  var m = /\(([^)]+)\)/.exec(persona.text || '') || /^(\S+)/.exec(persona.text || '');
+  var m = /^(?:إنت|انت|أنت)\s+([^\s،,.]+)/.exec(persona.text || '') || /\(([^)]+)\)/.exec(persona.text || '') || /^(\S+)/.exec(persona.text || '');
   return m ? m[1] : 'الشخصية';
 }
 
