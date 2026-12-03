@@ -133,6 +133,17 @@ fun SettingsScreen(vm: AppViewModel) {
                         BrainPicker("تنفيذ الأوامر على الموبايل", "محتاج عقل سريع في الخطوات", actionBrain, configs) {
                             vm.settings.setActionBrain(it)
                         }
+                        // The WhatsApp auto-reply module's brain (its own "model" setting), when the module is installed.
+                        if (vm.modules.manifest("autoreply") != null) {
+                            var replyBrain by remember {
+                                mutableStateOf(runCatching { vm.modules.settingJson("autoreply", "model").trim('"') }.getOrDefault(""))
+                            }
+                            BrainPicker("الرد على الواتساب", "", replyBrain.takeUnless { it == "auto" || it == "null" }.orEmpty(), configs) {
+                                val id = it.ifEmpty { "auto" }
+                                runCatching { vm.modules.setSetting("autoreply", "model", "\"" + id + "\"") }
+                                replyBrain = id
+                            }
+                        }
                     }
                 }
             }
@@ -154,6 +165,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     roles = listOfNotNull(
                         "الدردشة".takeIf { chatBrain == c.id },
                         "الأوامر".takeIf { actionBrain == c.id },
+                        "الواتساب".takeIf { runCatching { vm.modules.settingJson("autoreply", "model").trim('"') }.getOrNull() == c.id },
                     ),
                 )
             }
