@@ -235,7 +235,8 @@ function reason(r) {
   if (/too many/.test(r)) return 'وصل للحد: 30 رد في الساعة للشات ده.';
   if (/reply box/.test(r)) return 'الواتساب مقبلش الرد من الإشعار.';
   if (/locked/.test(r)) return 'الموبايل مقفول والإشعار اتشال.';
-  if (/in WhatsApp now/.test(r)) return 'انت فاتح الواتساب.';
+  if (/kept typing/.test(r)) return 'كنت بتكتب طول الوقت فماخدتش الشاشة منك.';
+  if (/screen control is off/.test(r)) return 'إذن التحكم في الشاشة مقفول.';
   if (/off/.test(r)) return 'الرد التلقائي مقفول.';
   return r;
 }

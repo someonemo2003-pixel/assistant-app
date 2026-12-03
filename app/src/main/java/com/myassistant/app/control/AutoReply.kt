@@ -129,7 +129,8 @@ object AutoReply {
     /** Sends through the notification's Reply box. Returns a result line. */
     /**
      * [inApp]: when the notification is gone, a way to send inside WhatsApp itself (opens the chat and presses
-     * Send). Only used when the phone is unlocked and the user isn't in WhatsApp already (then they're handling it).
+     * Send). Only used when the phone is unlocked; if the user is using the phone it waits for a pause in their
+     * typing, then puts them back where they were.
      */
     fun send(
         ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp", key: String? = null,
@@ -215,10 +216,36 @@ object AutoReply {
         if (inApp == null || !appHint.contains("whats")) return why
         val locked = ctx.getSystemService(android.app.KeyguardManager::class.java)?.isKeyguardLocked == true
         if (locked) return "$why, and the phone is locked"
-        val onScreen = ScreenService.current?.rootInActiveWindow?.packageName?.toString().orEmpty()
-        if (onScreen.startsWith("com.whatsapp")) return "the user is in WhatsApp now"
+        val s = ScreenService.current ?: return "$why, and screen control is off"
+        // The user is using the phone: don't grab the screen mid-sentence, wait for a pause in their typing (≤ 30 s).
+        val giveUp = android.os.SystemClock.uptimeMillis() + 30_000
+        fun typing() = android.os.SystemClock.uptimeMillis() - s.lastTypedAt < 4_000
+        while (typing() && android.os.SystemClock.uptimeMillis() < giveUp) Thread.sleep(500)
+        if (typing()) return "$why, and the user kept typing"
+        val before = s.rootInActiveWindow?.packageName?.toString().orEmpty()
         val r = runCatching { inApp(conversation, msg) }.getOrElse { "failed: ${it.message}" }
-        return if (r.startsWith("Sent")) null else "$why, and sending inside WhatsApp failed ($r)"
+        if (!r.startsWith("Sent")) return "$why, and sending inside WhatsApp failed ($r)"
+        runCatching { backTo(ctx, s, before) }
+        return null
+    }
+
+    /** After sending inside WhatsApp, puts the user back where they were (their app, their WhatsApp screen, or home). */
+    private fun backTo(ctx: Context, s: ScreenService, before: String) {
+        Thread.sleep(400)
+        val home = ctx.packageManager.resolveActivity(
+            android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0,
+        )?.activityInfo?.packageName
+        when {
+            before.startsWith("com.whatsapp") -> s.global("back")
+            before.isEmpty() || before == home -> s.global("home")
+            before == "com.android.systemui" || before == ctx.packageName -> s.global("back")
+            else -> {
+                val open = ctx.packageManager.getLaunchIntentForPackage(before)?.addFlags(
+                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED,
+                )
+                if (open == null || runCatching { s.startActivity(open) }.isFailure) s.global("back")
+            }
+        }
     }
 
     // ---------- a few seconds to cancel ----------

@@ -245,9 +245,21 @@ class ScreenService : AccessibilityService() {
     /** Time of the last UI change anywhere on screen (used to know when the screen has settled). */
     @Volatile private var lastEventAt = 0L
 
+    /** When the user last typed anywhere (auto-reply waits for a pause before taking the screen). */
+    @Volatile var lastTypedAt = 0L
+        private set
+
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         lastEventAt = SystemClock.uptimeMillis()
-        if (event != null) runCatching { guard(event) }
+        if (event == null) return
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            if (event.packageName?.toString() != packageName) lastTypedAt = SystemClock.uptimeMillis()
+            return
+        }
+        runCatching { guard(event) }
+        if (event.packageName?.toString()?.startsWith("com.whatsapp") == true) {
+            runCatching { WhatsAppWatcher.onScreen(applicationContext, rootInActiveWindow) }
+        }
     }
 
     /** Waits until the screen stops changing (much faster than a fixed delay). */
