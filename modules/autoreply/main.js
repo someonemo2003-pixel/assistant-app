@@ -255,7 +255,9 @@ function settingRules() {
     if (!who || !String(p.description || '').trim()) return;
     var w = parseInt(p.wait, 10);
     out.push({ id: 'p' + (i + 1), who: [who], action: 'persona', text: String(p.description).trim().slice(0, 4000),
-      sign: String(p.sign || '').trim().slice(0, 8), wait: w > 0 ? w : 0, fromSettings: true });
+      sign: String(p.sign || '').trim().slice(0, 8), wait: w > 0 ? w : 0, fromSettings: true,
+      quiet: parseInt(p.quiet_minutes === undefined ? 10 : p.quiet_minutes, 10) || 0,
+      maxPerDay: parseInt(p.max_per_day === undefined ? 10 : p.max_per_day, 10) || 0 });
     if (parseTime(p.daily_at) && String(p.daily_text || '').trim()) {
       out.push({ id: 'p' + (i + 1) + 'd', who: [who], action: 'daily', at: String(p.daily_at).slice(0, 5),
         text: String(p.daily_text).trim(), fromSettings: true });
@@ -488,32 +490,38 @@ function personaSystem(persona, chat) {
 
 function personaReply(e, chat, group, persona, active) {
   var sign = persona.sign || '';
-  var history = safe(function () { return nova.messages.recent(chat, 25); }, []) || [];
+  // Only the last few messages (short) + a one-line note of what the chat is about: few tokens, no guessing.
+  var history = safe(function () { return nova.messages.recent(chat, 12); }, []) || [];
+  if (personaGate(chat, persona, history, e.text)) return; // re-check after the wait (the user may have written)
   var lines = history.map(function (m) {
-    var t = String(m.text || '');
-    var who = m.fromMe ? (sign && t.indexOf(sign) >= 0 ? 'YOU (the character)' : 'The phone owner') : chat;
+    var t = String(m.text || '').replace(/\s+/g, ' ').slice(0, 200);
+    var who = m.fromMe ? (sign && t.indexOf(sign) >= 0 ? 'YOU' : 'Dad') : 'Mom';
     return who + ': ' + t;
   }).join('\n');
+  var topicKey = 'persona_topic:' + norm(chat);
+  var topic = safe(function () { return nova.storage.get(topicKey); }, '') || '';
   var learned = safe(function () { return nova.storage.get('persona_learned:' + norm(chat)); }, '') || '';
-  var profile = profileText(chat);
-  var userRules = ruleLines(active).filter(function (l) { return l.indexOf('How to talk') !== 0; });
-  var facts = (nova.status ? safe(function () { return nova.status(); }, []) : []).concat(ruleFacts(active));
-  var prompt = (userRules.length ? 'RULES FROM THE PHONE OWNER (always follow):\n- ' + userRules.join('\n- ') + '\n\n' : '') +
-    (profile ? 'ABOUT ' + chat + ':\n' + profile + '\n\n' : '') +
-    (learned ? 'WHAT YOU (the character) HAVE LEARNED SO FAR:\n' + learned + '\n\n' : '') +
-    (facts && facts.length ? 'TRUE FACTS:\n- ' + facts.join('\n- ') + '\n\n' : '') +
-    'CHAT (oldest first):\n' + (lines || (chat + ': ' + e.text)) +
-    '\n\nWrite only the character\'s reply (no name before it, no mark at the end: it is added automatically), or ' + SKIP + '.';
-  var reply = clean(ask(prompt, personaSystem(persona, chat)));
-  if (!reply || reply.toUpperCase().indexOf(SKIP) === 0 || reply.length > 400) {
-    leftForUser(chat, e.text);
+  var prompt = (learned ? 'YOUR NOTES: ' + String(learned).slice(0, 500) + '\n' : '') +
+    (topic ? 'EARLIER TOPIC: ' + topic + '\n' : '') +
+    'LAST MESSAGES (oldest first):\n' + (lines || ('Mom: ' + e.text)) + '\n\n' +
+    'Answer in exactly 3 lines:\nTOPIC: what the last messages are about, in a few words\n' +
+    'OK: yes, or no if ANY of them is romantic, intimate, about the relationship between Dad and Mom, serious, sad, ' +
+    'or you are not sure what it means\nREPLY: your short reply in character (only about what is in the messages; ' +
+    'never invent events or facts), or ' + SKIP;
+  var out = String(ask(prompt, personaSystem(persona, chat)) || '');
+  var t = /TOPIC:\s*(.*)/i.exec(out), ok = /OK:\s*(\w+)/i.exec(out), r = /REPLY:\s*([\s\S]*)/i.exec(out);
+  if (t && t[1].trim()) nova.storage.set(topicKey, t[1].trim().slice(0, 120));
+  var reply = r ? clean(r[1]) : '';
+  if (!ok || !/^y/i.test(ok[1]) || !reply || reply.toUpperCase().indexOf(SKIP) === 0 || reply.length > 300 || intimate(reply)) {
+    if (!(ok && /^n/i.test(ok[1]) && personaGate(chat, persona, history, e.text) === 'private')) leftForUser(chat, e.text);
     return;
   }
   if (setting('split', true) === false) reply = reply.split('\n').join(' ');
   var text = signed(reply, sign);
   var result = send(chat, text, group, e.key);
   if (result.indexOf('Sent') === 0) {
-    nova.notify('رد على ' + chat + ' بشخصية ' + personaName(persona), text);
+    nova.storage.set('persona_count:' + norm(chat) + ':' + today(), countToday(chat) + 1);
+    nova.notify('رد على ' + chat + ' بشخصية ' + personaName(persona), text + '\n(عشان تنيّمه قول لنوفا: نيّم ' + personaName(persona) + ')');
     safe(function () { learnPersona(chat, persona, history, e.text, reply); }, null);
   } else if (/cancelled/.test(result)) {
     leftForUser(chat, e.text, 'cancelled');
@@ -532,17 +540,85 @@ function learnPersona(chat, persona, history, incoming, reply) {
   var k = 'persona_n:' + norm(chat);
   var n = (safe(function () { return nova.storage.get(k); }, 0) || 0) + 1;
   nova.storage.set(k, n);
-  if (n % 8 !== 1) return;
+  if (n % 15 !== 1) return;
   var learned = safe(function () { return nova.storage.get('persona_learned:' + norm(chat)); }, '') || '';
-  var chatLines = history.slice(-25).map(function (m) { return (m.fromMe ? 'FAMILY PHONE' : chat) + ': ' + m.text; }).join('\n') +
+  var chatLines = history.slice(-12).filter(function (m) { return !intimate(m.text); }).map(function (m) { return (m.fromMe ? 'FAMILY PHONE' : chat) + ': ' + String(m.text).slice(0, 200); }).join('\n') +
     '\n' + chat + ': ' + incoming + '\nCHARACTER: ' + reply;
   var text = clean(ask(
     'Character: ' + persona.text + '\nTheir notes so far:\n' + (learned || '(none)') + '\n\nRecent chat:\n' + chatLines +
     '\n\nUpdate the character\'s notes: what the family taught them, names and nicknames, jokes, routines, what ' + chat +
-    ' likes. At most 8 short lines; keep older notes that still matter. Output only the notes.',
+    ' likes. Nothing romantic or private between the parents. At most 6 short lines; keep older notes that still matter. Output only the notes.',
     'You keep short memory notes for a character in a family chat.'
   ));
   if (text && text.toUpperCase() !== SKIP) nova.storage.set('persona_learned:' + norm(chat), text.slice(0, 1200));
+}
+
+
+// ---------- when the character may talk at all (checked in code, before any AI call) ----------
+
+/** Anything romantic or intimate: the character stays completely out of it. */
+var INTIMATE = /حبيب|بحبك|بحبه|بحبها|حبي|بموت ف|وحشتن|وحشني|وحشتك|وحشاني|بوس|حضن|احضن|بحضن|قلبي|روحي|عيوني|يا عمري|جوزي|مراتي|خطيب|نتجوز|الجواز|جوازنا|فرحنا|الشبكه|الشبكة|سرير|بنام جنب|نايم جنب|غزل|💋|😘|😍|🥰|😚|😙|❤|♥|💕|💞|💖|💗|💓|💘|💝|🫂|😻|💏|💑/;
+
+function intimate(text) { return INTIMATE.test(String(text || '')); }
+
+/** Messages from them since the user (or the character) last wrote. */
+function newBatch(history) {
+  var out = [];
+  for (var i = history.length - 1; i >= 0; i--) {
+    if (history[i].fromMe) break;
+    out.unshift(history[i]);
+  }
+  return out;
+}
+
+function sinceUserWrote(history, sign) {
+  // The user's own messages (not the character's) — the newest one.
+  for (var i = history.length - 1; i >= 0; i--) {
+    var m = history[i];
+    if (m.fromMe && !(sign && String(m.text || '').indexOf(sign) >= 0)) return nova.now() - (m.time || 0);
+  }
+  return Infinity;
+}
+
+function pausedUntil(chat) { return safe(function () { return nova.storage.get('persona_pause:' + norm(chat)); }, 0) || 0; }
+
+function countToday(chat) { return safe(function () { return nova.storage.get('persona_count:' + norm(chat) + ':' + today()); }, 0) || 0; }
+
+/** Null = the character may reply now; else why not (for the log). */
+function personaGate(chat, persona, history, incoming) {
+  if (nova.now() < pausedUntil(chat)) return 'asleep';
+  var cap = parseInt(persona.maxPerDay, 10);
+  if (cap > 0 && countToday(chat) >= cap) return 'daily limit';
+  var quiet = parseInt(persona.quiet, 10);
+  if (quiet > 0 && sinceUserWrote(history, persona.sign) < quiet * 60000) return 'you were just talking';
+  var batch = newBatch(history);
+  if (intimate(incoming) || batch.some(function (m) { return intimate(m.text); })) return 'private';
+  return null;
+}
+
+/** "نيّم عمر ساعتين" / "صحّي عمر" from the chat with Nova. */
+function personaPause(args) {
+  var list = rules().filter(function (r) { return r.action === 'persona'; });
+  if (!list.length) return 'مفيش شخصية متعرّفة.';
+  var who = String(args.person || '').trim();
+  var targets = who ? list.filter(function (r) { return r.who.some(function (w) { return norm(w).indexOf(norm(who)) >= 0 || norm(who).indexOf(norm(w)) >= 0; }) || personaName(r) === who; }) : list;
+  if (!targets.length) targets = list;
+  var action = String(args.action || 'sleep');
+  var until = 0;
+  if (action !== 'wake') {
+    var h = parseFloat(args.hours);
+    if (h > 0) until = nova.now() + h * 3600000;
+    else { // until the morning (8:00)
+      var d = new Date(nova.now()); d.setHours(8, 0, 0, 0);
+      if (d.getTime() <= nova.now()) d.setDate(d.getDate() + 1);
+      until = d.getTime();
+    }
+  }
+  targets.forEach(function (r) { r.who.forEach(function (w) { nova.storage.set('persona_pause:' + norm(w), until); }); });
+  var name = personaName(targets[0]);
+  if (!until) return name + ' صاحي ورجع يرد.';
+  var t = new Date(until);
+  return name + ' نايم لحد ' + t.getHours() + ':' + (t.getMinutes() < 10 ? '0' : '') + t.getMinutes() + '، مش هيرد لحد كده.';
 }
 
 // ---------- daily messages ("كل يوم 10 بالليل قول لماما مساء الخير") ----------
@@ -569,6 +645,7 @@ function dailyMessages() {
     r.who.forEach(function (who) {
       var k = 'daily:' + r.id + ':' + norm(who) + ':' + today();
       if (nova.storage.get(k)) return;
+      if (nova.now() < pausedUntil(who)) return;
       if (nova.reply.allowed(who, false) !== true) return;
       var persona = pick(activeRules(who), 'persona');
       var text = composeDaily(who, r, persona);
@@ -634,6 +711,8 @@ function onMessage(e) {
 
   // "Only if I'm late": wait for the user to answer themselves first.
   var persona = pick(active, 'persona');
+  // Cheap checks first, so nothing is spent on a message the character won't answer.
+  if (persona && personaGate(chat, persona, safe(function () { return nova.messages.recent(chat, 12); }, []) || [], e.text)) return;
   var waitSec = 0;
   active.forEach(function (r) { if ((r.action === 'wait' || r.action === 'persona') && r.wait > waitSec) waitSec = r.wait; });
   if (waitSec > 0 && !waitForUser(chat, e, waitSec)) return;

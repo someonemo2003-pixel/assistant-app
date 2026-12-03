@@ -1,7 +1,7 @@
 {
   "id": "autoreply",
   "name": "الرد التلقائي على الواتساب",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "api": 1,
   "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، ويتعلم من ردودك الحقيقية. بيعرف حالتك من الموبايل (التقويم، الصلاة، المكان، السواقة)، وبيديك ثواني تلغي قبل ما يبعت، ويفكرك بالرسايل اللي سابهالك، ويبعتلك ملخص بالليل.",
   "permissions": [
@@ -61,6 +61,17 @@
         "action"
       ],
       "function": "rulesTool"
+    },
+    {
+      "name": "autoreply_persona_sleep",
+      "title": "نيّم الشخصية",
+      "description": "Pause or resume a WhatsApp auto-reply character (e.g. 'نيّم عمر ساعتين', 'نيّم عمر', 'صحّي عمر'). sleep without hours = until 8 AM.",
+      "params": {
+        "person": "The character's name or the person they talk to (optional)",
+        "action": "sleep | wake",
+        "hours": "For sleep: how many hours (optional)"
+      },
+      "function": "personaPause"
     }
   ],
   "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Any instruction about HOW or WHEN to reply (times, topics, people to skip, fixed replies, tone) goes to autoreply_rules add with the user's exact words; then tell them in plain Arabic exactly what was saved. To explain how it works, use autoreply_rules list.",
@@ -181,6 +192,32 @@
             "300:لو مارديتش في 5 دقايق"
           ],
           "default": "60"
+        },
+        {
+          "key": "quiet_minutes",
+          "type": "choice",
+          "label": "مايدخلش لو انت كنت بتكلمها من",
+          "options": [
+            "0:مش مهم",
+            "5:5 دقايق",
+            "10:10 دقايق",
+            "20:20 دقيقة",
+            "30:نص ساعة"
+          ],
+          "default": "10"
+        },
+        {
+          "key": "max_per_day",
+          "type": "choice",
+          "label": "أقصى عدد ردود في اليوم",
+          "options": [
+            "3:3",
+            "5:5",
+            "10:10",
+            "20:20",
+            "0:من غير حد"
+          ],
+          "default": "10"
         },
         {
           "key": "daily_at",
