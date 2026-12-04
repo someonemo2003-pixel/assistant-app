@@ -213,9 +213,11 @@ object DeviceOwner {
             seed(ctx, REELS_PKGS, REELS_NAMES)
             p.edit().putBoolean("seeded_v2_reels", true).apply()
         }
-        if (!p.getBoolean("seeded_v3_cloners", false)) {
-            seed(ctx, CLONER_PKGS, emptyList())
-            p.edit().putBoolean("seeded_v3_cloners", true).apply()
+        // v5.3 blocked app cloners — but the user keeps several WhatsApp/Telegram accounts with clones: undo that.
+        if (!p.getBoolean("unseeded_v4_cloners", false)) {
+            save(ctx, blocked(ctx).filterNot { it.pkg in CLONER_PKGS })
+            if (isOwner(ctx)) CLONER_PKGS.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
+            p.edit().putBoolean("unseeded_v4_cloners", true).apply()
         }
         runCatching { lockProfiles(ctx) }
     }
@@ -226,16 +228,17 @@ object DeviceOwner {
         "do.multiple.cloner", "com.jumobile.multiapp",
     )
 
-    /**
-     * No second copies of apps: no new users (Xiaomi "second space"), work/clone/private profiles (dual apps,
-     * Android's private space), and no switching into an existing second space. Needs device owner.
-     */
+    /** No private space and no switching into a second space (a whole other phone without the blocks). Needs device owner. */
     fun lockProfiles(ctx: Context) {
         if (!isOwner(ctx)) return
         val d = dpm(ctx)
         val a = admin(ctx)
-        // Plain strings, so newer ones (clone/private profile) work on any SDK; unknown ones are ignored by Android.
-        listOf("no_add_user", "no_add_managed_profile", "no_add_clone_profile", "no_add_private_profile", "no_user_switch")
+        // Plain strings, so newer ones work on any SDK; unknown ones are ignored by Android.
+        // App clones (dual apps) stay allowed — the user runs several WhatsApp/Telegram accounts that way, and a
+        // blocked app can't be cloned anyway (it isn't installed). Only a whole second space / private space is off.
+        listOf("no_add_user", "no_add_managed_profile", "no_add_clone_profile")
+            .forEach { r -> runCatching { d.clearUserRestriction(a, r) } }
+        listOf("no_add_private_profile", "no_user_switch")
             .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
     }
 

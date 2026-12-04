@@ -63,12 +63,9 @@ class ScreenService : AccessibilityService() {
     private var blockedPkgsAt = 0L
     private var blockedPkgs: Set<String> = emptySet()
 
-    /** Terms of the phone's "second copy" features (Xiaomi second space, dual apps, private space…). */
+    /** A whole second space where the blocks don't reach (app clones/dual apps are fine: the user needs them). */
     private val cloneTerms = listOf(
-        "المساحة الثانية", "المساحه الثانيه", "second space", "التطبيقات المزدوجة", "تطبيقات مزدوجة", "dual apps",
-        "app twin", "توأم التطبيق", "استنساخ التطبيقات", "استنساخ التطبيق", "clone apps", "app clone", "cloned apps",
-        "parallel space", "المساحة الموازية", "private space", "المساحة الخاصة", "secure folder", "المجلد الآمن",
-        "dual messenger", "twin apps",
+        "المساحة الثانية", "المساحه الثانيه", "second space", "private space", "المساحة الخاصة", "secure folder", "المجلد الآمن",
     )
 
     /**
@@ -106,7 +103,7 @@ class ScreenService : AccessibilityService() {
         if (top.any { t -> cloneTerms.any { t.contains(it) } }) {
             lastBlockAt = now
             performGlobalAction(GLOBAL_ACTION_BACK)
-            toast("نسخ التطبيقات ممنوع")
+            toast("المساحة التانية ممنوعة")
         }
     }
 
