@@ -282,14 +282,6 @@ async function exec(cmd, a) {
     case 'diag': return await diagnosis();
     case 'block_channel': return await addChannel({ handle: String(a.handle || '').replace(/^@/, ''), id: String(a.id || ''), name: String(a.name || '') });
     case 'channels': return { channels: (await chrome.storage.local.get(['channels'])).channels || [] };
-    case 'set_picks': {
-      const picks = (Array.isArray(a.picks) ? a.picks : []).slice(0, 6).map(p => ({
-        title: String(p.title || '').slice(0, 200), channel: String(p.channel || '').slice(0, 80), length: String(p.length || '').slice(0, 12),
-        why: String(p.why || '').slice(0, 200), url: /^https:\/\/(www\.|m\.)?youtube\.com\/watch\?v=[\w-]+$/.test(String(p.url)) ? String(p.url) : ''
-      })).filter(p => p.url);
-      await chrome.storage.local.set({ picks, picksAt: Date.now() });
-      return { ok: true, count: picks.length };
-    }
     default: return { error: 'أمر مش معروف: ' + cmd };
   }
 }

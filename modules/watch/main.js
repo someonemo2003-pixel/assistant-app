@@ -93,8 +93,6 @@ function pick(minutes, topic) {
   if (!picks.length) picks = cands.slice(0, 3);
   nova.storage.set('seen', seen.concat(picks.map(function (p) { return p.id; })).slice(-300));
   nova.storage.set('last', { at: nova.now(), picks: picks });
-  // Show them on YouTube's home page in Edge, instead of its suggestions.
-  safe(function () { return nova.browser.run('set_picks', { picks: picks.map(function (p) { return { title: p.title, channel: p.channel, length: p.length, url: p.url, why: p.why || '' }; }) }); }, null);
   return { picks: picks };
 }
 

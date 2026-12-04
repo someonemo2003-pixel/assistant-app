@@ -56,7 +56,8 @@
   function hideItems() {
     if (!channels.length) return;
     const items = document.querySelectorAll('ytm-video-with-context-renderer, ytm-rich-item-renderer, ytm-compact-video-renderer, ' +
-      'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytm-compact-channel-renderer, ytd-channel-renderer');
+      'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytm-compact-channel-renderer, ytd-channel-renderer, ' +
+      'yt-lockup-view-model, ytm-media-item, ytm-video-card-renderer, ytd-playlist-renderer, ytm-compact-playlist-renderer');
     items.forEach(it => {
       if (it.classList.contains('nova-blocked-item')) return;
       const links = Array.from(it.querySelectorAll('a[href^="/@"], a[href^="/channel/"]')).map(a => a.getAttribute('href'));
@@ -69,41 +70,11 @@
     });
   }
 
-  // No endless feed: the home page shows Nova's picks instead, and a video page has no "up next" list.
-  let picks = [];
-  chrome.storage.local.get(['picks'], s => { picks = s.picks || []; check(); });
-  chrome.storage.onChanged.addListener(c => { if (c.picks) { picks = c.picks.newValue || []; const b = document.getElementById('nova-picks'); if (b) b.remove(); check(); } });
-
-  function isHome() { const p = location.pathname; return p === '/' || p === '' || p === '/feed/trending' || p === '/feed/explore'; }
-
-  function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
-
-  function showPicks() {
-    document.documentElement.classList.toggle('nova-home', isHome());
-    document.documentElement.classList.toggle('nova-watch', location.pathname.startsWith('/watch'));
-    const old = document.getElementById('nova-picks');
-    if (!isHome()) { if (old) old.remove(); return; }
-    if (old || !document.body) return;
-    const box = el('div', ''); box.id = 'nova-picks'; box.dir = 'rtl';
-    box.appendChild(el('div', 'nova-h', '🎬 اختيارات نوفا'));
-    if (!picks.length) {
-      box.appendChild(el('div', 'nova-empty', 'مفيش اختيارات لسه. قول لنوفا: «اقترح عليا حاجة أتفرج عليها» — أو دوّر على حاجة معيّنة من فوق.'));
-    } else picks.forEach(p => {
-      const a = el('a', 'nova-pick'); a.href = p.url;
-      a.appendChild(el('div', 'nova-t', p.title));
-      a.appendChild(el('div', 'nova-m', p.channel + (p.length ? ' · ' + p.length : '')));
-      if (p.why) a.appendChild(el('div', 'nova-w', p.why));
-      box.appendChild(a);
-    });
-    document.body.appendChild(box);
-  }
-
   let last = '';
   function check() {
     if (location.pathname.startsWith('/shorts/')) return leave('shorts');
     if (isBlocked(currentChannel())) return leave('channel');
     hideItems();
-    showPicks();
   }
 
   // YouTube changes pages without reloading: watch the address and the page.
