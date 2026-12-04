@@ -309,7 +309,7 @@ fun ChatScreen(vm: AppViewModel) {
                         Role.ASSISTANT -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val (words, videos) = splitVideos(msg.text)
                             if (words.isNotBlank()) Bubble(words, mine = false, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
-                            videos.forEach { VideoCard(it) }
+                            videos.forEach { VideoCard(it) { v, why, ch -> vm.excludeVideo(v, why, ch) } }
                             if (words.isNotBlank() && (!vm.busy || msg.id != vm.messages.lastOrNull()?.id)) AnswerActions(words)
                         }
                         Role.TOOL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -322,7 +322,7 @@ fun ChatScreen(vm: AppViewModel) {
                                 PermissionCard(t.substringAfter("(").substringBefore(")")) { vm.screen = Screen.Permissions }
                             }
                             com.myassistant.app.core.Attachments.madeFiles(texts.asReversed()).forEach { FileCard(it) }
-                            texts.asReversed().flatMap { splitVideos(it).second }.distinctBy { it.url }.forEach { VideoCard(it) }
+                            texts.asReversed().flatMap { splitVideos(it).second }.distinctBy { it.url }.forEach { VideoCard(it) { v, why, ch -> vm.excludeVideo(v, why, ch) } }
                         }
                     }
                     }

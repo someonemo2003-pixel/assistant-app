@@ -45,6 +45,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Files picked for the next message. */
     val attachments = mutableStateListOf<com.myassistant.app.core.Attachment>()
 
+    /** «استبعاد» on a suggested video: never again, and the reason is kept so the picks learn (and for later review). */
+    fun excludeVideo(v: VideoPick, reason: String, wholeChannel: Boolean) {
+        viewModelScope.launch {
+            val tool = graph.tools["watch_exclude"] ?: run { notice = "موديول «اتفرج على إيه» مش شغال"; return@launch }
+            val args = org.json.JSONObject().put("id", v.id.ifBlank { v.url }).put("title", v.title).put("channel", v.channel)
+                .put("reason", reason).put("block_channel", if (wholeChannel) "yes" else "no")
+            val r = runCatching { withContext(Dispatchers.IO) { tool.execute(args, graph.toolContext) } }.getOrElse { "Error: ${it.message}" }
+            if (r.startsWith("Error")) notice = "مقدرتش أستبعده: $r"
+        }
+    }
+
     fun attach(uris: List<android.net.Uri>) {
         viewModelScope.launch {
             for (u in uris.take(10)) {

@@ -1,7 +1,7 @@
 {
   "id": "watch",
   "name": "اتفرج على إيه",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 1,
   "description": "نوفا بيختارلك فيديوهات مفيدة على حسب اهتماماتك والوقت اللي معاك، بدل ما تدوّر وتتسحب في الاقتراحات. من غير شورتس ولا القنوات المحظورة.",
   "permissions": [
@@ -117,6 +117,29 @@
         "liked"
       ],
       "function": "feedback"
+    },
+    {
+      "name": "watch_exclude",
+      "title": "استبعاد فيديو",
+      "description": "Never suggest this video (and things like it) again; saves the user's reason so future picks learn from it. Use when the user says a pick isn't for them.",
+      "params": {
+        "id": "Video id or link",
+        "title": "Video title",
+        "channel": "Channel name",
+        "reason": "The user's reason, in their words",
+        "block_channel": "yes to never suggest this channel again"
+      },
+      "required": [
+        "title"
+      ],
+      "function": "exclude"
+    },
+    {
+      "name": "watch_excluded",
+      "title": "اللي استبعدته",
+      "description": "List the videos the user excluded from suggestions, with their reasons (to review or to improve the picks).",
+      "params": {},
+      "function": "excludedList"
     }
   ],
   "commands": [

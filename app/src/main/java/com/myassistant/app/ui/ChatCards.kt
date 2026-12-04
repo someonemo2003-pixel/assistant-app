@@ -213,7 +213,7 @@ object FileActions {
 }
 
 /** A video Nova picked: "VIDEO:{json}" lines in a reply or a step's result. */
-data class VideoPick(val n: Int, val title: String, val channel: String, val length: String, val why: String, val url: String)
+data class VideoPick(val n: Int, val title: String, val channel: String, val length: String, val why: String, val url: String, val id: String = "")
 
 fun splitVideos(text: String): Pair<String, List<VideoPick>> {
     if (!text.contains("VIDEO:")) return text to emptyList()
@@ -223,7 +223,7 @@ fun splitVideos(text: String): Pair<String, List<VideoPick>> {
         if (i < 0) true else {
             runCatching {
                 val o = org.json.JSONObject(line.substring(i + 6))
-                picks += VideoPick(o.optInt("n"), o.optString("title"), o.optString("channel"), o.optString("length"), o.optString("why"), o.optString("url"))
+                picks += VideoPick(o.optInt("n"), o.optString("title"), o.optString("channel"), o.optString("length"), o.optString("why"), o.optString("url"), o.optString("id"))
             }
             false
         }
@@ -231,29 +231,70 @@ fun splitVideos(text: String): Pair<String, List<VideoPick>> {
     return words to picks
 }
 
+/** Reasons to say no to a pick, one tap each (the user can also write their own). */
+private val EXCLUDE_REASONS = listOf("مش مهتم بالموضوع", "القناة مش عاجباني", "طويل أوي", "شفته قبل كده", "مش مفيد", "شكله معمول بالذكاء الاصطناعي")
+
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-fun VideoCard(v: VideoPick) {
+fun VideoCard(v: VideoPick, onExclude: ((VideoPick, String, Boolean) -> Unit)? = null) {
     val ctx = LocalContext.current
-    Row(
+    var excluded by androidx.compose.runtime.saveable.rememberSaveable(v.url) { androidx.compose.runtime.mutableStateOf(false) }
+    var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    Column(
         Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .clickable { FileActions.openLink(ctx, v.url) }
             .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
-            contentAlignment = Alignment.Center,
-        ) { Text(if (v.n > 0) v.n.toString() else "▶", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
-        Spacer(Modifier.size(12.dp))
-        Column(Modifier.weight(1f)) {
-            Text(v.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(listOf(v.channel, v.length).filter { it.isNotBlank() }.joinToString(" · "),
-                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (v.why.isNotBlank()) Text(v.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) { Text(if (v.n > 0) v.n.toString() else "▶", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(v.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (excluded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                Text(listOf(v.channel, v.length).filter { it.isNotBlank() }.joinToString(" · "),
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (v.why.isNotBlank() && !excluded) Text(v.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+            }
+            IconButton(onClick = { FileActions.shareText(ctx, v.title + "\n" + v.url) }) { Icon(Icons.Filled.Share, "شارك", modifier = Modifier.size(20.dp)) }
         }
-        IconButton(onClick = { FileActions.shareText(ctx, v.title + "\n" + v.url) }) { Icon(Icons.Filled.Share, "شارك", modifier = Modifier.size(20.dp)) }
-        FilledTonalButton(onClick = { FileActions.openLink(ctx, v.url) }) { Text("▶ شغّل") }
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (excluded) {
+                Text("اتستبعد — مش هيتقترح تاني", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f).padding(start = 4.dp))
+            } else {
+                Button(onClick = { FileActions.openLink(ctx, v.url) }, modifier = Modifier.weight(1f)) { Text("فتح") }
+                if (onExclude != null) OutlinedButton(onClick = { asking = true }, modifier = Modifier.weight(1f)) { Text("استبعاد") }
+            }
+        }
+    }
+    if (asking && onExclude != null) {
+        var reason by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+        var wholeChannel by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { asking = false },
+            title = { Text("ليه مش عايزه؟") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(v.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        EXCLUDE_REASONS.forEach { r ->
+                            androidx.compose.material3.FilterChip(selected = reason == r, onClick = { reason = if (reason == r) "" else r }, label = { Text(r) })
+                        }
+                    }
+                    androidx.compose.material3.OutlinedTextField(value = reason, onValueChange = { reason = it.take(300) },
+                        placeholder = { Text("أو اكتب السبب…") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                    if (v.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { wholeChannel = !wholeChannel }) {
+                        androidx.compose.material3.Checkbox(checked = wholeChannel, onCheckedChange = { wholeChannel = it })
+                        Text("ومتقترحش من «${v.channel}» تاني", style = MaterialTheme.typography.bodyMedium)
+                    }
+                }
+            },
+            confirmButton = { Button(onClick = { asking = false; excluded = true; onExclude(v, reason.trim(), wholeChannel) }) { Text("استبعد") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text("إلغاء") } },
+        )
     }
 }
 

@@ -63,11 +63,14 @@ function pick(minutes, topic) {
   var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : 2);
   var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
   var blocked = blockedChannels();
+  var ex = safe(function () { return nova.storage.get('excluded'); }, []) || [];
+  var exIds = ex.map(function (e) { return e.id; });
+  var exChannels = ex.filter(function (e) { return e.block_channel; }).map(function (e) { return norm(e.channel); });
   var cands = [];
   shuffled.forEach(function (q) {
     search(q, minutes).forEach(function (v) {
       if (v.secs < 120 || v.secs > minutes * 60 * 1.5) return; // no Shorts, nothing far too long
-      if (seen.indexOf(v.id) >= 0) return;
+      if (seen.indexOf(v.id) >= 0 || exIds.indexOf(v.id) >= 0 || exChannels.indexOf(norm(v.channel)) >= 0) return;
       if (/\bai[\s-]*(generated|made|animation|animated|voiceover|story|stories|movie|film|cartoon)\b|#ai(art|video|generated|animation|story)\b|made with (ai|sora|veo)|(?:بصوت|صوت|قصة|قصص|فيلم|رسوم|انيميشن|مصنوع|منشأ|مولد)[^.]{0,12}(?:بال)?ذكاء (?:الا?صطناعي|الصناعي)/i.test(v.title)) return;
       if (blocked.some(function (b) { return (b.handle && norm(b.handle) === norm(v.handle)) || (b.id && b.id === v.channelId) || (b.name && norm(b.name) === norm(v.channel)); })) return;
       if (!cands.some(function (c) { return c.id === v.id; })) { v.topic = q; cands.push(v); }
@@ -80,6 +83,7 @@ function pick(minutes, topic) {
   var answer = String(nova.ai.ask(
     'Pick the 6 most worthwhile videos for the user from this list: real learning or genuine value, good quality channels, ' +
     'nothing clickbait, gossip, pranks or brain-rot, and NOTHING made by AI (AI-generated pictures/animation, AI voice narration, faceless AI channels)' + (avoid ? ', and nothing like: ' + avoid : '') + '. Mix topics if you can.\n' +
+    (ex.length ? 'Videos they REJECTED, with their reasons (avoid anything similar):\n' + ex.slice(-20).map(function (e) { return '- ' + e.title + ' — ' + e.channel + (e.reason ? ' (' + e.reason + ')' : ''); }).join('\n') + '\n' : '') +
     (likes.length ? 'What they liked / disliked before:\n' + likes.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
     '\nVIDEOS:\n' + list + '\n\nAnswer up to 6 lines, best first: number | one short reason in Egyptian Arabic why it is worth their time.',
     { fast: true }
@@ -116,7 +120,7 @@ function take(list) {
 
 function cards(list) {
   return list.map(function (p, i) {
-    return 'VIDEO:' + JSON.stringify({ n: i + 1, title: p.title, channel: p.channel, length: p.length, why: p.why || '', url: p.url, id: p.id });
+    return 'VIDEO:' + JSON.stringify({ n: i + 1, title: p.title, channel: p.channel, module: 'watch', length: p.length, why: p.why || '', url: p.url, id: p.id });
   }).join('\n');
 }
 
@@ -161,6 +165,31 @@ function feedback(a) {
   return 'Saved.';
 }
 
+function vid(x) { var m = /(?:v=|youtu\.be\/)([\w-]{6,})/.exec(String(x || '')); return m ? m[1] : String(x || ''); }
+
+/** The user said no to a pick: it never comes back, and the reason teaches the next picks. Kept for later review. */
+function exclude(a) {
+  var id = vid(a.id || a.url || '');
+  var last = safe(function () { return nova.storage.get('last'); }, null);
+  var st = safe(function () { return nova.storage.get('stash'); }, null);
+  var known = [].concat(last && last.picks || [], st && st.picks || []).filter(function (p) { return (id && p.id === id) || p.title === a.title; })[0] || {};
+  var block = /^(y|yes|true|1|اه|ايوه|أيوه)/i.test(String(a.block_channel || ''));
+  var list = safe(function () { return nova.storage.get('excluded'); }, []) || [];
+  list.push({ at: nova.now(), id: id || known.id || '', title: String(a.title || known.title || '').slice(0, 200), channel: String(a.channel || known.channel || '').slice(0, 100),
+    topic: known.topic || '', length: known.length || '', url: known.url || '', reason: String(a.reason || '').slice(0, 300), block_channel: block });
+  nova.storage.set('excluded', list.slice(-500));
+  if (st && st.picks) { st.picks = st.picks.filter(function (p) { return p.id !== id && !(block && norm(p.channel) === norm(a.channel || known.channel)); }); nova.storage.set('stash', st); }
+  return 'تمام، مش هقترحه تاني' + (block ? ' ولا أي حاجة من القناة دي' : '') + '.';
+}
+
+function excludedList() {
+  var list = safe(function () { return nova.storage.get('excluded'); }, []) || [];
+  if (!list.length) return 'Nothing excluded yet.';
+  return JSON.stringify(list.slice(-60).map(function (e) {
+    return { when: new Date(e.at).toISOString().slice(0, 10), title: e.title, channel: e.channel, topic: e.topic, reason: e.reason, whole_channel: e.block_channel };
+  }));
+}
+
 function parseTime(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
 
 function every15() {
@@ -185,6 +214,8 @@ function statusText() {
   var last = safe(function () { return nova.storage.get('last'); }, null);
   var lines = ['🎬 نوفا بيختارلك تتفرج على إيه'];
   if (last && last.picks && last.picks.length) {
+    var exN = (safe(function () { return nova.storage.get('excluded'); }, []) || []).length;
+    if (exN) lines.push('استبعدت ' + exN + ' فيديو (نوفا بيتعلم من أسبابك)');
     lines.push('آخر اختيارات:');
     last.picks.forEach(function (p, i) { lines.push((i + 1) + '. ' + p.title + ' (' + p.length + ')'); });
   } else lines.push('قول لنوفا «اقترح عليا حاجة أتفرج عليها».');
