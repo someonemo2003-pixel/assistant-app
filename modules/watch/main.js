@@ -1,0 +1,139 @@
+// Nova picks what to watch (instead of the user scrolling YouTube's suggestions).
+
+function setting(k, d) { var v = nova.settings ? nova.settings.get(k) : null; return v === null || v === undefined || v === '' ? d : v; }
+function safe(f, d) { try { var v = f(); return v === null || v === undefined ? d : v; } catch (e) { return d; } }
+function today() { var d = new Date(nova.now()); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+
+/** YouTube search (videos only, by length) through its web API; [] if it fails. */
+function search(q, minutes) {
+  var params = minutes <= 10 ? 'EgQQARgB' : (minutes <= 20 ? 'EgQQARgD' : 'EgQQARgC'); // short (<4) / 4-20 / >20 min
+  if (minutes > 4 && minutes <= 10) params = 'EgIQAQ%3D%3D';
+  var body = { context: { client: { clientName: 'WEB', clientVersion: '2.20241201.00.00', hl: 'ar', gl: 'EG' } }, query: q, params: decodeURIComponent(params) };
+  var r = safe(function () { return nova.http.post('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', body, { 'Content-Type': 'application/json' }); }, null);
+  var j = r && r.status === 200 ? safe(function () { return JSON.parse(r.body); }, null) : null;
+  if (!j) { // Fallback: the normal results page, which carries the same data.
+    var page = safe(function () { return nova.http.get('https://www.youtube.com/results?search_query=' + encodeURIComponent(q) + '&sp=' + params + '&hl=ar&gl=EG', { 'Accept-Language': 'ar,en' }); }, null);
+    var m = page && page.status === 200 ? /var ytInitialData = (\{.*?\});<\/script>/.exec(page.body) : null;
+    j = m ? safe(function () { return JSON.parse(m[1]); }, null) : null;
+  }
+  if (!j) return [];
+  var out = [];
+  (function walk(o, depth) {
+    if (!o || typeof o !== 'object' || depth > 30 || out.length >= 25) return;
+    if (o.videoRenderer) { var v = video(o.videoRenderer); if (v) out.push(v); return; }
+    for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) walk(o[k], depth + 1);
+  })(j, 0);
+  return out;
+}
+
+function text(t) { return t ? (t.simpleText || (t.runs || []).map(function (x) { return x.text; }).join('')) : ''; }
+
+function seconds(len) {
+  var p = String(len || '').split(':').map(Number), s = 0;
+  for (var i = 0; i < p.length; i++) s = s * 60 + (p[i] || 0);
+  return s;
+}
+
+function video(v) {
+  if (!v.videoId) return null;
+  var len = text(v.lengthText);
+  var owner = (v.ownerText && v.ownerText.runs && v.ownerText.runs[0]) || {};
+  var nav = owner.navigationEndpoint && owner.navigationEndpoint.browseEndpoint || {};
+  return {
+    id: v.videoId, title: text(v.title), channel: owner.text || '', channelId: nav.browseId || '',
+    handle: String(nav.canonicalBaseUrl || '').replace(/^\/@/, ''), length: len, secs: seconds(len),
+    views: text(v.viewCountText), age: text(v.publishedTimeText), url: 'https://www.youtube.com/watch?v=' + v.videoId
+  };
+}
+
+function blockedChannels() {
+  var r = safe(function () { return nova.browser.run('channels', {}); }, null);
+  var list = (r && r.channels) || safe(function () { return nova.storage.get('blocked_cache'); }, []) || [];
+  if (r && r.channels) nova.storage.set('blocked_cache', r.channels);
+  return list;
+}
+
+function norm(s) { return String(s || '').toLowerCase().replace(/^@/, '').trim(); }
+
+function pick(minutes, topic) {
+  var interests = topic ? [String(topic)] : (setting('interests', []) || []);
+  if (typeof interests === 'string') interests = safe(function () { return JSON.parse(interests); }, [interests]);
+  if (!interests.length) return { error: 'No interests set. Ask the user what they like to watch, or tell them to add interests in the module settings.' };
+  // A few topics each time, so it's not always the same.
+  var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : 3);
+  var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
+  var blocked = blockedChannels();
+  var cands = [];
+  shuffled.forEach(function (q) {
+    search(q, minutes).forEach(function (v) {
+      if (v.secs < 120 || v.secs > minutes * 60 * 1.5) return; // no Shorts, nothing far too long
+      if (seen.indexOf(v.id) >= 0) return;
+      if (blocked.some(function (b) { return (b.handle && norm(b.handle) === norm(v.handle)) || (b.id && b.id === v.channelId) || (b.name && norm(b.name) === norm(v.channel)); })) return;
+      if (!cands.some(function (c) { return c.id === v.id; })) { v.topic = q; cands.push(v); }
+    });
+  });
+  if (!cands.length) return { error: 'YouTube search returned nothing usable right now. Try again later or another topic.' };
+  var likes = safe(function () { return nova.storage.get('feedback'); }, []) || [];
+  var avoid = setting('avoid', '');
+  var list = cands.slice(0, 30).map(function (v, i) { return (i + 1) + ') ' + v.title + ' — ' + v.channel + ' (' + v.length + ', ' + v.views + ', ' + v.age + ') [' + v.topic + ']'; }).join('\n');
+  var answer = String(nova.ai.ask(
+    'Pick the 3 most worthwhile videos for the user from this list: real learning or genuine value, good quality channels, ' +
+    'nothing clickbait, gossip, pranks or brain-rot' + (avoid ? ', and nothing like: ' + avoid : '') + '. Mix topics if you can.\n' +
+    (likes.length ? 'What they liked / disliked before:\n' + likes.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
+    '\nVIDEOS:\n' + list + '\n\nAnswer exactly 3 lines: number | one short reason in Egyptian Arabic why it is worth their time.',
+    { fast: true }
+  ) || '');
+  var picks = [];
+  answer.split('\n').forEach(function (line) {
+    var m = /^\s*\D?(\d+)\D*?\|\s*(.+)$/.exec(line);
+    if (m && cands[+m[1] - 1] && picks.length < 3 && !picks.some(function (p) { return p.id === cands[+m[1] - 1].id; })) {
+      var v = cands[+m[1] - 1]; v.why = m[2].trim(); picks.push(v);
+    }
+  });
+  if (!picks.length) picks = cands.slice(0, 3);
+  nova.storage.set('seen', seen.concat(picks.map(function (p) { return p.id; })).slice(-300));
+  nova.storage.set('last', { at: nova.now(), picks: picks });
+  // Show them on YouTube's home page in Edge, instead of its suggestions.
+  safe(function () { return nova.browser.run('set_picks', { picks: picks.map(function (p) { return { title: p.title, channel: p.channel, length: p.length, url: p.url, why: p.why || '' }; }) }); }, null);
+  return { picks: picks };
+}
+
+function suggest(a) {
+  var minutes = parseInt(a.minutes, 10) || parseInt(setting('minutes', '20'), 10) || 20;
+  var r = pick(Math.max(5, Math.min(minutes, 90)), a.topic);
+  if (r.error) return 'Error: ' + r.error;
+  return JSON.stringify(r.picks.map(function (p, i) {
+    return { n: i + 1, title: p.title, channel: p.channel, length: p.length, why: p.why || '', link: p.url };
+  }));
+}
+
+function feedback(a) {
+  var list = safe(function () { return nova.storage.get('feedback'); }, []) || [];
+  list.push({ video: String(a.video || '').slice(0, 120), liked: /^(y|yes|true|1|اه|أيوه|ايوه|حلو)/i.test(String(a.liked || '')), why: String(a.why || '').slice(0, 120) });
+  nova.storage.set('feedback', list.slice(-60));
+  return 'Saved.';
+}
+
+function parseTime(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
+
+function every15() {
+  if (setting('daily', true) === false) return;
+  var at = parseTime(setting('daily_time', '20:00')); if (at === null) at = 20 * 60;
+  var d = new Date(nova.now()), now = d.getHours() * 60 + d.getMinutes();
+  if (now < at || now > at + 120 || nova.storage.get('daily_day') === today()) return;
+  nova.storage.set('daily_day', today());
+  var r = pick(parseInt(setting('minutes', '20'), 10) || 20);
+  if (r.error) return;
+  nova.notify('اختيارات نوفا النهارده 🎬', r.picks.map(function (p, i) { return (i + 1) + '. ' + p.title + ' (' + p.length + ')' + (p.why ? ' — ' + p.why : ''); }).join('\n') +
+    '\nقول لنوفا: شغّل رقم 1');
+}
+
+function statusText() {
+  var last = safe(function () { return nova.storage.get('last'); }, null);
+  var lines = ['🎬 نوفا بيختارلك تتفرج على إيه'];
+  if (last && last.picks && last.picks.length) {
+    lines.push('آخر اختيارات:');
+    last.picks.forEach(function (p, i) { lines.push((i + 1) + '. ' + p.title + ' (' + p.length + ')'); });
+  } else lines.push('قول لنوفا «اقترح عليا حاجة أتفرج عليها».');
+  return lines.join('\n');
+}
