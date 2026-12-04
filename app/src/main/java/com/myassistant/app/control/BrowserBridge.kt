@@ -31,6 +31,7 @@ object BrowserBridge {
         @Volatile var lastSeen: Long = 0
         @Volatile var tabs: JSONArray = JSONArray()
         @Volatile var active: JSONObject? = null
+        @Volatile var version: String = ""
         val queue = LinkedBlockingQueue<JSONObject>()
     }
 
@@ -115,6 +116,7 @@ object BrowserBridge {
             "POST" to "/report" -> report(json)
             "POST" to "/next" -> next(json)
             "POST" to "/result" -> result(json)
+            "POST" to "/visits" -> visits(json)
             else -> JSONObject().put("error", "unknown")
         }
         respond(c, 200, out)
@@ -157,6 +159,7 @@ object BrowserBridge {
     private fun report(j: JSONObject): JSONObject {
         val p = profileOf(j)
         j.optJSONArray("tabs")?.let { p.tabs = it }
+        j.optString("version").takeIf { it.isNotBlank() }?.let { p.version = it.take(20) }
         p.active = j.optJSONObject("active")
         return JSONObject().put("ok", true)
     }
@@ -172,6 +175,90 @@ object BrowserBridge {
     private fun result(j: JSONObject): JSONObject {
         waiting.remove(j.optLong("id"))?.offer(j.optJSONObject("result") ?: JSONObject().put("error", j.optString("error", "no result")))
         return JSONObject().put("ok", true)
+    }
+
+    // ---------- every page the user opened (kept on the phone, newest 20 000) ----------
+
+    private fun visitsFile() = java.io.File(app.filesDir, "edge_visits.jsonl")
+
+    @Synchronized
+    private fun visits(j: JSONObject): JSONObject {
+        val p = profileOf(j)
+        val list = j.optJSONArray("visits") ?: return JSONObject().put("ok", true)
+        val f = visitsFile()
+        f.appendText(buildString {
+            for (i in 0 until list.length()) {
+                val v = list.optJSONObject(i) ?: continue
+                append(JSONObject().put("at", v.optLong("at")).put("url", v.optString("url").take(500))
+                    .put("title", v.optString("title").take(150)).put("profile", p.name.ifBlank { p.id }).toString()).append('\n')
+            }
+        })
+        if (f.length() > 6_000_000) runCatching {
+            val keep = f.readLines().takeLast(20_000)
+            f.writeText(keep.joinToString("\n", postfix = "\n"))
+        }
+        return JSONObject().put("ok", true)
+    }
+
+    /** Opened pages, newest first, optionally only the last [hours] or matching [query]. */
+    fun visitsJson(query: String?, hours: Int, limit: Int): JSONArray {
+        val f = visitsFile()
+        if (!::app.isInitialized || !f.exists()) return JSONArray()
+        val since = System.currentTimeMillis() - hours.coerceIn(1, 24 * 90) * 3_600_000L
+        val q = query?.trim()?.lowercase().orEmpty()
+        val out = JSONArray()
+        f.readLines().asReversed().asSequence()
+            .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }
+            .takeWhile { it.optLong("at") >= since }
+            .filter { q.isEmpty() || it.optString("url").lowercase().contains(q) || it.optString("title").lowercase().contains(q) }
+            .take(limit.coerceIn(1, 2000))
+            .forEach { out.put(it) }
+        return out
+    }
+
+    fun anyOnline() = profiles.values.any { online(it) }
+    fun hasProfiles() = profiles.isNotEmpty()
+
+    /**
+     * A diagnosis file in Downloads: what each Edge profile's extension reports (version, what Edge allows it, what it
+     * blocked, errors), the link, the protection state, and the pages opened in the last 7 days. For the user to share.
+     */
+    fun diagnose(ctx: Context): String {
+        if (!::app.isInitialized) app = ctx.applicationContext
+        val now = System.currentTimeMillis()
+        val ext = JSONArray()
+        profiles.values.filter { online(it) }.forEach { p ->
+            ext.put(JSONObject().put("profile", p.name.ifBlank { p.id }).put("report", command(p.id, "diag", JSONObject(), 15_000)))
+        }
+        val report = JSONObject()
+            .put("made", java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US).format(java.util.Date(now)))
+            .put("nova", runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "")
+            .put("android", android.os.Build.VERSION.RELEASE).put("phone", android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL)
+            .put("bridge", JSONObject().put("running", server?.isClosed == false).put("port", PORT))
+            .put("profiles", JSONArray(profiles.values.map { p ->
+                JSONObject().put("name", p.name).put("email", p.email).put("online", online(p)).put("lastSeen", p.lastSeen)
+                    .put("extension", p.version).put("tabs", p.tabs.length())
+            }))
+            .put("extensions", ext)
+            .put("protection", com.myassistant.app.admin.ProtectionLock.status(app))
+            .put("visits7days", visitsJson(null, 24 * 7, 2000))
+        val name = "nova-edge-diagnosis-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date(now)) + ".json"
+        val bytes = report.toString(2).toByteArray(Charsets.UTF_8)
+        return if (android.os.Build.VERSION.SDK_INT >= 29) {
+            val values = android.content.ContentValues().apply {
+                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
+                put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
+                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/")
+            }
+            val uri = app.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: return "Error: couldn't create the file in Downloads."
+            app.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+            "Download/$name"
+        } else {
+            val f = java.io.File(app.getExternalFilesDir(null), name)
+            f.writeBytes(bytes)
+            f.absolutePath
+        }
     }
 
     // ---------- for Nova ----------

@@ -154,7 +154,9 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
                 profiles: function () { return __j('browser.profiles', {}); },
                 tabs: function (profile) { return __j('browser.tabs', { profile: profile || '' }); },
                 run: function (cmd, args, profile, timeout) { return __j('browser.run', { cmd: String(cmd), args: args || {}, profile: profile || '', timeout: timeout || 20000 }); },
-                code: function (renew) { return __j('browser.code', { 'new': !!renew }); }
+                code: function (renew) { return __j('browser.code', { 'new': !!renew }); },
+                visits: function (query, hours, limit) { return __j('browser.visits', { query: query || '', hours: hours || 24, limit: limit || 50 }); },
+                diagnose: function () { return __j('browser.diagnose', {}); }
               },
               messages: {
                 recent: function (chat, n) { return __j('messages', { chat: String(chat), limit: n || 12 }); },

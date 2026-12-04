@@ -13,6 +13,9 @@
   button { margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 14px; background: #7a5428; color: #fff; font-size: 15px; font-weight: 600; }
   #state { margin-top: 14px; font-size: 13px; padding: 10px 12px; border-radius: 12px; background: #efe5d8; }
   .ok { color: #2e7d32; } .bad { color: #c0392b; }
+  .danger { background: #a93226; }
+  .small { font-size: 13px; line-height: 1.7; }
+  .box { padding: 10px 12px; border-radius: 12px; background: #efe5d8; }
 </style>
 </head>
 <body>
@@ -24,6 +27,15 @@
   <input id="name" maxlength="40" placeholder="مثلًا: شخصي، شغل، الجامعة">
   <button id="save">حفظ واربط</button>
   <div id="state">…</div>
+  <div id="yt" style="display:none">
+    <label>يوتيوب</label>
+    <button id="blockChannel" class="danger">🚫 احظر القناة دي</button>
+    <div id="chMsg" class="small"></div>
+  </div>
+  <label>الحماية</label>
+  <div id="protect" class="box small">…</div>
+  <label>قنوات محظورة</label>
+  <div id="channels" class="box small">مفيش</div>
   <script src="popup.js"></script>
 </body>
 </html>

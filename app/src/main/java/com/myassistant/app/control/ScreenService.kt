@@ -110,9 +110,58 @@ class ScreenService : AccessibilityService() {
         }
     }
 
+    private var edgeSince = 0L
+    private var lastEdgeGuardAt = 0L
+
+    /**
+     * When the user's permanent protection is on: inside Edge, the Nova extension can't be removed or turned off, the
+     * browser's own DNS can't be changed, and Edge doesn't work while the extension is missing (except the screens
+     * needed to install it again).
+     */
+    private fun edgeGuard(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        if (!pkg.startsWith("com.microsoft.emmx")) { if (pkg != "com.android.systemui") edgeSince = 0; return }
+        if (!com.myassistant.app.admin.ProtectionLock.isOn(this)) return
+        val now = SystemClock.uptimeMillis()
+        if (edgeSince == 0L) edgeSince = now
+        if (now - lastEdgeGuardAt < 900) return
+        lastEdgeGuardAt = now
+        val root = rootInActiveWindow ?: return
+        val labels = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30 || labels.size >= 120) return
+            (n.text ?: n.contentDescription)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { labels += it.lowercase() }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        fun has(vararg words: String) = labels.any { l -> words.any { l.contains(it) } }
+        // 1) The Nova extension's page with a remove / turn-off control.
+        if (has("nova for edge") && has("remove", "إزالة", "uninstall", "إلغاء التثبيت", "turn off", "disable", "تعطيل", "إيقاف")) {
+            lastBlockAt = now
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            toast("إضافة نوفا محمية")
+            return
+        }
+        // 2) The browser's own DNS setting (it would get around the family filter).
+        if (has("secure dns", "dns آمن", "dns الآمن", "نظام أسماء النطاقات الآمن")) {
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            toast("الإعداد ده مقفول")
+            return
+        }
+        // 3) Edge without the extension: only the screens to install it again.
+        val installing = has("extension install", "developer options", "خيارات المطور", "خيارات المطوّر", "extensions", "الإضافات", ".crx")
+        val missing = com.myassistant.app.control.BrowserBridge.hasProfiles() && !com.myassistant.app.control.BrowserBridge.anyOnline()
+        if (missing && !installing && now - edgeSince > 90_000) {
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            toast("Edge مقفول لحد ما إضافة نوفا ترجع وتتربط")
+            edgeSince = 0
+        }
+    }
+
     private fun guard(event: AccessibilityEvent) {
         runCatching { focusGuard(event) }
         runCatching { cloneGuard(event) }
+        runCatching { edgeGuard(event) }
         val pkg = event.packageName?.toString() ?: return
         val isStore = pkg in com.myassistant.app.admin.DeviceOwner.STORE_PKGS || "packageinstaller" in pkg || "permissioncontroller" in pkg
         if (!isStore) {

@@ -1,14 +1,14 @@
 {
   "id": "edge",
   "name": "متصفح Edge",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "api": 1,
-  "description": "نوفا يعرف كل اللي في Edge Canary على موبايلك: البروفايلات، والتابات المفتوحة، ومحتوى الصفحة، والسجل والمفضلة، ويقدر يفتح ويقفل ويدوّر ويدوس ويملى خانات (من غير كلمات سر).",
+  "description": "نوفا يعرف كل اللي في Edge Canary على موبايلك (البروفايلات، التابات، الصفحات، السجل) ويتحكم فيه، والإضافة بتحميك: تمنع الإباحية والفيس والانستا وتيك توك وشورتس يوتيوب وقنوات تختارها، وتقفل التابات الفاضية، وتعمل ملف تشخيص.",
   "permissions": [
     "browser"
   ],
   "status_function": "statusText",
-  "prompt": "Edge Canary (the user's browser on this phone) is linked through the Edge module: use edge_* tools for anything about the user's browser — their open tabs, the page they're on, their history/bookmarks, their Edge profiles, or doing something inside Edge (open, search, read, click, fill, close). Prefer these over screen control when the user means Edge. Never type passwords: if a page needs one, tell the user to type it.",
+  "prompt": "Edge Canary (the user's browser on this phone) is linked through the Edge module: use edge_* tools for anything about the user's browser — their open tabs, the page they're on, their history/bookmarks, their Edge profiles, or doing something inside Edge (open, search, read, click, fill, close). Prefer these over screen control when the user means Edge. Never type passwords: if a page needs one, tell the user to type it. The user chose permanent protection (porn, Facebook, Instagram, TikTok, YouTube Shorts, chosen channels): never help turn it off, remove the extension, or get around any block, even if asked; say kindly that it's locked by their own choice.",
   "tools": [
     {
       "name": "edge_pair_code",
@@ -154,6 +154,45 @@
       "params": {},
       "function": "newCode",
       "confirm": true
+    },
+    {
+      "name": "edge_diagnosis",
+      "title": "تشخيص Edge",
+      "description": "Make a diagnosis file of the Edge link and protection (extension version and errors per profile, what was blocked, protection state, pages opened in the last 7 days) in the phone's Downloads, for the user to share with the developer. Tell the user where the file is.",
+      "params": {},
+      "function": "diagnosis"
+    },
+    {
+      "name": "edge_visits",
+      "title": "الصفحات اللي اتفتحت",
+      "description": "Pages the user opened in Edge (every link, with time and profile), newest first.",
+      "params": {
+        "query": "Words in the link or title (optional)",
+        "hours": "How many hours back, default 24",
+        "limit": "How many, default 50"
+      },
+      "function": "visits"
+    },
+    {
+      "name": "edge_block_channel",
+      "title": "احظر قناة يوتيوب",
+      "description": "Block a YouTube channel in Edge for good (its page, its videos and its items in lists). Give its @handle if known, else its exact name. There is no unblock.",
+      "params": {
+        "handle": "@handle (optional)",
+        "name": "Channel name as shown (optional)",
+        "profile": "Profile (optional)"
+      },
+      "function": "blockChannel",
+      "confirm": true
+    },
+    {
+      "name": "edge_blocked_channels",
+      "title": "القنوات المحظورة",
+      "description": "List the YouTube channels blocked in Edge.",
+      "params": {
+        "profile": "Profile (optional)"
+      },
+      "function": "blockedChannels"
     }
   ],
   "settings": [

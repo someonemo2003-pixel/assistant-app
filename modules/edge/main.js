@@ -107,3 +107,30 @@ function statusText() {
   if (!list.length) lines.push('افتح الإضافة في كل بروفايل في Edge واكتب الكود ده.');
   return lines.join('\n');
 }
+
+function diagnosis() {
+  if (!nova.browser.diagnose) return 'Error: needs Nova 5.9 or newer.';
+  var r = nova.browser.diagnose();
+  if (!r || !r.file || /^Error/.test(r.file)) return 'Error: ' + (r && r.file || 'no file');
+  return 'Diagnosis file saved: ' + r.file + '. Tell the user (Arabic): الملف اتحفظ في التنزيلات باسم ' + r.file.replace('Download/', '') +
+    '، ابعته لـ Claude عشان يحلله.';
+}
+
+function visits(a) {
+  if (!nova.browser.visits) return 'Error: needs Nova 5.9 or newer.';
+  var list = nova.browser.visits(String(a.query || ''), parseInt(a.hours, 10) || 24, parseInt(a.limit, 10) || 50) || [];
+  if (!list.length) return 'No pages in that time.';
+  return JSON.stringify(list.map(function (v) {
+    var d = new Date(v.at);
+    return { time: d.getHours() + ':' + (d.getMinutes() < 10 ? '0' : '') + d.getMinutes(), day: d.getDate() + '/' + (d.getMonth() + 1), title: v.title, url: v.url, profile: v.profile };
+  }));
+}
+
+function blockChannel(a) {
+  var handle = String(a.handle || '').trim().replace(/^@/, '');
+  var name = String(a.name || '').trim();
+  if (!handle && !name) return 'Error: which channel? (@handle or exact name)';
+  return out(run('block_channel', { handle: handle, name: name }, a));
+}
+
+function blockedChannels(a) { return out(run('channels', {}, a)); }

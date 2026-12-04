@@ -52,7 +52,8 @@ async function report() {
   try {
     const tabs = await chrome.tabs.query({});
     const a = await activeTab();
-    await api('/report', { tabs: tabs.slice(0, 80).map(slimTab), active: a ? slimTab(a) : null });
+    await api('/report', { tabs: tabs.slice(0, 80).map(slimTab), active: a ? slimTab(a) : null, version: chrome.runtime.getManifest().version });
+    sendVisits();
     await setState(true);
   } catch (e) { /* Nova not running */ }
 }
@@ -142,6 +143,106 @@ function pageScroll(a) {
   return { y: Math.round(window.scrollY), height: document.body.scrollHeight };
 }
 
+
+// ---------- what happens in the browser (for Nova and the diagnosis) ----------
+
+const errors = [];
+function logError(where, e) {
+  errors.push({ at: Date.now(), where, error: String(e && e.message || e).slice(0, 200) });
+  if (errors.length > 50) errors.shift();
+}
+
+async function bump(key, n) {
+  const s = (await chrome.storage.local.get(['stats'])).stats || {};
+  s[key] = (s[key] || 0) + (n || 1);
+  await chrome.storage.local.set({ stats: s });
+}
+
+let visitBuffer = [];
+let lastVisit = { url: '', at: 0 };
+async function logVisit(tab) {
+  const url = tab.url || '';
+  if (!/^https?:/.test(url)) return;
+  if (url === lastVisit.url && Date.now() - lastVisit.at < 10000) return;
+  lastVisit = { url, at: Date.now() };
+  const v = { at: Date.now(), url: url.slice(0, 500), title: (tab.title || '').slice(0, 150), tabId: tab.id };
+  visitBuffer.push(v);
+  const s = (await chrome.storage.local.get(['visits'])).visits || [];
+  s.push(v);
+  await chrome.storage.local.set({ visits: s.slice(-500) });
+  sendVisits();
+}
+
+let sendingVisits = false;
+async function sendVisits() {
+  if (sendingVisits || !visitBuffer.length) return;
+  sendingVisits = true;
+  const batch = visitBuffer.splice(0, visitBuffer.length);
+  try { await api('/visits', { visits: batch }); }
+  catch (e) { visitBuffer = batch.concat(visitBuffer).slice(-300); }
+  finally { sendingVisits = false; }
+}
+
+/** New-tab pages nobody used for 2 minutes get closed (never the tab on screen, never the last tab). */
+const emptySince = {};
+function isEmptyTab(t) { return !t.url || t.url === 'about:blank' || /newtab|native:\/\/ntp/i.test(t.url); }
+async function closeEmptyTabs() {
+  const tabs = await chrome.tabs.query({});
+  const now = Date.now();
+  const doomed = [];
+  for (const t of tabs) {
+    if (!isEmptyTab(t) || t.active) { delete emptySince[t.id]; continue; }
+    emptySince[t.id] = emptySince[t.id] || now;
+    if (now - emptySince[t.id] >= 120000) doomed.push(t.id);
+  }
+  const keep = tabs.length - doomed.length;
+  if (doomed.length && keep >= 1) {
+    await chrome.tabs.remove(doomed).catch(e => logError('closeEmpty', e));
+    doomed.forEach(id => delete emptySince[id]);
+    bump('emptyClosed', doomed.length);
+  }
+}
+
+async function addChannel(ch) {
+  if (!ch || !(ch.handle || ch.id || ch.name)) return { error: 'مش عارف القناة' };
+  const list = (await chrome.storage.local.get(['channels'])).channels || [];
+  const same = b => (ch.handle && b.handle && b.handle.toLowerCase() === ch.handle.toLowerCase()) || (ch.id && b.id === ch.id) ||
+    (!ch.handle && !ch.id && ch.name && b.name === ch.name);
+  if (!list.some(same)) list.push({ handle: ch.handle || '', id: ch.id || '', name: ch.name || '', at: Date.now() });
+  await chrome.storage.local.set({ channels: list });
+  // Its pages are blocked at the network level too.
+  const rules = list.map((b, i) => ({
+    id: 1000 + i, priority: 3,
+    action: { type: 'redirect', redirect: { extensionPath: '/blocked.html#channel' } },
+    condition: { regexFilter: '^https?://(www\\.|m\\.)?youtube\\.com/' + (b.handle ? '@' + b.handle.replace(/[^\w.-]/g, '') : 'channel/' + b.id.replace(/[^\w-]/g, '')) + '([/?#]|$)', resourceTypes: ['main_frame'] }
+  })).filter(r => !/\/(@|channel\/)\(/.test(r.condition.regexFilter));
+  const old = (await chrome.declarativeNetRequest.getDynamicRules()).map(r => r.id);
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: rules }).catch(e => logError('channelRules', e));
+  return { blocked: ch.name || ch.handle || ch.id, total: list.length };
+}
+
+async function diagnosis() {
+  const s = await chrome.storage.local.get(null);
+  let dyn = [];
+  try { dyn = await chrome.declarativeNetRequest.getDynamicRules(); } catch (e) { logError('diag', e); }
+  let enabledSets = [];
+  try { enabledSets = await chrome.declarativeNetRequest.getEnabledRulesets(); } catch (e) { logError('diag', e); }
+  const tabs = await chrome.tabs.query({});
+  return {
+    extension: chrome.runtime.getManifest().version,
+    browser: navigator.userAgent,
+    profile: { id: s.profile, name: s.name || '' },
+    connected: { lastOk: s.lastOk || 0, lastError: s.lastError || '' },
+    apis: { history: !!chrome.history, bookmarks: !!chrome.bookmarks, scripting: !!chrome.scripting, dnr: !!chrome.declarativeNetRequest, identity: !!chrome.identity },
+    protection: { rulesets: enabledSets, channelRules: dyn.length },
+    stats: s.stats || {},
+    channels: s.channels || [],
+    tabs: { count: tabs.length, empty: tabs.filter(isEmptyTab).length },
+    visits: (s.visits || []).slice(-200),
+    errors
+  };
+}
+
 // ----- commands from Nova -----
 
 async function exec(cmd, a) {
@@ -177,6 +278,9 @@ async function exec(cmd, a) {
       const items = a.query ? await chrome.bookmarks.search(String(a.query)) : await chrome.bookmarks.getRecent(Math.min(a.max || 30, 100));
       return { items: items.filter(b => b.url).slice(0, 100).map(b => ({ title: b.title, url: b.url })) };
     }
+    case 'diag': return await diagnosis();
+    case 'block_channel': return await addChannel({ handle: String(a.handle || '').replace(/^@/, ''), id: String(a.id || ''), name: String(a.name || '') });
+    case 'channels': return { channels: (await chrome.storage.local.get(['channels'])).channels || [] };
     default: return { error: 'أمر مش معروف: ' + cmd };
   }
 }
@@ -208,13 +312,22 @@ async function loop() {
 
 chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); });
 chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); });
-chrome.alarms.onAlarm.addListener(() => loop());
-chrome.tabs.onUpdated.addListener((id, info) => { if (info.status === 'complete' || info.title) reportSoon(); });
+chrome.alarms.onAlarm.addListener(() => { loop(); closeEmptyTabs().catch(e => logError('alarm', e)); sendVisits(); });
+chrome.tabs.onUpdated.addListener((id, info, tab) => {
+  if (info.status === 'complete' || info.title) reportSoon();
+  if (info.status === 'complete') logVisit(tab).catch(e => logError('visit', e));
+});
 chrome.tabs.onActivated.addListener(reportSoon);
 chrome.tabs.onRemoved.addListener(reportSoon);
 chrome.tabs.onCreated.addListener(reportSoon);
 chrome.runtime.onMessage.addListener((m, _s, reply) => {
   if (m && m.type === 'restart') { running = false; loop(); reply({ ok: true }); }
+  if (m && m.type === 'blocked') { bump(m.why || 'other'); }
+  if (m && m.type === 'leave' && _s.tab) {
+    bump(m.why || 'other');
+    chrome.tabs.update(_s.tab.id, { url: chrome.runtime.getURL('blocked.html#' + (m.why || '')) }).catch(e => logError('leave', e));
+  }
+  if (m && m.type === 'addChannel') { addChannel(m.channel).then(reply); return true; }
   return false;
 });
 loop();

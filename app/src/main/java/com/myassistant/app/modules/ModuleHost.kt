@@ -290,6 +290,10 @@ class ModuleHost(
                 a.optString("profile").ifBlank { null }, a.optString("cmd"), a.optJSONObject("args") ?: JSONObject(),
                 a.optLong("timeout", 20_000).coerceIn(2_000, 45_000),
             ).toString()
+            "browser.visits" -> if (!m.may("browser")) deny("the browser") else com.myassistant.app.control.BrowserBridge
+                .visitsJson(a.optString("query").ifBlank { null }, a.optInt("hours", 24), a.optInt("limit", 50)).toString()
+            "browser.diagnose" -> if (!m.may("browser")) deny("the browser") else
+                JSONObject().put("file", runCatching { com.myassistant.app.control.BrowserBridge.diagnose(context) }.getOrElse { "Error: ${it.message}" }).toString()
             "browser.code" -> if (!m.may("browser")) deny("the browser") else JSONObject()
                 .put("code", if (a.optBoolean("new")) com.myassistant.app.control.BrowserBridge.newPairCode(context) else com.myassistant.app.control.BrowserBridge.pairCode(context))
                 .put("port", com.myassistant.app.control.BrowserBridge.PORT).toString()

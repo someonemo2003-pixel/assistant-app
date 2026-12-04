@@ -252,6 +252,7 @@ object DeviceOwner {
         // The system apps behind a whole second space (Honor Parallel Space / PrivateSpace): hidden, and hidden again if
         // someone re-enables them. App Twin (the WhatsApp/Telegram copies) is a different app and stays.
         SPACE_PKGS.forEach { pk -> runCatching { d.setApplicationHidden(a, pk, true) } }
+        runCatching { ProtectionLock.apply(ctx) }
     }
 
     private fun seed(ctx: Context, pkgs: List<String>, names: List<String>) {

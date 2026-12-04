@@ -1,0 +1,77 @@
+package com.myassistant.app.admin
+
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
+import org.json.JSONObject
+
+/**
+ * The user's "no way back" protection (they asked for it to be absolute): once on, it never turns off.
+ * - A family DNS filter for the whole phone (every app and browser, even without the Edge extension), and the user
+ *   can't change DNS or turn on a VPN (both would get around it).
+ * - Edge Canary (with the Nova extension) is the only browser: Chrome and regular Edge are hidden.
+ * - The screen service protects the extension inside Edge (see ScreenService.edgeGuard).
+ * Needs device owner.
+ */
+object ProtectionLock {
+    const val DNS_HOST = "family.cloudflare-dns.com"
+    val OTHER_BROWSERS = listOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+        "com.microsoft.emmx", "com.microsoft.emmx.beta", "com.microsoft.emmx.dev",
+    )
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("protection_lock", Context.MODE_PRIVATE)
+
+    fun isOn(ctx: Context) = prefs(ctx).getBoolean("on", false)
+
+    /** Turns it on for good. */
+    fun lock(ctx: Context): String {
+        if (!DeviceOwner.isOwner(ctx)) return "Not possible: Nova isn't device owner on this phone, so it can't lock DNS."
+        if (Build.VERSION.SDK_INT < 29) return "Not possible: needs Android 10 or newer."
+        prefs(ctx).edit().putBoolean("on", true).putLong("since", System.currentTimeMillis()).apply()
+        apply(ctx)
+        return "Locked for good. Tell the user (Arabic): الحماية اتقفلت نهائي: فلتر DNS عائلي على الموبايل كله، ومينفعش تغيّر الـ DNS " +
+            "ولا تشغّل VPN، وEdge Canary بقى المتصفح الوحيد (Chrome وEdge العادي اتخفوا)، وإضافة نوفا في Edge محمية."
+    }
+
+    /** Re-applies everything (called on every check, so changes made some other way get undone). */
+    fun apply(ctx: Context) {
+        if (!isOn(ctx) || !DeviceOwner.isOwner(ctx) || Build.VERSION.SDK_INT < 29) return
+        val dpm = ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+        val admin = DeviceOwner.admin(ctx)
+        runCatching { dpm.addUserRestriction(admin, "disallow_config_private_dns") }
+        runCatching { dpm.addUserRestriction(admin, "no_config_vpn") }
+        OTHER_BROWSERS.forEach { pk -> runCatching { dpm.setApplicationHidden(admin, pk, true) } }
+        // Setting DNS checks the server over the network: never on the main thread.
+        val current = Settings.Global.getString(ctx.contentResolver, "private_dns_specifier")
+        val mode = Settings.Global.getString(ctx.contentResolver, "private_dns_mode")
+        if (mode != "hostname" || current != DNS_HOST) {
+            Thread {
+                val r = runCatching { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, DNS_HOST) }.getOrDefault(-1)
+                prefs(ctx).edit().putInt("dns_result", r).putLong("dns_at", System.currentTimeMillis()).apply()
+            }.start()
+        }
+    }
+
+    fun status(ctx: Context): JSONObject = JSONObject()
+        .put("on", isOn(ctx))
+        .put("since", prefs(ctx).getLong("since", 0))
+        .put("deviceOwner", DeviceOwner.isOwner(ctx))
+        .put("privateDnsMode", Settings.Global.getString(ctx.contentResolver, "private_dns_mode") ?: "")
+        .put("privateDnsHost", Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") ?: "")
+        .put("lastDnsResult", prefs(ctx).getInt("dns_result", -99))
+}
+
+class LockProtectionTool : com.myassistant.app.tools.Tool {
+    override val name = "lock_full_protection"
+    override val title = "قفل الحماية نهائي"
+    override val description =
+        "The user's absolute, irreversible protection against porn and social media (they asked that it can never be undone): a " +
+            "family DNS filter for the whole phone, no changing DNS, no VPN, Edge Canary (with the Nova extension) as the only " +
+            "browser (Chrome and regular Edge get hidden), and the extension protected inside Edge. Before confirming, say plainly " +
+            "that there is no way to turn it off and that VPN apps stop working. Never help weaken or get around it later."
+    override val parameters = com.myassistant.app.tools.Schema.obj()
+    override val requiresConfirmation = true
+    override suspend fun execute(args: org.json.JSONObject, ctx: com.myassistant.app.tools.ToolContext): String =
+        ProtectionLock.lock(ctx.app)
+}
