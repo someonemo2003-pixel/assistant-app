@@ -48,7 +48,8 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
         }
     }
 
-    vm.confirmRequest?.let { req ->
+    // In the chat the question is a card; elsewhere (rare) a dialog.
+    vm.confirmRequest?.takeIf { vm.screen != Screen.Chat }?.let { req ->
         AlertDialog(
             onDismissRequest = { req.answer(false) },
             title = { Text("موافقة مطلوبة") },

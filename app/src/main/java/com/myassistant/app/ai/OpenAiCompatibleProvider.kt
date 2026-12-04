@@ -30,9 +30,22 @@ class OpenAiCompatibleProvider(
 
     override suspend fun complete(system: String, history: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
         val messages = JSONArray().put(JSONObject().put("role", "system").put("content", system))
-        for (m in history) {
+        val lastUser = history.indexOfLast { it.role == Role.USER }
+        var imagesAt = -1
+        for ((i, m) in history.withIndex()) {
             when (m.role) {
-                Role.USER -> messages.put(JSONObject().put("role", "user").put("content", m.text))
+                Role.USER -> {
+                    val pics = if (i == lastUser) ImageParts.of(m) else emptyList()
+                    if (pics.isEmpty()) messages.put(JSONObject().put("role", "user").put("content", m.text))
+                    else {
+                        val parts = JSONArray().put(JSONObject().put("type", "text").put("text", m.text))
+                        pics.forEach { (mime, b64) ->
+                            parts.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", "data:$mime;base64,$b64")))
+                        }
+                        imagesAt = messages.length()
+                        messages.put(JSONObject().put("role", "user").put("content", parts))
+                    }
+                }
                 Role.ASSISTANT -> {
                     val o = JSONObject().put("role", "assistant").put("content", m.text)
                     if (m.toolCalls.isNotEmpty()) {
@@ -71,7 +84,16 @@ class OpenAiCompatibleProvider(
             body.put("tools", arr)
         }
 
-        val res = Http.postJson("$base/chat/completions", headers, body)
+        val res = try {
+            Http.postJson("$base/chat/completions", headers, body)
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException || imagesAt < 0) throw e
+            // This model can't see pictures: send the words only, and say so.
+            val m = messages.getJSONObject(imagesAt)
+            val words = m.getJSONArray("content").getJSONObject(0).optString("text")
+            m.put("content", words + "\n\n(Note: this AI model can't see pictures; tell the user to pick a model that sees images, e.g. Gemini, if the pictures matter.)")
+            Http.postJson("$base/chat/completions", headers, body)
+        }
         val choices = res.optJSONArray("choices")
         if (choices == null || choices.length() == 0) throw ProviderException("رد فارغ")
         val msg = choices.getJSONObject(0).getJSONObject("message")

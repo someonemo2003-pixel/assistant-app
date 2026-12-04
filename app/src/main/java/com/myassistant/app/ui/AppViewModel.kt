@@ -42,6 +42,18 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val meaningState = graph.meaning.state
 
     val messages = mutableStateListOf<ChatMessage>()
+    /** Files picked for the next message. */
+    val attachments = mutableStateListOf<com.myassistant.app.core.Attachment>()
+
+    fun attach(uris: List<android.net.Uri>) {
+        viewModelScope.launch {
+            for (u in uris.take(10)) {
+                runCatching { withContext(Dispatchers.IO) { com.myassistant.app.core.Attachments.import(getApplication(), u) } }
+                    .onSuccess { attachments += it }
+                    .onFailure { notice = "مقدرتش أضيف الملف: ${it.message}" }
+            }
+        }
+    }
     var busy by mutableStateOf(false)
         private set
     var error by mutableStateOf<String?>(null)
@@ -148,19 +160,33 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun send(text: String, spoken: Boolean = false) {
         val t = text.trim()
-        if (t.isEmpty() || busy) return
-        if (t.startsWith("/")) { runCommand(t); return }
+        val files = attachments.toList()
+        if ((t.isEmpty() && files.isEmpty()) || busy) return
+        if (t.startsWith("/") && files.isEmpty()) { runCommand(t); return }
         if (!spoken) stopVoice()
         val startIndex = messages.size
         error = null
         notice = null
-        val userMsg = ChatMessage(role = Role.USER, text = t)
-        messages += userMsg
+        attachments.clear()
         job = viewModelScope.launch {
             busy = true
+            val userMsg = if (files.isEmpty()) ChatMessage(role = Role.USER, text = t) else {
+                val A = com.myassistant.app.core.Attachments
+                val pics = withContext(Dispatchers.IO) { A.images(getApplication(), files) }
+                val forModel = withContext(Dispatchers.IO) { A.forModel(t, files) }
+                ChatMessage(
+                    role = Role.USER, text = forModel,
+                    raw = buildMap {
+                        put(com.myassistant.app.core.SHOWN_KEY, t)
+                        put(com.myassistant.app.core.FILES_KEY, A.filesJson(files))
+                        if (pics.isNotEmpty()) put(com.myassistant.app.core.IMAGES_KEY, org.json.JSONArray(pics.map { it.absolutePath }).toString())
+                    },
+                )
+            }
+            messages += userMsg
             com.myassistant.app.agent.AgentStatus.start()
             try {
-                val convId = currentConversation ?: withContext(Dispatchers.IO) { graph.chats.newConversation(t) }
+                val convId = currentConversation ?: withContext(Dispatchers.IO) { graph.chats.newConversation(t.ifBlank { files.firstOrNull()?.name ?: "ملف" }) }
                     .also { currentConversation = it }
                 graph.toolContext.currentConversation = convId
                 persist(convId, userMsg)
@@ -589,6 +615,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT),
             )
         }
+        screen = Screen.Chat
         confirmRequest = ConfirmRequest(text) { ok ->
             confirmRequest = null
             if (cont.isActive) cont.resume(ok)

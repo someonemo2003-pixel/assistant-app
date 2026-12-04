@@ -28,11 +28,17 @@ class GeminiProvider(
     override suspend fun complete(system: String, history: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage {
         val contents = JSONArray()
         var openToolTurn: JSONObject? = null
+        val lastUser = history.indexOfLast { it.role == Role.USER }
 
-        for (m in history) {
+        for ((i, m) in history.withIndex()) {
             when (m.role) {
                 Role.USER -> {
-                    contents.put(userContent(JSONObject().put("text", m.text)))
+                    val c = userContent(JSONObject().put("text", m.text))
+                    // Pictures the user attached: only on the latest message (they're big).
+                    if (i == lastUser) ImageParts.of(m).forEach { (mime, b64) ->
+                        c.getJSONArray("parts").put(JSONObject().put("inline_data", JSONObject().put("mime_type", mime).put("data", b64)))
+                    }
+                    contents.put(c)
                     openToolTurn = null
                 }
                 Role.ASSISTANT -> {

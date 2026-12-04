@@ -39,7 +39,10 @@ class Agent(
         confirm: suspend (String) -> Boolean,
         mode: ChatMode = ChatMode.AUTO,
     ) {
-        val lastUser = history.lastOrNull { it.role == Role.USER }?.text.orEmpty()
+        val lastMsg = history.lastOrNull { it.role == Role.USER }
+        // With files attached, the message carries their text: the quick paths only see what the user typed, and stay off.
+        val withFiles = lastMsg?.raw?.containsKey(com.myassistant.app.core.FILES_KEY) == true
+        val lastUser = lastMsg?.let { it.raw[com.myassistant.app.core.SHOWN_KEY] ?: it.text }.orEmpty()
 
         // OpenCode mode: the message goes straight to OpenCode ("نفّذ" carries out its last plan).
         if (mode == ChatMode.CODE && history.lastOrNull()?.role == Role.USER) {
@@ -51,15 +54,15 @@ class Agent(
         }
 
         // A one-word routine ("أنا نايم") → the big brain does all its steps.
-        val routine = if (history.lastOrNull()?.role == Role.USER && mode != ChatMode.TALK && mode != ChatMode.CODE) {
+        val routine = if ((history.lastOrNull()?.role == Role.USER && !withFiles) && mode != ChatMode.TALK && mode != ChatMode.CODE) {
             runCatching { com.myassistant.app.control.Routines.match(toolContext.app, lastUser) }.getOrNull()
         } else null
 
         // 0) "لا مش ده" right after an instant answer → forget that link; the big brain redoes the request.
-        val corrected = routine != null || (history.lastOrNull()?.role == Role.USER && fastBrain.onCorrection(lastUser))
+        val corrected = routine != null || ((history.lastOrNull()?.role == Role.USER && !withFiles) && fastBrain.onCorrection(lastUser))
 
         // 1) Instant local brain for simple commands (no internet, no quota). Not in "just talk" mode.
-        if (!corrected && mode != ChatMode.TALK && history.lastOrNull()?.role == Role.USER) {
+        if (!corrected && mode != ChatMode.TALK && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
             fastBrain.tryHandle(lastUser)?.let { msgs ->
                 msgs.forEach { history += it; emit(it) }
                 return
@@ -67,7 +70,7 @@ class Agent(
         }
 
         // 1b) A module's ready-made command (e.g. "سعر الدولار") → run it directly, no AI.
-        if (!corrected && mode != ChatMode.TALK && history.lastOrNull()?.role == Role.USER) {
+        if (!corrected && mode != ChatMode.TALK && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
             modules?.matchCommand(lastUser)?.let { hit ->
                 AgentStatus.set(hit.tool.title + "…")
                 val result = modules.run(hit)
@@ -82,7 +85,7 @@ class Agent(
 
         // 1c) "كلم أحمد على الواتس وقوله إني هتأخر": the fast brain knows the steps (open the chat, paste, Send);
         //     the big brain only writes the words — one short call instead of a whole screen-driving task.
-        if (!corrected && mode != ChatMode.TALK && mode != ChatMode.CODE && history.lastOrNull()?.role == Role.USER) {
+        if (!corrected && mode != ChatMode.TALK && mode != ChatMode.CODE && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
             com.myassistant.app.fast.MessageIntent.parse(lastUser)?.let { req ->
                 if (messageFast(req, lastUser, history, emit, confirm)) return
             }
@@ -338,6 +341,7 @@ class Agent(
         return buildString {
             appendLine("You are \"Nova\" (نوفا), a personal assistant living on the user's Android phone.")
             appendLine("- Reply in the user's language. For Arabic, use friendly, short Egyptian Arabic.")
+            appendLine("- Reports, summaries, lists, plans or anything long the user would keep or send: give it as a file with make_file (it shows a card with share), and keep the chat reply to a line or two. Files the user attaches arrive in their message as [Attached file: …]; pictures and PDF pages are attached for you to see.")
             appendLine("- Prefer doing things with your tools over explaining how to do them.")
             appendLine("- When the user shares a lasting fact about themselves, save it with the remember tool and the right category (personal, people, work, health, money, places, dates, preferences, general).")
             appendLine("- If the user asks about something from earlier conversations, use search_chats.")

@@ -84,8 +84,10 @@ class NovaDiagnosisTool : Tool {
             .put("edgeProfiles", BrowserBridge.profilesJson())
             .put("autoReplyLog", JSONArray(runCatching { com.myassistant.app.control.AutoReply.log(app).takeLast(60) }.getOrDefault(emptyList())))
             .put("tasks", TaskLog.recent(app, 150))
-        val where = NovaFiles.saveToDownloads(app, "nova-diagnosis-${NovaFiles.stamp()}.json", r.toString(2).toByteArray())
-        "Saved $where. Tell the user (Arabic): ملف التشخيص اتحفظ في التنزيلات ← Nova باسم ${where.substringAfterLast('/')}، ابعته لـ Claude يحلله."
+        val fileName = "nova-diagnosis-${NovaFiles.stamp()}.json"
+        val where = NovaFiles.saveToDownloads(app, fileName, r.toString(2).toByteArray())
+        val local = java.io.File(com.myassistant.app.core.Attachments.reportsDir(app), fileName).apply { writeText(r.toString(2)) }
+        "Saved $where.\n${com.myassistant.app.core.FILE_MARK}${local.absolutePath}\nTell the user (Arabic): ملف التشخيص جاهز تحت (وكمان في التنزيلات ← Nova)، دوس «شارك» وابعته لـ Claude يحلله."
     }
 }
 

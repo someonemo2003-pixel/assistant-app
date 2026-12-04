@@ -41,6 +41,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.unit.LayoutDirection
@@ -228,6 +229,7 @@ fun ChatScreen(vm: AppViewModel) {
                 )
             }
             SlashSuggestions(input) { cmd -> input = ""; vm.runCommand(cmd) }
+            PendingFiles(vm.attachments) { vm.attachments.remove(it) }
             ModeBadge(vm)
             VoiceBar(
                 listening = listen.listening,
@@ -245,6 +247,7 @@ fun ChatScreen(vm: AppViewModel) {
                 level = listen.level,
                 speaking = speaking,
                 onSend = { vm.send(input); input = ""; sendFlashKey++ },
+                hasFiles = vm.attachments.isNotEmpty(),
                 sendFlashKey = sendFlashKey,
                 onStop = { vm.stop() },
                 onMic = { if (listen.listening || speaking) vm.stopVoice() else onMic() },
@@ -273,6 +276,7 @@ fun ChatScreen(vm: AppViewModel) {
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                vm.confirmRequest?.let { req -> item(key = "confirm") { ConfirmCard(req.text) { req.answer(it) } } }
                 vm.error?.let { err -> item(key = "error") { ErrorCard(err) } }
                 if (vm.busy) item(key = "typing") { WorkingLine() }
                 // Steps the assistant ran are folded into one small line per task (tap to see them).
@@ -296,12 +300,27 @@ fun ChatScreen(vm: AppViewModel) {
                         ),
                     )) {
                     when (msg.role) {
-                        Role.USER -> Bubble(msg.text, mine = true)
-                        Role.ASSISTANT -> Bubble(msg.text, mine = false, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
-                        Role.TOOL -> StepsChip(
-                            id = msg.id,
-                            steps = group.asReversed().map { (vm.tools[it.toolName.orEmpty()]?.title ?: it.toolName.orEmpty()) to it.text },
-                        )
+                        Role.USER -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val files = com.myassistant.app.core.Attachments.filesOf(msg)
+                            if (files.isNotEmpty()) SentFiles(files)
+                            val shown = msg.raw[com.myassistant.app.core.SHOWN_KEY] ?: msg.text
+                            if (shown.isNotBlank()) Bubble(shown, mine = true)
+                        }
+                        Role.ASSISTANT -> Column {
+                            Bubble(msg.text, mine = false, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
+                            if (!vm.busy || msg.id != vm.messages.lastOrNull()?.id) AnswerActions(msg.text)
+                        }
+                        Role.TOOL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val texts = group.map { it.text }
+                            StepsChip(
+                                id = msg.id,
+                                steps = group.asReversed().map { (vm.tools[it.toolName.orEmpty()]?.title ?: it.toolName.orEmpty()) to it.text.substringBefore("\n" + com.myassistant.app.core.FILE_MARK) },
+                            )
+                            texts.firstOrNull { it.startsWith("Permission not granted") }?.let { t ->
+                                PermissionCard(t.substringAfter("(").substringBefore(")")) { vm.screen = Screen.Permissions }
+                            }
+                            com.myassistant.app.core.Attachments.madeFiles(texts.asReversed()).forEach { FileCard(it) }
+                        }
                     }
                     }
                 }
@@ -571,8 +590,13 @@ private fun InputBar(
     onStop: () -> Unit,
     onMic: () -> Unit,
     vm: AppViewModel,
+    hasFiles: Boolean = false,
 ) {
     var plus by remember { mutableStateOf(false) }
+    val pick = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris -> if (uris.isNotEmpty()) vm.attach(uris) }
+    val ready = value.isNotBlank() || hasFiles
     val mode by vm.settings.chatMode.collectAsState()
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -589,6 +613,17 @@ private fun InputBar(
             Box {
                 IconButton(onClick = { plus = true }) { Icon(Icons.Filled.Add, "الوضع", tint = MaterialTheme.colorScheme.onSurface) }
                 DropdownMenu(expanded = plus, onDismissRequest = { plus = false }) {
+                    DropdownMenuItem(
+                        text = {
+                            Column {
+                                Text("ضيف ملف", style = MaterialTheme.typography.bodyLarge)
+                                Text("صورة، PDF، Word، Excel، نص…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        },
+                        leadingIcon = { Icon(Icons.Filled.AttachFile, null) },
+                        onClick = { plus = false; pick.launch(arrayOf("*/*")) },
+                    )
+                    androidx.compose.material3.HorizontalDivider()
                     com.myassistant.app.agent.ChatMode.entries.forEach { m ->
                         DropdownMenuItem(
                             text = {
@@ -618,7 +653,7 @@ private fun InputBar(
                     cursorColor = MaterialTheme.colorScheme.primary,
                 ),
             )
-            if (!busy && value.isBlank()) {
+            if (!busy && !ready) {
                 IconButton(onClick = onMic) {
                     Icon(if (listening || speaking) Icons.Filled.Close else Icons.Filled.Mic, "اتكلم مع Nova",
                         tint = MaterialTheme.colorScheme.onSurface)
@@ -626,12 +661,12 @@ private fun InputBar(
             }
             Spacer(Modifier.size(4.dp))
             androidx.compose.material3.FilledTonalIconButton(
-                onClick = { when { busy -> onStop(); value.isNotBlank() -> onSend(); else -> onMic() } },
+                onClick = { when { busy -> onStop(); ready -> onSend(); else -> onMic() } },
                 modifier = Modifier.size(48.dp),
             ) {
                 when {
                     busy -> Icon(Icons.Filled.Close, "إيقاف")
-                    value.isNotBlank() -> Icon(Icons.AutoMirrored.Filled.Send, "إرسال")
+                    ready -> Icon(Icons.AutoMirrored.Filled.Send, "إرسال")
                     else -> Icon(Icons.Filled.GraphicEq, "محادثة صوتية")
                 }
             }
