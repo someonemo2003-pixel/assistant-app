@@ -164,6 +164,71 @@ async function saveWatched(v) {
   await chrome.storage.local.set({ watchlog: list.slice(-400) });
 }
 
+/** Reads a signed-in YouTube page (the user's own cookies) and returns its ytInitialData. */
+async function ytData(path) {
+  const r = await fetch('https://www.youtube.com' + path + (path.includes('?') ? '&' : '?') + 'hl=ar&gl=EG', {
+    credentials: 'include', headers: { 'Accept-Language': 'ar,en;q=0.8' } });
+  const html = await r.text();
+  const m = /var ytInitialData = (\{.*?\});<\/script>/s.exec(html) || /window\["ytInitialData"\] = (\{.*?\});/s.exec(html);
+  if (!m) return { signedIn: false, data: null };
+  const signedIn = !/"LOGGED_IN":false/.test(html) && !/accounts\.google\.com\/ServiceLogin/.test(html.slice(0, 200000));
+  return { signedIn, data: JSON.parse(m[1]) };
+}
+
+function ytText(t) { return t ? (t.simpleText || (t.runs || []).map(x => x.text).join('') || t.content || '') : ''; }
+
+function ytWalk(o, fn, depth) {
+  if (!o || typeof o !== 'object' || (depth || 0) > 40) return;
+  fn(o);
+  for (const k in o) if (o[k] && typeof o[k] === 'object') ytWalk(o[k], fn, (depth || 0) + 1);
+}
+
+/** The channels the user is subscribed to. */
+async function ytSubscriptions() {
+  const { signedIn, data } = await ytData('/feed/channels');
+  if (!data) return { error: 'YouTube page not readable', signedIn };
+  const out = [], seen = {};
+  ytWalk(data, o => {
+    const c = o.channelRenderer || o.gridChannelRenderer;
+    if (c && c.channelId && !seen[c.channelId]) {
+      seen[c.channelId] = 1;
+      const url = (((c.navigationEndpoint || {}).browseEndpoint || {}).canonicalBaseUrl || '');
+      out.push({ id: c.channelId, name: ytText(c.title), handle: url.replace(/^\/@/, '').replace(/^\/.*/, ''), videos: ytText(c.videoCountText), subs: ytText(c.subscriberCountText) });
+    }
+  });
+  if (!out.length && !signedIn) return { error: 'Not signed in to YouTube in Edge', signedIn: false };
+  await chrome.storage.local.set({ subs: out, subsAt: Date.now() });
+  return { channels: out, signedIn: true };
+}
+
+/** New videos from subscribed channels (the user's subscriptions feed). */
+async function ytSubFeed() {
+  const { signedIn, data } = await ytData('/feed/subscriptions');
+  if (!data) return { error: 'YouTube page not readable', signedIn };
+  const out = [], seen = {};
+  ytWalk(data, o => {
+    const v = o.videoRenderer || o.gridVideoRenderer;
+    if (v && v.videoId && !seen[v.videoId]) {
+      seen[v.videoId] = 1;
+      const owner = ((v.ownerText || v.shortBylineText || {}).runs || [])[0] || {};
+      const be = ((owner.navigationEndpoint || {}).browseEndpoint) || {};
+      const len = ytText(v.lengthText) || ytText(((v.thumbnailOverlays || []).map(x => x.thumbnailOverlayTimeStatusRenderer).filter(Boolean)[0] || {}).text);
+      out.push({ id: v.videoId, title: ytText(v.title), channel: owner.text || '', channelId: be.browseId || '', length: len,
+        age: ytText(v.publishedTimeText), views: ytText(v.viewCountText) });
+    }
+    const l = o.lockupViewModel;
+    if (l && l.contentId && l.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO' && !seen[l.contentId]) {
+      seen[l.contentId] = 1;
+      const md = (((l.metadata || {}).lockupMetadataViewModel) || {});
+      const rows = ((((md.metadata || {}).contentMetadataViewModel) || {}).metadataRows || []).map(r => (r.metadataParts || []).map(p => ytText(p.text)).join(' · '));
+      let len = '';
+      ytWalk(l.contentImage, x => { if (!len && x.thumbnailBadgeViewModel) len = x.thumbnailBadgeViewModel.text || ''; });
+      out.push({ id: l.contentId, title: ytText(md.title), channel: (rows[0] || '').split(' · ')[0], channelId: '', length: len, age: rows[1] || '', views: '' });
+    }
+  });
+  return { videos: out.slice(0, 60), signedIn };
+}
+
 async function bump(key, n) {
   const s = (await chrome.storage.local.get(['stats'])).stats || {};
   s[key] = (s[key] || 0) + (n || 1);
@@ -293,6 +358,8 @@ async function exec(cmd, a) {
     case 'diag': return await diagnosis();
     case 'block_channel': return await addChannel({ handle: String(a.handle || '').replace(/^@/, ''), id: String(a.id || ''), name: String(a.name || '') });
     case 'channels': return { channels: (await chrome.storage.local.get(['channels'])).channels || [] };
+    case 'subscriptions': return await ytSubscriptions();
+    case 'sub_feed': return await ytSubFeed();
     case 'watched': {
       const since = +a.since || 0;
       const list = ((await chrome.storage.local.get(['watchlog'])).watchlog || []).filter(x => (x.updated || x.at) > since);

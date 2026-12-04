@@ -81,6 +81,13 @@ function pick(minutes, topic) {
       if (!cands.some(function (c) { return c.id === v.id; })) { v.topic = q; cands.push(v); }
     });
   });
+  if (!topic) (safe(function () { return nova.storage.get('subfeed'); }, []) || []).slice(0, 25).forEach(function (v) {
+    if (!v.secs || v.secs < 120 || v.secs > minutes * 60 * 1.5) return;
+    if (seen.indexOf(v.id) >= 0 || exIds.indexOf(v.id) >= 0 || exChannels.indexOf(norm(v.channel)) >= 0) return;
+    if (blocked.some(function (b) { return (b.id && b.id === v.channelId) || (b.name && norm(b.name) === norm(v.channel)); })) return;
+    if (!cands.some(function (c) { return c.id === v.id; })) cands.push({ id: v.id, title: v.title, channel: v.channel, channelId: v.channelId, handle: '',
+      length: v.length, secs: v.secs, views: v.views || '', age: v.age || '', url: v.url, topic: 'from a channel they subscribe to' });
+  });
   if (!cands.length) return { error: 'YouTube search returned nothing usable right now. Try again later or another topic.' };
   var likes = safe(function () { return nova.storage.get('feedback'); }, []) || [];
   var avoid = setting('avoid', '');
@@ -94,6 +101,11 @@ function pick(minutes, topic) {
       return 'What they actually watch (last 30 days, by channel): ' + cs.slice(0, 10).map(function (c) {
         return c.channel + ' (' + c.n + ' videos, finished ' + c.done + ', left early ' + c.left + ')'; }).join('; ') +
         '. Prefer channels and kinds they FINISH; avoid ones they leave early.\n';
+    })() +
+    (function () {
+      var subs = safe(function () { return nova.storage.get('subs'); }, []) || [];
+      return subs.length ? 'Channels they SUBSCRIBE to: ' + subs.slice(0, 40).map(function (c) { return c.name; }).join(', ') +
+        '. New videos from these (marked "from a channel they subscribe to") are welcome when they are worthwhile.\n' : '';
     })() +
     (ex.length ? 'Videos they REJECTED, with their reasons (avoid anything similar):\n' + ex.slice(-20).map(function (e) { return '- ' + e.title + ' — ' + e.channel + (e.reason ? ' (' + e.reason + ')' : ''); }).join('\n') + '\n' : '') +
     (likes.length ? 'What they liked / disliked before:\n' + likes.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
@@ -221,6 +233,25 @@ function sync() {
   nova.storage.set('synced', r.now || nova.now());
 }
 
+/** Subscribed channels (daily) and their new videos (every 2 hours), read by the Edge extension from signed-in YouTube. */
+function syncSubs(force) {
+  if (setting('learn', true) === false) return null;
+  var now = nova.now(), err = null;
+  var at = safe(function () { return nova.storage.get('subs_at'); }, 0) || 0;
+  if (force || now - at > 20 * 3600000) {
+    var r = safe(function () { return nova.browser.run('subscriptions', {}); }, null);
+    if (r && r.channels) { nova.storage.set('subs', r.channels); nova.storage.set('subs_at', now); }
+    else err = (r && r.error) || 'Edge not connected';
+  }
+  var fat = safe(function () { return nova.storage.get('subfeed_at'); }, 0) || 0;
+  if (force || now - fat > 2 * 3600000) {
+    var f = safe(function () { return nova.browser.run('sub_feed', {}); }, null);
+    if (f && f.videos) { nova.storage.set('subfeed', f.videos.map(function (v) { v.secs = seconds(v.length); v.url = 'https://www.youtube.com/watch?v=' + v.id; return v; })); nova.storage.set('subfeed_at', now); }
+    else if (!err) err = (f && f.error) || 'Edge not connected';
+  }
+  return err;
+}
+
 function ratio(v) { return v.duration ? Math.min(1, v.watched / v.duration) : 0; }
 
 /** Channels they finish vs. leave, over the last weeks. */
@@ -239,11 +270,14 @@ function channelStats(days) {
 function learnTaste() {
   if (setting('learn', true) === false || nova.storage.get('taste_day') === today()) return;
   var hist = (safe(function () { return nova.storage.get('history'); }, []) || []).filter(function (v) { return v.at > nova.now() - 21 * 86400000 && v.watched >= 120; });
-  if (hist.length < 5) return;
+  var subsN = (safe(function () { return nova.storage.get('subs'); }, []) || []).length;
+  if (hist.length < 5 && subsN < 5) return;
   nova.storage.set('taste_day', today());
   var lines = hist.slice(-80).map(function (v) { return '- ' + v.title + ' — ' + v.channel + ' (' + Math.round(v.watched / 60) + ' of ' + Math.round(v.duration / 60) + ' min)'; }).join('\n');
   var ans = String(nova.ai.ask('From what this person actually watched on YouTube (mostly finished ones matter most), list 6 short YouTube search topics ' +
-    'that would bring them more GOOD, worthwhile videos of the kinds they enjoy (skip gossip, pranks, brain-rot even if they watched some). One topic per line, no numbering.\n' + lines, { fast: true }) || '');
+    'that would bring them more GOOD, worthwhile videos of the kinds they enjoy (skip gossip, pranks, brain-rot even if they watched some). One topic per line, no numbering.\n' + lines +
+    (function () { var subs = safe(function () { return nova.storage.get('subs'); }, []) || []; return subs.length ? '\nChannels they subscribe to: ' + subs.slice(0, 40).map(function (c) { return c.name; }).join(', ') : ''; })(),
+    { fast: true }) || '');
   var topics = ans.split('\n').map(function (l) { return l.replace(/^[\s\-•*\d.)]+/, '').trim(); }).filter(function (l) { return l && l.length < 60; }).slice(0, 6);
   if (topics.length) nova.storage.set('taste', { at: nova.now(), topics: topics });
 }
@@ -265,10 +299,27 @@ function history(a) {
   });
 }
 
+function subscriptions() {
+  var err = syncSubs(true);
+  var subs = safe(function () { return nova.storage.get('subs'); }, []) || [];
+  if (!subs.length) return 'Error: ' + (err || 'no subscriptions found') + '. The user must be signed in to YouTube in Edge Canary, with the Nova extension 2.4+ connected.';
+  var stats = {};
+  channelStats(60).forEach(function (c) { stats[norm(c.channel)] = c; });
+  var watched = [], idle = [];
+  subs.forEach(function (c) { var st = stats[norm(c.name)]; if (st) watched.push(c.name + ' (' + st.n + ' videos, ' + Math.round(st.mins) + ' min in 60 days)'); else idle.push(c.name); });
+  var histDays = (function () { var h = safe(function () { return nova.storage.get('history'); }, []) || []; return h.length ? Math.round((nova.now() - h[0].at) / 86400000) : 0; })();
+  var feed = (safe(function () { return nova.storage.get('subfeed'); }, []) || []).slice(0, 10);
+  return JSON.stringify({
+    subscribed: subs.length, watched_recently: watched,
+    not_watched: idle.slice(0, 60), note: histDays < 14 ? 'Watching has only been recorded for ' + histDays + ' days; "not_watched" is not reliable yet.' : 'Channels in not_watched: none of their videos watched in Edge recently; candidates to unsubscribe.',
+    new_videos: feed.map(function (v) { return v.title + ' — ' + v.channel + ' (' + v.length + ', ' + v.age + ')'; })
+  });
+}
+
 function parseTime(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
 
 function every15() {
-  safe(function () { sync(); learnTaste(); return 1; }, 0);
+  safe(function () { sync(); syncSubs(false); learnTaste(); return 1; }, 0);
   var minutes = parseInt(setting('minutes', '20'), 10) || 20;
   var st = safe(function () { return nova.storage.get('stash'); }, null);
   if (!st || !st.picks || st.picks.length < 3 || st.minutes !== minutes || nova.now() - st.at > STASH_HOURS * 3600000) {
@@ -293,6 +344,8 @@ function statusText() {
   if (exN) lines.push('استبعدت ' + exN + ' فيديو (نوفا بيتعلم من أسبابك)');
   var wk = (safe(function () { return nova.storage.get('history'); }, []) || []).filter(function (v) { return v.at > nova.now() - 7 * 86400000; });
   if (wk.length) lines.push('اتفرجت الأسبوع ده على ' + wk.length + ' فيديو (' + Math.round(wk.reduce(function (s, v) { return s + v.watched; }, 0) / 60) + ' دقيقة)');
+  var subsN = (safe(function () { return nova.storage.get('subs'); }, []) || []).length;
+  if (subsN) lines.push('مشترك في ' + subsN + ' قناة');
   var tst = safe(function () { return nova.storage.get('taste'); }, null);
   if (tst && tst.topics && tst.topics.length) lines.push('اتعلم إنك بتحب: ' + tst.topics.slice(0, 4).join('، '));
   if (last && last.picks && last.picks.length) {

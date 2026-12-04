@@ -1,7 +1,7 @@
 {
   "id": "watch",
   "name": "اتفرج على إيه",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "api": 1,
   "description": "نوفا بيختارلك فيديوهات مفيدة على حسب اهتماماتك واللي بتتفرج عليه فعلًا في Edge، بدل ما تدوّر وتتسحب في الاقتراحات. من غير شورتس ولا القنوات المحظورة.",
   "permissions": [
@@ -50,7 +50,7 @@
       "key": "learn",
       "type": "toggle",
       "label": "اتعلم من اللي بتفرج عليه",
-      "help": "إضافة Edge بتبعت لنوفا الفيديوهات اللي اتفرجت عليها (العنوان، القناة، قد إيه منها)، وهو يبني اختياراته عليها.",
+      "help": "إضافة Edge بتبعت لنوفا الفيديوهات اللي اتفرجت عليها والقنوات اللي إنت مشترك فيها، وهو يبني اختياراته عليها.",
       "default": true,
       "section": "what"
     },
@@ -157,6 +157,13 @@
         "days": "How many days back (default 7)"
       },
       "function": "history"
+    },
+    {
+      "name": "watch_subscriptions",
+      "title": "اشتراكاتك",
+      "description": "The YouTube channels the user is subscribed to (from Edge), which ones they actually watch, which they haven't opened in a month (candidates to unsubscribe), and new videos from them.",
+      "params": {},
+      "function": "subscriptions"
     }
   ],
   "commands": [
