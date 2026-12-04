@@ -38,7 +38,8 @@ async function hello() {
   const s = await settings();
   let email = '';
   try { email = (await chrome.identity.getProfileUserInfo({ accountStatus: 'ANY' })).email || ''; } catch (e) { /* not supported */ }
-  await api('/hello', { name: s.name || email || 'Edge', email });
+  const r = await api('/hello', { name: s.name || email || 'Edge', email, version: chrome.runtime.getManifest().version });
+  if (r && r.latest) await chrome.storage.local.set({ latest: r.latest });
 }
 
 async function activeTab() {
@@ -405,6 +406,16 @@ chrome.tabs.onActivated.addListener(reportSoon);
 chrome.tabs.onRemoved.addListener(reportSoon);
 chrome.tabs.onCreated.addListener(reportSoon);
 chrome.runtime.onMessage.addListener((m, _s, reply) => {
+  // «حدّث» in the popup: Nova builds the new version and installs it (it opens its chat to show the steps).
+  if (m && m.type === 'update') {
+    api('/update', { version: chrome.runtime.getManifest().version }).then(r => reply(r || { ok: false })).catch(e => reply({ ok: false, error: String(e.message || e) }));
+    return true;
+  }
+  if (m && m.type === 'checkUpdate') {
+    hello().then(async () => reply({ latest: (await chrome.storage.local.get(['latest'])).latest || '', have: chrome.runtime.getManifest().version }))
+      .catch(e => reply({ error: String(e.message || e) }));
+    return true;
+  }
   if (m && m.type === 'restart') { running = false; loop(); reply({ ok: true }); }
   if (m && m.type === 'blocked') { bump(m.why || 'other'); }
   if (m && m.type === 'watched' && m.video && m.video.id) { saveWatched(m.video).then(() => reply({ ok: true })); return true; }

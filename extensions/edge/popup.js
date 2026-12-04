@@ -46,3 +46,28 @@ async function setupYouTube() {
 
 showProtection();
 setupYouTube();
+
+// ----- update: one tap, Nova builds and installs the new version -----
+function newer(a, b) {
+  const x = String(a || '').split('.').map(Number), y = String(b || '').split('.').map(Number);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+async function showUpdate() {
+  const have = chrome.runtime.getManifest().version;
+  $('updMsg').textContent = 'النسخة ' + have + ' — بدوّر على تحديث…';
+  const r = await chrome.runtime.sendMessage({ type: 'checkUpdate' }).catch(() => null);
+  const latest = r && r.latest;
+  if (!r || r.error) { $('updMsg').textContent = 'النسخة ' + have + ' (نوفا مش متوصل، مش عارف أدوّر على تحديث)'; return; }
+  if (latest && newer(latest, have)) {
+    $('updMsg').innerHTML = 'النسخة ' + have + ' — <b>فيه نسخة جديدة ' + latest + '</b>';
+    $('updBtn').style.display = 'block';
+  } else $('updMsg').textContent = 'النسخة ' + have + ' ✅ دي آخر نسخة';
+}
+$('updBtn').onclick = async () => {
+  $('updBtn').disabled = true;
+  $('updMsg').textContent = 'نوفا بيجهّز النسخة الجديدة… هيفتح وتشوفه بيركّبها، سيبه يكمل.';
+  const r = await chrome.runtime.sendMessage({ type: 'update' }).catch(() => null);
+  if (!r || !r.ok) { $('updBtn').disabled = false; $('updMsg').textContent = 'مقدرتش أكلم نوفا: ' + ((r && r.error) || 'افتح نوفا وجرّب تاني'); }
+};
+showUpdate();

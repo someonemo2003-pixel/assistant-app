@@ -55,10 +55,18 @@ class MainActivity : ComponentActivity() {
         if (listen) vm.listenRequest++
         if (intent?.getBooleanExtra("open_chats", false) == true) vm.screen = com.myassistant.app.ui.Screen.Chats
         intent?.getStringExtra("open_screen")?.let { com.myassistant.app.ui.UiRequests.open(it) }
+        intent?.getStringExtra(EXTRA_ASK)?.takeIf { it.isNotBlank() }?.let { ask ->
+            intent.removeExtra(EXTRA_ASK)
+            vm.screen = com.myassistant.app.ui.Screen.Chat
+            vm.newChat()
+            vm.send(ask)
+        }
     }
 
     companion object {
         const val ACTION_LISTEN = "com.myassistant.app.LISTEN"
         const val EXTRA_LISTEN = "listen"
+        /** Text Nova sends in a new chat as if the user typed it (e.g. the Edge extension asking for its update). */
+        const val EXTRA_ASK = "ask"
     }
 }

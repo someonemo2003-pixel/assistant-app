@@ -118,6 +118,7 @@ object BrowserBridge {
             "POST" to "/next" -> next(json)
             "POST" to "/result" -> result(json)
             "POST" to "/visits" -> visits(json)
+            "POST" to "/update" -> updateRequest(json)
             else -> JSONObject().put("error", "unknown")
         }
         respond(c, 200, out)
@@ -153,8 +154,25 @@ object BrowserBridge {
         val p = profileOf(j)
         j.optString("name").takeIf { it.isNotBlank() }?.let { p.name = it.take(40) }
         j.optString("email").takeIf { it.isNotBlank() }?.let { p.email = it.take(80) }
+        j.optString("version").takeIf { it.isNotBlank() }?.let { p.version = it.take(20) }
         saveProfiles()
-        return JSONObject().put("ok", true)
+        return JSONObject().put("ok", true).put("latest", EdgeExtension.bundledVersion(app))
+    }
+
+    /** «حدّث» in the extension: Nova opens its chat and does the update there (build in Termux, install with the screen). */
+    private fun updateRequest(j: JSONObject): JSONObject {
+        val have = j.optString("version")
+        val bundled = EdgeExtension.bundledVersion(app)
+        if (bundled.isBlank() || !com.myassistant.app.modules.ModuleManifest.newer(bundled, have)) {
+            return JSONObject().put("ok", false).put("error", "دي آخر نسخة عند نوفا ($bundled). حدّث نوفا الأول لو فيه نسخة أجدد.")
+        }
+        val i = android.content.Intent(app, com.myassistant.app.MainActivity::class.java)
+            .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            .putExtra(com.myassistant.app.MainActivity.EXTRA_ASK, "حدّث إضافة Edge لنسخة $bundled (أنا طالب ده من زرار التحديث في الإضافة)")
+        val ok = runCatching { app.startActivity(i) }.isSuccess || runCatching {
+            com.myassistant.app.terminal.Termux.notifyDone(app, "تحديث إضافة Edge", "افتح نوفا وقوله: «حدّث إضافة Edge».")
+        }.isSuccess
+        return JSONObject().put("ok", ok)
     }
 
     private fun report(j: JSONObject): JSONObject {
