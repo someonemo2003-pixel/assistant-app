@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Nova for Edge",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "description": "يحميك على Edge: يمنع الإباحية والفيس والانستا وتيك توك وشورتس يوتيوب وقنوات تختارها، ويقفل التابات الفاضية، ويوصّل Edge بنوفا.",
   "permissions": [
     "tabs",

@@ -52,14 +52,52 @@
     setTimeout(() => { leaving = false; }, 3000);
   }
 
+  // AI-made videos (pictures or voice): YouTube's own "altered or synthetic content" label, or the creator saying so.
+  const AI_LABEL = /altered or synthetic content|synthetic content|ai-generated content|محتوى (?:تم )?(?:تعديله|معدَّ?ل)|محتوى اصطناعي|اصطناعي أو معدَّ?ل|مُنشأ بواسطة الذكاء|معدّل أو اصطناعي/i;
+  // Only words that say the video itself was made by AI (not videos that talk about AI).
+  const AI_WORDS = new RegExp([
+    '\\bai[\\s-]*(generated|made|created|animation|animated|voiceover|voice[\\s-]?over|narrated|narration|story|stories|movie|film|cartoon|slop)\\b',
+    '\\b(made|created|generated|animated|narrated|voiced) (with|by|using) (ai|artificial intelligence|sora|veo|kling|runway|midjourney|elevenlabs|eleven labs|invideo|pika|heygen|synthesia)\\b',
+    '#ai(art|video|generated|animation|voice|story|movie|film)\\b', '#(sora|veo3?|klingai|midjourney)\\b', '\\bai\\s*[|\\-]\\s*(?:story|animation|film)\\b',
+    '(?:مصنوع|معمول|منشأ|مُنشأ|مولد|مولّد|متعمل|انتاج|إنتاج|بصوت|صوت|تعليق صوتي|رسوم|انيميشن|أنيميشن|فيلم|قصة|قصص)[^.\\n]{0,12}(?:بال)?ذكاء (?:الا?صطناعي|الصناعي|اصطناعي|صناعي)'
+  ].join('|'), 'i');
+
+  function looksAi(text) { return AI_WORDS.test(String(text || '')); }
+
+  let aiChecked = '';
+  function checkAi() {
+    if (!location.pathname.startsWith('/watch')) return;
+    const id = new URLSearchParams(location.search).get('v') || location.href;
+    const ch = currentChannel();
+    if (!ch || aiChecked === id + '|ok' ) return;
+    const label = Array.from(document.querySelectorAll('how-this-was-made-section-view-model, ytd-how-this-was-made-section-view-model, ' +
+      'yt-how-this-was-made-section-view-model, ytm-how-this-was-made-section-view-model, #how-this-was-made, ytd-structured-description-content-renderer, ' +
+      'ytm-structured-description-content-renderer, .ytp-paid-content-overlay, ytd-info-panel-content-renderer, ytm-info-panel-container-renderer'))
+      .map(e => e.textContent).join(' ');
+    const title = (document.querySelector('ytd-watch-metadata h1, h1.title, .slim-video-information-title, ytm-slim-video-metadata-section-renderer h2') || {}).textContent ||
+      document.title;
+    const desc = (document.querySelector('#description-inline-expander, ytd-text-inline-expander, ytm-expandable-video-description-body-renderer, #description') || {}).textContent || '';
+    const tags = Array.from(document.querySelectorAll('meta[property="og:video:tag"], meta[name="keywords"]')).map(m => m.content).join(' ');
+    let why = '';
+    if (AI_LABEL.test(label)) why = 'label';
+    else if (looksAi(title) || looksAi(desc) || looksAi(tags)) why = 'words';
+    if (why) {
+      aiChecked = id + '|ok';
+      chrome.runtime.sendMessage({ type: 'aiChannel', channel: ch, why }).catch(() => {});
+      leave('channel');
+    }
+  }
+
   /** Hides list items (home, search, suggestions) from blocked channels. */
   function hideItems() {
-    if (!channels.length) return;
     const items = document.querySelectorAll('ytm-video-with-context-renderer, ytm-rich-item-renderer, ytm-compact-video-renderer, ' +
       'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytm-compact-channel-renderer, ytd-channel-renderer, ' +
       'yt-lockup-view-model, ytm-media-item, ytm-video-card-renderer, ytd-playlist-renderer, ytm-compact-playlist-renderer');
     items.forEach(it => {
       if (it.classList.contains('nova-blocked-item')) return;
+      const t = it.querySelector('#video-title, h3, .media-item-headline, .yt-lockup-metadata-view-model__title, a[title]');
+      if (t && looksAi(t.textContent + ' ' + (t.getAttribute('title') || '') + ' ' + (t.getAttribute('aria-label') || ''))) { it.classList.add('nova-blocked-item'); return; }
+      if (!channels.length) return;
       const links = Array.from(it.querySelectorAll('a[href^="/@"], a[href^="/channel/"]')).map(a => a.getAttribute('href'));
       const names = Array.from(it.querySelectorAll('#channel-name, ytd-channel-name, .ytm-badge-and-byline-item-byline, .media-item-byline, .yt-core-attributed-string'))
         .map(e => e.textContent.trim()).filter(Boolean);
@@ -75,6 +113,7 @@
     if (location.pathname.startsWith('/shorts/')) return leave('shorts');
     if (isBlocked(currentChannel())) return leave('channel');
     hideItems();
+    checkAi();
   }
 
   // YouTube changes pages without reloading: watch the address and the page.

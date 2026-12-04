@@ -68,6 +68,7 @@ function pick(minutes, topic) {
     search(q, minutes).forEach(function (v) {
       if (v.secs < 120 || v.secs > minutes * 60 * 1.5) return; // no Shorts, nothing far too long
       if (seen.indexOf(v.id) >= 0) return;
+      if (/\bai[\s-]*(generated|made|animation|animated|voiceover|story|stories|movie|film|cartoon)\b|#ai(art|video|generated|animation|story)\b|made with (ai|sora|veo)|(?:بصوت|صوت|قصة|قصص|فيلم|رسوم|انيميشن|مصنوع|منشأ|مولد)[^.]{0,12}(?:بال)?ذكاء (?:الا?صطناعي|الصناعي)/i.test(v.title)) return;
       if (blocked.some(function (b) { return (b.handle && norm(b.handle) === norm(v.handle)) || (b.id && b.id === v.channelId) || (b.name && norm(b.name) === norm(v.channel)); })) return;
       if (!cands.some(function (c) { return c.id === v.id; })) { v.topic = q; cands.push(v); }
     });
@@ -78,7 +79,7 @@ function pick(minutes, topic) {
   var list = cands.slice(0, 30).map(function (v, i) { return (i + 1) + ') ' + v.title + ' — ' + v.channel + ' (' + v.length + ', ' + v.views + ', ' + v.age + ') [' + v.topic + ']'; }).join('\n');
   var answer = String(nova.ai.ask(
     'Pick the 3 most worthwhile videos for the user from this list: real learning or genuine value, good quality channels, ' +
-    'nothing clickbait, gossip, pranks or brain-rot' + (avoid ? ', and nothing like: ' + avoid : '') + '. Mix topics if you can.\n' +
+    'nothing clickbait, gossip, pranks or brain-rot, and NOTHING made by AI (AI-generated pictures/animation, AI voice narration, faceless AI channels)' + (avoid ? ', and nothing like: ' + avoid : '') + '. Mix topics if you can.\n' +
     (likes.length ? 'What they liked / disliked before:\n' + likes.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
     '\nVIDEOS:\n' + list + '\n\nAnswer exactly 3 lines: number | one short reason in Egyptian Arabic why it is worth their time.',
     { fast: true }

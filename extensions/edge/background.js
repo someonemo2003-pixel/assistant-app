@@ -204,12 +204,12 @@ async function closeEmptyTabs() {
   }
 }
 
-async function addChannel(ch) {
+async function addChannel(ch, why) {
   if (!ch || !(ch.handle || ch.id || ch.name)) return { error: 'مش عارف القناة' };
   const list = (await chrome.storage.local.get(['channels'])).channels || [];
   const same = b => (ch.handle && b.handle && b.handle.toLowerCase() === ch.handle.toLowerCase()) || (ch.id && b.id === ch.id) ||
     (!ch.handle && !ch.id && ch.name && b.name === ch.name);
-  if (!list.some(same)) list.push({ handle: ch.handle || '', id: ch.id || '', name: ch.name || '', at: Date.now() });
+  if (!list.some(same)) list.push({ handle: ch.handle || '', id: ch.id || '', name: ch.name || '', at: Date.now(), why: why || 'user' });
   await chrome.storage.local.set({ channels: list });
   // Its pages are blocked at the network level too.
   const rules = list.map((b, i) => ({
@@ -329,6 +329,8 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
     chrome.tabs.update(_s.tab.id, { url: chrome.runtime.getURL('blocked.html#' + (m.why || '')) }).catch(e => logError('leave', e));
   }
   if (m && m.type === 'addChannel') { addChannel(m.channel).then(reply); return true; }
+  // A video that says (or shows) it's AI-made: its whole channel goes.
+  if (m && m.type === 'aiChannel') { bump('ai'); addChannel(m.channel, 'ai').then(reply); return true; }
   return false;
 });
 loop();
