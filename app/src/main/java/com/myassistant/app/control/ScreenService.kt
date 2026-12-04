@@ -66,6 +66,8 @@ class ScreenService : AccessibilityService() {
     /** A whole second space where the blocks don't reach (app clones/dual apps are fine: the user needs them). */
     private val cloneTerms = listOf(
         "المساحة الثانية", "المساحه الثانيه", "second space", "private space", "المساحة الخاصة", "secure folder", "المجلد الآمن",
+        // Honor / Huawei: a whole second phone inside the phone (not App Twin, which the user needs for WhatsApp)
+        "parallel space", "المساحة الموازية", "المساحه الموازيه", "privatespace", "المساحة الخاصة",
     )
 
     /**
@@ -89,6 +91,7 @@ class ScreenService : AccessibilityService() {
             return
         }
         val settingsLike = "settings" in pkg || "security" in pkg || pkg.startsWith("com.miui") || "knox" in pkg ||
+            "parallel" in pkg || "privatespace" in pkg || pkg.startsWith("com.hihonor.security") ||
             "securefolder" in pkg || "dualapp" in pkg || "clone" in pkg || "twin" in pkg
         if (!settingsLike) return
         val root = rootInActiveWindow ?: return
