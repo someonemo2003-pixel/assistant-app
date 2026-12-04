@@ -150,6 +150,12 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
               },
               replies: { similar: function (chat, text, n) { return __j('replies.similar', { chat: String(chat), text: String(text), limit: n || 5 }); } },
               status: function () { return __j('status', {}); },
+              browser: {
+                profiles: function () { return __j('browser.profiles', {}); },
+                tabs: function (profile) { return __j('browser.tabs', { profile: profile || '' }); },
+                run: function (cmd, args, profile, timeout) { return __j('browser.run', { cmd: String(cmd), args: args || {}, profile: profile || '', timeout: timeout || 20000 }); },
+                code: function (renew) { return __j('browser.code', { 'new': !!renew }); }
+              },
               messages: {
                 recent: function (chat, n) { return __j('messages', { chat: String(chat), limit: n || 12 }); },
                 inbox: function (hours, app) { return __j('messages.inbox', { hours: hours || 24, app: app === undefined ? 'whatsapp' : app }); }

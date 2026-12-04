@@ -283,6 +283,16 @@ class ModuleHost(
                 val opened = a.optString("key").isNotBlank() && !com.myassistant.app.control.AutoReply.isLive(a.optString("chat"))
                 JSONObject().put("replied", replied).put("opened", opened).toString()
             }
+            "browser.profiles" -> if (!m.may("browser")) deny("the browser") else com.myassistant.app.control.BrowserBridge.profilesJson().toString()
+            "browser.tabs" -> if (!m.may("browser")) deny("the browser") else
+                com.myassistant.app.control.BrowserBridge.tabsJson(a.optString("profile").ifBlank { null }).toString()
+            "browser.run" -> if (!m.may("browser")) deny("the browser") else com.myassistant.app.control.BrowserBridge.command(
+                a.optString("profile").ifBlank { null }, a.optString("cmd"), a.optJSONObject("args") ?: JSONObject(),
+                a.optLong("timeout", 20_000).coerceIn(2_000, 45_000),
+            ).toString()
+            "browser.code" -> if (!m.may("browser")) deny("the browser") else JSONObject()
+                .put("code", if (a.optBoolean("new")) com.myassistant.app.control.BrowserBridge.newPairCode(context) else com.myassistant.app.control.BrowserBridge.pairCode(context))
+                .put("port", com.myassistant.app.control.BrowserBridge.PORT).toString()
             "reply.log" -> if (!m.may("reply")) deny("replying") else
                 JSONArray(com.myassistant.app.control.AutoReply.log(context).takeLast(a.optInt("limit", 30).coerceIn(1, 60))).toString()
             "replies.similar" -> if (!m.may("messages")) deny("reading messages") else com.myassistant.app.control.ReplyMemory.get(context).let { mem ->

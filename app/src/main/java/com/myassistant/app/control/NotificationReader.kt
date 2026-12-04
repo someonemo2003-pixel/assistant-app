@@ -29,6 +29,7 @@ class NotificationReader : NotificationListenerService() {
 
     override fun onListenerConnected() {
         runCatching { SleepDetector.register(this) }
+        runCatching { BrowserBridge.start(this) }
         instance = WeakReference(this)
         runCatching { activeNotifications?.forEach { handle(it, alert = false) } }
     }

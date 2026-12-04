@@ -76,6 +76,7 @@ class AssistantApp : Application() {
         super.onCreate()
         graph = AppGraph(this)
         graph.startBackground()
+        runCatching { com.myassistant.app.control.BrowserBridge.start(this) }
     }
 }
 

@@ -1,0 +1,11 @@
+{
+  "manifest_version": 3,
+  "name": "Nova for Edge",
+  "version": "1.0.0",
+  "description": "يوصّل Edge بنوفا على نفس الموبايل: نوفا يعرف تاباتك وصفحاتك وبروفايلاتك ويقدر يتحكم في المتصفح.",
+  "permissions": ["tabs", "storage", "alarms", "scripting", "history", "bookmarks", "identity", "identity.email"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "Nova" },
+  "icons": { "48": "icon48.png", "128": "icon128.png" }
+}
