@@ -236,10 +236,15 @@ object DeviceOwner {
         // Plain strings, so newer ones work on any SDK; unknown ones are ignored by Android.
         // App clones (dual apps) stay allowed — the user runs several WhatsApp/Telegram accounts that way, and a
         // blocked app can't be cloned anyway (it isn't installed). Only a whole second space / private space is off.
-        listOf("no_add_user", "no_add_managed_profile", "no_add_clone_profile")
+        listOf("no_add_managed_profile", "no_add_clone_profile")
             .forEach { r -> runCatching { d.clearUserRestriction(a, r) } }
         listOf("no_add_private_profile", "no_user_switch")
             .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
+        // A new user = a whole second space (Honor "Parallel Space", Xiaomi "Second space"). Block it once the app-clone
+        // profile (Honor "Twin" / dual apps) already exists, so adding WhatsApp/Telegram copies there still works.
+        val um = ctx.getSystemService(android.os.UserManager::class.java)
+        val hasCloneProfile = runCatching { um.userProfiles.size > 1 }.getOrDefault(false)
+        runCatching { if (hasCloneProfile) d.addUserRestriction(a, "no_add_user") else d.clearUserRestriction(a, "no_add_user") }
     }
 
     private fun seed(ctx: Context, pkgs: List<String>, names: List<String>) {
