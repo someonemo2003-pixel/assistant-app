@@ -5,8 +5,17 @@ function out(r, fallback) {
   return JSON.stringify(r === undefined || r === null ? fallback : r);
 }
 
+function profileOf(a) {
+  return (a && a.profile) || (nova.settings ? String(nova.settings.get('default_profile') || '') : '');
+}
+
 function run(cmd, args, a, timeout) {
-  return nova.browser.run(cmd, args || {}, (a && a.profile) || '', timeout);
+  return nova.browser.run(cmd, args || {}, profileOf(a), timeout);
+}
+
+function pairCode() {
+  var c = nova.browser.code(false);
+  return 'Tell the user: كود ربط Edge هو ' + c.code + ' — اكتبه في إضافة Nova في كل بروفايل في Edge Canary.';
 }
 
 function tabArg(a) {
@@ -24,7 +33,7 @@ function profiles() {
   return JSON.stringify(list);
 }
 
-function tabs(a) { return out(nova.browser.tabs((a && a.profile) || '')); }
+function tabs(a) { return out(nova.browser.tabs(profileOf(a))); }
 
 function readPage(a) {
   var args = tabArg(a);
