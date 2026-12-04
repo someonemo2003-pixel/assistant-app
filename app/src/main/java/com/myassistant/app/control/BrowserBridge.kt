@@ -2,6 +2,7 @@ package com.myassistant.app.control
 
 import android.content.Context
 import org.json.JSONArray
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -156,13 +157,19 @@ object BrowserBridge {
         j.optString("email").takeIf { it.isNotBlank() }?.let { p.email = it.take(80) }
         j.optString("version").takeIf { it.isNotBlank() }?.let { p.version = it.take(20) }
         saveProfiles()
-        return JSONObject().put("ok", true).put("latest", EdgeExtension.bundledVersion(app))
+        // The popup asks "is there an update?": look for a newer extension with the modules (at most every 20 minutes).
+        (app as? com.myassistant.app.AssistantApp)?.graph?.moduleUpdater?.let { u ->
+            if (System.currentTimeMillis() - u.lastCheck() > 20 * 60_000) {
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch { runCatching { u.check() } }
+            }
+        }
+        return JSONObject().put("ok", true).put("latest", EdgeExtension.latestVersion(app))
     }
 
     /** «حدّث» in the extension: Nova opens its chat and does the update there (build in Termux, install with the screen). */
     private fun updateRequest(j: JSONObject): JSONObject {
         val have = j.optString("version")
-        val bundled = EdgeExtension.bundledVersion(app)
+        val bundled = EdgeExtension.latestVersion(app)
         if (bundled.isBlank() || !com.myassistant.app.modules.ModuleManifest.newer(bundled, have)) {
             return JSONObject().put("ok", false).put("error", "دي آخر نسخة عند نوفا ($bundled). حدّث نوفا الأول لو فيه نسخة أجدد.")
         }
@@ -199,7 +206,7 @@ object BrowserBridge {
 
     /** Once per new version: "a newer Edge extension is ready — tell Nova to update it". */
     private fun maybeOfferUpdate(have: String) {
-        val bundled = EdgeExtension.bundledVersion(app)
+        val bundled = EdgeExtension.latestVersion(app)
         if (bundled.isBlank() || !com.myassistant.app.modules.ModuleManifest.newer(bundled, have)) return
         if (prefs().getString("offered", "") == bundled) return
         prefs().edit().putString("offered", bundled).apply()

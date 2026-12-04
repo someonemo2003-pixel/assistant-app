@@ -26,12 +26,31 @@ object EdgeExtension {
         JSONObject(ctx.assets.open("edge/manifest.json").bufferedReader().readText()).optString("version")
     }.getOrDefault("")
 
+    /** A newer extension source downloaded with the modules (signed), used instead of the one inside Nova. */
+    fun downloadedDir(ctx: Context) = java.io.File(ctx.filesDir, "edge_ext/current")
+
+    private fun downloadedVersion(ctx: Context): String = runCatching {
+        JSONObject(java.io.File(downloadedDir(ctx), "manifest.json").readText()).optString("version")
+    }.getOrDefault("")
+
+    private fun useDownloaded(ctx: Context): Boolean {
+        val d = downloadedVersion(ctx)
+        return d.isNotBlank() && com.myassistant.app.modules.ModuleManifest.newer(d, bundledVersion(ctx))
+    }
+
+    /** The newest extension Nova has (inside the app, or downloaded later). */
+    fun latestVersion(ctx: Context): String = if (useDownloaded(ctx)) downloadedVersion(ctx) else bundledVersion(ctx)
+
     /** The extension's source as Download/Nova/nova-edge-src-<version>.zip (for Termux). */
     private fun exportSource(ctx: Context, version: String): String {
         val name = "nova-edge-src-$version.zip"
         val bytes = ByteArrayOutputStream().also { bo ->
             ZipOutputStream(bo).use { z ->
-                FILES.forEach { f ->
+                if (useDownloaded(ctx)) downloadedDir(ctx).listFiles().orEmpty().filter { it.isFile }.forEach { f ->
+                    z.putNextEntry(ZipEntry("edge/${f.name}"))
+                    f.inputStream().use { it.copyTo(z) }
+                    z.closeEntry()
+                } else FILES.forEach { f ->
                     z.putNextEntry(ZipEntry("edge/$f"))
                     ctx.assets.open("edge/$f").use { it.copyTo(z) }
                     z.closeEntry()
@@ -56,7 +75,7 @@ object EdgeExtension {
 
     /** Builds Download/nova-edge.crx in Termux. Null = done, else what went wrong. */
     suspend fun build(ctx: Context): String? {
-        val version = bundledVersion(ctx).ifBlank { return "the extension isn't inside this Nova build" }
+        val version = latestVersion(ctx).ifBlank { return "the extension isn't inside this Nova build" }
         Termux.problem(ctx)?.let { return it }
         val src = runCatching { exportSource(ctx, version) }.getOrElse { return "couldn't save the source: ${it.message}" }
         val script = """
@@ -106,7 +125,8 @@ class EdgeUpdateExtensionTool : Tool {
             "Use when the user asks to install or update the Edge extension, or it asks for its update."
     override val parameters = Schema.obj()
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val v = EdgeExtension.bundledVersion(ctx.app)
+        runCatching { (ctx.app as? com.myassistant.app.AssistantApp)?.graph?.moduleUpdater?.check() }
+        val v = EdgeExtension.latestVersion(ctx.app)
         val have = EdgeExtension.installedVersions()
         EdgeExtension.build(ctx.app)?.let { return "Couldn't build the extension: $it" }
         return "Built Download/${EdgeExtension.crxName(v)} (extension $v; Edge profiles now have: ${have.ifEmpty { listOf("none linked") }.joinToString()}). " +
@@ -132,7 +152,7 @@ class EdgeInstallCrxTool : Tool {
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val s = ScreenService.current ?: return "Error: screen control (accessibility) is off."
-        val version = EdgeExtension.bundledVersion(ctx.app)
+        val version = EdgeExtension.latestVersion(ctx.app)
         val file = EdgeExtension.crxName(version)
         val deadline = System.currentTimeMillis() + 45_000
         var picked = false

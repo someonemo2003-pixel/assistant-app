@@ -65,6 +65,10 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
                     install(id, files)
                     updated += id
                 }
+                // The Edge extension travels with the modules: newer source → Nova offers the update (no new APK needed).
+                o.optJSONObject("extension")?.let { e ->
+                    runCatching { installExtension(e) }.onFailure { android.util.Log.w("ModuleUpdater", "extension: ${it.message}") }
+                }
                 val removed = host.dir.listFiles()?.filter { it.isDirectory && it.name !in inIndex }?.map { it.name }.orEmpty()
                 removed.forEach { File(host.dir, it).deleteRecursively() }
                 prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
@@ -93,6 +97,26 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
         val cur = File(root, "current")
         val prev = File(root, "prev")
         if (cur.exists()) { prev.deleteRecursively(); cur.renameTo(prev) }
+        tmp.renameTo(cur)
+    }
+
+    private fun installExtension(e: JSONObject) {
+        val version = e.getString("version")
+        val have = com.myassistant.app.control.EdgeExtension.latestVersion(context)
+        if (have.isNotBlank() && !ModuleManifest.newer(version, have)) return
+        val files = e.getJSONObject("files")
+        require(files.has("manifest.json") && files.has("background.js")) { "incomplete extension" }
+        val root = com.myassistant.app.control.EdgeExtension.downloadedDir(context).parentFile!!
+        val tmp = File(root, "tmp").apply { deleteRecursively(); mkdirs() }
+        for (name in files.keys()) {
+            require(name.matches(Regex("^[a-zA-Z0-9_.-]{1,60}$")) && !name.startsWith(".")) { "bad file name" }
+            val bytes = get("_edge/$name")
+            require(ModuleSignature.sha256(bytes) == files.getString(name)) { "_edge/$name doesn't match the signed list" }
+            File(tmp, name).writeBytes(bytes)
+        }
+        require(JSONObject(File(tmp, "manifest.json").readText()).optString("version") == version) { "version mismatch" }
+        val cur = com.myassistant.app.control.EdgeExtension.downloadedDir(context)
+        cur.deleteRecursively()
         tmp.renameTo(cur)
     }
 

@@ -1,11 +1,11 @@
 name: Publish modules
 
-# Any change under modules/ is signed and published to the modules-dist branch, which Nova checks for updates.
+# Any change under modules/ (or the Edge extension in extensions/edge) is signed and published to the modules-dist branch, which Nova checks for updates.
 # No APK is built: phones pick the change up within a few hours (or at once from /modules).
 on:
   push:
     branches: [main]
-    paths: ['modules/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml']
+    paths: ['modules/**', 'extensions/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml']
   workflow_dispatch:
 
 permissions:
@@ -23,7 +23,7 @@ jobs:
 
       - name: Check the modules' JavaScript parses
         run: |
-          for f in modules/*/main.js; do node --check "$f"; done
+          for f in modules/*/main.js extensions/edge/*.js; do node --check "$f"; done
 
       - name: Sign
         id: sign

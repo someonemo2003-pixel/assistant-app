@@ -39,7 +39,23 @@ def main():
             open(os.path.join(OUT, mid, name), "wb").write(data)
         modules.append({"id": mid, "version": str(manifest.get("version", "0")), "name": manifest.get("name", mid), "files": files})
         print(f"  {mid} {manifest.get('version')}: {', '.join(files)}")
-    index = json.dumps({"api": 1, "modules": modules}, ensure_ascii=False, indent=1).encode("utf-8")
+    doc = {"api": 1, "modules": modules}
+    # The Edge extension's source, so Nova can update it without a new APK.
+    ext = "extensions/edge"
+    if os.path.isdir(ext):
+        man = json.load(open(os.path.join(ext, "manifest.json"), encoding="utf-8"))
+        os.makedirs(os.path.join(OUT, "_edge"))
+        files = {}
+        for name in sorted(os.listdir(ext)):
+            p = os.path.join(ext, name)
+            if not os.path.isfile(p) or name.startswith(".") or not FILE.match(name) or name.lower() == "readme.md":
+                continue
+            data = open(p, "rb").read()
+            files[name] = hashlib.sha256(data).hexdigest()
+            open(os.path.join(OUT, "_edge", name), "wb").write(data)
+        doc["extension"] = {"id": "edge", "version": str(man.get("version", "0")), "files": files}
+        print(f"  edge extension {man.get('version')}: {len(files)} files")
+    index = json.dumps(doc, ensure_ascii=False, indent=1).encode("utf-8")
     sig = key.sign(index, ec.ECDSA(hashes.SHA256()))
     open(os.path.join(OUT, "index.json"), "wb").write(index)
     open(os.path.join(OUT, "index.sig"), "w").write(base64.b64encode(sig).decode())
