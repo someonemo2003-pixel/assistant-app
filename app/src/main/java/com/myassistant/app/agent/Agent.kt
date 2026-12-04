@@ -50,8 +50,13 @@ class Agent(
             return
         }
 
+        // A one-word routine ("أنا نايم") → the big brain does all its steps.
+        val routine = if (history.lastOrNull()?.role == Role.USER && mode != ChatMode.TALK && mode != ChatMode.CODE) {
+            runCatching { com.myassistant.app.control.Routines.match(toolContext.app, lastUser) }.getOrNull()
+        } else null
+
         // 0) "لا مش ده" right after an instant answer → forget that link; the big brain redoes the request.
-        val corrected = history.lastOrNull()?.role == Role.USER && fastBrain.onCorrection(lastUser)
+        val corrected = routine != null || (history.lastOrNull()?.role == Role.USER && fastBrain.onCorrection(lastUser))
 
         // 1) Instant local brain for simple commands (no internet, no quota). Not in "just talk" mode.
         if (!corrected && mode != ChatMode.TALK && history.lastOrNull()?.role == Role.USER) {
@@ -84,13 +89,22 @@ class Agent(
         }
 
         // 2) Cloud AI for everything else. The manager picks the kind of request, the model and the tools.
-        val kind = when (mode) {
-            ChatMode.TALK -> Dispatcher.Kind.CHAT
-            ChatMode.PHONE -> Dispatcher.Kind.PHONE
+        val kind = when {
+            routine != null -> Dispatcher.Kind.PHONE
+            mode == ChatMode.TALK -> Dispatcher.Kind.CHAT
+            mode == ChatMode.PHONE -> Dispatcher.Kind.PHONE
             else -> dispatcher?.classify(lastUser) ?: Dispatcher.Kind.CHAT
         }
+        val routineLine = routine?.let {
+            "\n- ROUTINE: the user said their routine phrase «${it.phrases.first()}». Do ALL of these now, in order, without asking " +
+                "(except anything that needs confirmation anyway), then confirm in one short line what was done: ${it.steps}"
+        }.orEmpty()
+        // A screen task that worked before for a similar request: a ready path (adapt it if the screen differs).
+        val pastWay = runCatching { similarRecipe(lastUser) }.getOrNull()?.let { (phrase, steps) ->
+            "\n- A way that worked before for a similar request («$phrase»), step by step: $steps. Reuse it if it fits; adapt if the screen differs."
+        }.orEmpty()
         val moduleLines = modules?.promptLines().orEmpty()
-        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) +
+        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) + routineLine + pastWay +
             (if (moduleLines.isNotBlank()) "\nFROM YOUR MODULES:\n$moduleLines\n" else "") + when (mode) {
             ChatMode.TALK -> "\n- MODE: the user chose \"just talk\". Only converse and answer; do not operate the phone, apps, the terminal or OpenCode. You may only remember or look up memories and past chats."
             ChatMode.PHONE -> "\n- MODE: the user chose \"phone\": carry out the request on the phone with your tools (not OpenCode)."
@@ -99,7 +113,7 @@ class Agent(
             runCatching { "\n- Apps installed on this phone: " + com.myassistant.app.control.PhoneState.apps(toolContext.app) }.getOrDefault("")
         } else "")
         val usedBefore = history.filter { it.role == Role.TOOL }.mapNotNull { it.toolName }.toSet()
-        val picked = if (mode == ChatMode.AUTO) {
+        val picked = if (mode == ChatMode.AUTO && routine == null) {
             runCatching { dispatcher?.pickTools(lastUser, kind, tools.all, usedBefore) }.getOrNull()
         } else null
         var specs = when (mode) {
@@ -118,6 +132,8 @@ class Agent(
         // Browser work needs speed, not long thinking: the action brain from the first step, Gemini as backup.
         var usedWeb = Smarts.isWebRequest(lastUser)
         val failures = mutableMapOf<String, Int>()
+        val brainsUsed = linkedSetOf<String>()
+        val toolLog = org.json.JSONArray()
         repeat(MAX_STEPS) {
             // The kind can change mid-task: once it operates the screen or a site, the fast brains take over.
             val stepKind = when {
@@ -135,12 +151,13 @@ class Agent(
                 AgentStatus.set(if (failedBefore != null) "$failedBefore مردش، بجرّب $name…" else "بيفكّر ($name)…")
                 if (failedBefore != null) router.idOf(failedBefore)?.let { dispatcher?.record(stepKind, it, ok = false) }
             }
-            reply.providerName?.let { n -> router.idOf(n)?.let { dispatcher?.record(stepKind, it, ok = true) } }
+            reply.providerName?.let { n -> brainsUsed += n; router.idOf(n)?.let { dispatcher?.record(stepKind, it, ok = true) } }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])
             history += reply
             emit(reply)
             if (reply.toolCalls.isEmpty()) {
                 logAi(lastUser, actions, reply.text, startedAt, usedScreen)
+                logTask(lastUser, kind, brainsUsed, toolLog, startedAt, "done", reply.text)
                 val recipe = toolContext.recorder?.toList().orEmpty()
                 toolContext.recorder = null
                 if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed) {
@@ -174,6 +191,7 @@ class Agent(
                     val what = runCatching { t.describe(JSONObject(call.argsJson.ifBlank { "{}" })) }.getOrNull()?.takeIf { it.isNotBlank() }
                     AgentStatus.set(t.title + (what?.let { ": " + it.take(60) } ?: "") + "…")
                 }
+                val toolStart = System.currentTimeMillis()
                 val result = if (tool == null) {
                     "Unknown tool: ${call.name}"
                 } else {
@@ -199,6 +217,8 @@ class Agent(
                     }
                 }
                 val failed = failurePrefixes.any { result.startsWith(it) }
+                toolLog.put(JSONObject().put("tool", call.name).put("ms", System.currentTimeMillis() - toolStart).put("ok", !failed)
+                    .apply { if (failed) put("error", result.take(160)) })
                 val key = call.name + "|" + call.argsJson.trim()
                 val hint = if (failed && tool != null) {
                     val n = (failures[key] ?: 0) + 1
@@ -229,6 +249,29 @@ class Agent(
         history += wrap
         emit(wrap)
         logAi(lastUser, actions, wrap.text, startedAt, usedScreen)
+        logTask(lastUser, kind, brainsUsed, toolLog, startedAt, "out_of_steps", wrap.text)
+    }
+
+    private fun logTask(text: String, kind: Dispatcher.Kind, brains: Set<String>, tools: org.json.JSONArray, startedAt: Long, end: String, reply: String) {
+        com.myassistant.app.control.TaskLog.add(toolContext.app, JSONObject()
+            .put("request", text.take(200)).put("kind", kind.name).put("brains", org.json.JSONArray(brains.toList()))
+            .put("tools", tools).put("seconds", (System.currentTimeMillis() - startedAt) / 1000).put("end", end)
+            .put("reply", reply.take(200)))
+    }
+
+    /** The closest saved screen recipe to [text] (similar words, not the same phrase — that one replays instantly). */
+    private suspend fun similarRecipe(text: String): Pair<String, String>? = withContext(Dispatchers.IO) {
+        fun words(s: String) = s.lowercase().replace('أ', 'ا').replace('إ', 'ا').replace('ى', 'ي').replace('ة', 'ه')
+            .split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 2 }.toSet()
+        val w = words(text)
+        if (w.size < 2) return@withContext null
+        toolContext.experience.all().filter { it.tool == "run_recipe" }.map { e ->
+            val o = words(e.phrase)
+            e to (w.intersect(o).size.toDouble() / (w.union(o).size.coerceAtLeast(1)))
+        }.filter { it.second >= 0.4 }.maxByOrNull { it.second }?.let { (e, _) ->
+            val steps = runCatching { JSONObject(e.args).optJSONArray("steps") }.getOrNull() ?: return@let null
+            e.phrase to (0 until steps.length()).joinToString(" → ") { steps.optString(it) }.take(700)
+        }
     }
 
     /** Tools whose name/title/description share words with [need] (for find_tools). */
@@ -302,6 +345,7 @@ class Agent(
             appendLine("- Email: the user's accounts all forward into one Gmail hub. Use check_email / search_email / read_email (each email says which account it was sent to), mark_email_read, draft_email (safe default for replies) or send_email (asks the user first).")
             appendLine("- If the user teaches a shortcut (\"when I say X do Y\" / \"لما أقول X اعمل Y\"), call teach_shortcut.")
             appendLine("- Never invent tool results; report what actually happened. Keep answers concise.")
+            appendLine("- After you DO something on the phone (send, set, change, buy, install, delete), make sure it really happened before saying it's done: read the screen or the tool's result. If it didn't, fix it or say exactly what's left.")
             appendLine("- Write plainly like Google's apps: never use emojis.")
             appendLine("- Nova's fast brain is taught every night by a teacher; if asked what it learned, use teacher_report.")
             appendLine("- Nova has NO settings page: the user changes everything by asking you. Use app_settings to see settings, change_setting to change them, check_update for updates. For API keys, the Gmail app password, backups or permissions use open_setup — never ask the user to paste a key or password in chat.")

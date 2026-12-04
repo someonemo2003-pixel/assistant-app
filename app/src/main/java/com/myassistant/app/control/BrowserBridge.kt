@@ -32,6 +32,7 @@ object BrowserBridge {
         @Volatile var tabs: JSONArray = JSONArray()
         @Volatile var active: JSONObject? = null
         @Volatile var version: String = ""
+        @Volatile var stats: JSONObject = JSONObject()
         val queue = LinkedBlockingQueue<JSONObject>()
     }
 
@@ -160,6 +161,7 @@ object BrowserBridge {
         val p = profileOf(j)
         j.optJSONArray("tabs")?.let { p.tabs = it }
         j.optString("version").takeIf { it.isNotBlank() }?.let { p.version = it.take(20); maybeOfferUpdate(it) }
+        j.optJSONObject("stats")?.let { p.stats = it; prefs().edit().putString("stats_" + p.id, it.toString()).apply() }
         p.active = j.optJSONObject("active")
         return JSONObject().put("ok", true)
     }
@@ -226,6 +228,16 @@ object BrowserBridge {
     }
 
     fun anyOnline() = profiles.values.any { online(it) }
+
+    /** What the extension blocked so far, all profiles together (adult, social, shorts, channel, emptyClosed). */
+    fun blockStats(): Map<String, Int> {
+        val out = HashMap<String, Int>()
+        profiles.values.forEach { p ->
+            val s = if (p.stats.length() > 0) p.stats else runCatching { JSONObject(prefs().getString("stats_" + p.id, "{}")!!) }.getOrDefault(JSONObject())
+            s.keys().forEach { k -> out[k] = (out[k] ?: 0) + s.optInt(k) }
+        }
+        return out
+    }
     fun hasProfiles() = profiles.isNotEmpty()
 
     /**

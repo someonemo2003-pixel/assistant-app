@@ -197,6 +197,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/web" -> screen = Screen.Web
             "/modules" -> screen = Screen.Modules
             "/tasks" -> { setupSection = "tasks"; screen = Screen.Settings }
+            "/backup" -> { setupSection = "backup"; screen = Screen.Settings }
             "/memory" -> screen = Screen.Memory
             "/learned" -> screen = Screen.Learned
             "/permissions" -> screen = Screen.Permissions

@@ -159,6 +159,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
 class ProactiveWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         runCatching { Proactive.run(applicationContext) }
+        runCatching { com.myassistant.app.tools.TimeReport.weeklyIfDue(applicationContext) }
         return Result.success()
     }
 }

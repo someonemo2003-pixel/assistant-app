@@ -16,8 +16,20 @@ import java.util.zip.ZipOutputStream
 object Backup {
     private val databases = listOf(
         "memory.db", "chats.db", "experience.db", "notifications.db", "activity.db", "reminders.db", "expenses.db", "visits.db", "habits.db", "brainlog.db",
+        "reply_memory.db",
     )
-    private val prefs = listOf("settings", "providers", "mail", "report", "health", "expenses", "accounts", "guard", "focus", "updates", "prayer", "reading", "teacher")
+    private val prefs = listOf(
+        "settings", "providers", "mail", "report", "health", "expenses", "accounts", "guard", "focus", "updates", "prayer", "reading", "teacher",
+        // auto reply (people, ready replies), modules (characters like Omar, rules, settings), routines, Edge link, places
+        "auto_reply", "modules", "routines", "browser_bridge", "place_tracker", "dispatcher", "app_sections", "proactive",
+    )
+
+    /** Fixed list + every module's own settings/storage (module_<id>). */
+    private fun prefsToSave(ctx: Context): List<String> = prefs +
+        File(ctx.applicationInfo.dataDir, "shared_prefs").listFiles().orEmpty().map { it.name.removeSuffix(".xml") }.filter { it.startsWith("module_") }
+
+    /** Never put back by a restore: an old file must not loosen blocks the user set since (they're merged instead). */
+    private val neverReplace = setOf("guard.xml", "focus.xml", "protection_lock.xml")
 
     fun export(ctx: Context, target: Uri): Int {
         var count = 0
@@ -37,7 +49,7 @@ object Backup {
                     count++
                 }
                 val prefsDir = File(ctx.applicationInfo.dataDir, "shared_prefs")
-                for (p in prefs) {
+                for (p in prefsToSave(ctx)) {
                     val f = File(prefsDir, "$p.xml")
                     if (!f.exists()) continue
                     zip.putNextEntry(ZipEntry("shared_prefs/$p.xml"))
@@ -53,7 +65,7 @@ object Backup {
     /** Replaces the current data with the backup. The app must be restarted afterwards. */
     fun restore(ctx: Context, source: Uri): Int {
         val allowedDb = databases.toSet()
-        val allowedPrefs = prefs.map { "$it.xml" }.toSet()
+        val allowedPrefs = prefs.map { "$it.xml" }.toSet() - neverReplace
         val prefsDir = File(ctx.applicationInfo.dataDir, "shared_prefs")
         var count = 0
         ctx.contentResolver.openInputStream(source)?.use { input ->
@@ -63,8 +75,19 @@ object Backup {
                     val name = e.name.substringAfterLast('/')
                     val target = when {
                         e.name.startsWith("databases/") && name in allowedDb -> ctx.getDatabasePath(name)
-                        e.name.startsWith("shared_prefs/") && name in allowedPrefs -> File(prefsDir, name)
+                        e.name.startsWith("shared_prefs/") && (name in allowedPrefs || (name.startsWith("module_") && name.endsWith(".xml"))) -> File(prefsDir, name)
                         else -> null
+                    }
+                    if (e.name == "shared_prefs/guard.xml") {
+                        val xml = zip.readBytes().toString(Charsets.UTF_8)
+                        val inBackup = Regex("<set name=\"blocked\">(.*?)</set>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
+                            ?.let { body -> Regex("<string>(.*?)</string>", RegexOption.DOT_MATCHES_ALL).findAll(body).map { unescape(it.groupValues[1]) }.toSet() }
+                            .orEmpty()
+                        if (inBackup.isNotEmpty()) {
+                            val gp = ctx.getSharedPreferences("guard", Context.MODE_PRIVATE)
+                            gp.edit().putStringSet("blocked", gp.getStringSet("blocked", emptySet()).orEmpty() + inBackup).commit()
+                            count++
+                        }
                     }
                     if (target != null) {
                         target.parentFile?.mkdirs()
@@ -84,4 +107,6 @@ object Backup {
         if (count == 0) error("This file is not an assistant backup")
         return count
     }
+
+    private fun unescape(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }

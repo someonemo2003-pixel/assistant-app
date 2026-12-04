@@ -11,6 +11,7 @@ object SlashCommands {
         Command("/web", "متصفح Nova"),
         Command("/modules", "القطع"),
         Command("/providers", "المزوّدين والموديلات"),
+        Command("/backup", "نسخة احتياطية"),
         Command("/models", "اختار العقل اللي يرد"),
         Command("/update", "شوف فيه تحديث"),
     )

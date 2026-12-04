@@ -52,7 +52,8 @@ async function report() {
   try {
     const tabs = await chrome.tabs.query({});
     const a = await activeTab();
-    await api('/report', { tabs: tabs.slice(0, 80).map(slimTab), active: a ? slimTab(a) : null, version: chrome.runtime.getManifest().version });
+    const stats = (await chrome.storage.local.get(['stats'])).stats || {};
+    await api('/report', { tabs: tabs.slice(0, 80).map(slimTab), active: a ? slimTab(a) : null, version: chrome.runtime.getManifest().version, stats });
     sendVisits();
     await setState(true);
   } catch (e) { /* Nova not running */ }

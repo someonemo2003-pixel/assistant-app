@@ -87,6 +87,34 @@ object SleepDetector {
         return "the user last slept from ${clock(s)} to ${clock(e)} (${span(e - s)})"
     }
 
+    /** Today's calendar events (up to 3): "10:00 ص اجتماع". */
+    private fun todayEvents(ctx: Context): List<String> {
+        if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED) return emptyList()
+        val from = System.currentTimeMillis()
+        val to = Calendar.getInstance().apply { set(Calendar.HOUR_OF_DAY, 23); set(Calendar.MINUTE, 59) }.timeInMillis
+        val uri = android.provider.CalendarContract.Instances.CONTENT_URI.buildUpon().also {
+            android.content.ContentUris.appendId(it, from); android.content.ContentUris.appendId(it, to)
+        }.build()
+        val out = mutableListOf<String>()
+        runCatching {
+            ctx.contentResolver.query(uri, arrayOf(android.provider.CalendarContract.Instances.TITLE, android.provider.CalendarContract.Instances.BEGIN,
+                android.provider.CalendarContract.Instances.ALL_DAY), null, null, android.provider.CalendarContract.Instances.BEGIN + " ASC")?.use { c ->
+                while (c.moveToNext() && out.size < 3) {
+                    val title = c.getString(0).orEmpty()
+                    if (title.isNotBlank()) out += if (c.getInt(2) == 1) title else "${clock(c.getLong(1))} $title"
+                }
+            }
+        }
+        return out
+    }
+
+    private fun nextPrayer(ctx: Context): String? = runCatching {
+        val t = com.myassistant.app.prayer.Prayers.times(ctx)
+        val now = System.currentTimeMillis()
+        com.myassistant.app.prayer.Prayer.entries.map { it to t.at(it) }.filter { it.second > now }.minByOrNull { it.second }
+            ?.let { (p, at) -> "الصلاة الجاية: ${p.ar} ${clock(at)}." }
+    }.getOrNull()
+
     /** "صباح الخير — نمت 7 ساعات، ونوفا رد على 3 وانت نايم." */
     private fun goodMorning(ctx: Context, start: Long, end: Long) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -97,6 +125,15 @@ object SleepDetector {
         val text = buildString {
             append("نمت ${span(end - start)} (من ${clock(start)} لـ ${clock(end)}).")
             if (sent.isNotEmpty()) append("\nوانت نايم رديت ${sent.size} مرة على: ${names.joinToString("، ")}.")
+            // Who wrote while you slept and is still waiting.
+            runCatching {
+                val waiting = NotificationStore.get(ctx).query(start, onlyMessages = true, limit = 300)
+                    .filter { !it.fromMe }.groupBy { it.conversation.ifBlank { it.sender } }.keys
+                    .filterNot { n -> names.any { AutoReply.norm(it) == AutoReply.norm(n) } }
+                if (waiting.isNotEmpty()) append("\nمستنيين ردك: ${waiting.take(5).joinToString("، ")}" + if (waiting.size > 5) " و${waiting.size - 5} كمان." else ".")
+            }
+            todayEvents(ctx).takeIf { it.isNotEmpty() }?.let { append("\nالنهارده: ${it.joinToString("، ")}.") }
+            nextPrayer(ctx)?.let { append("\n$it") }
         }
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
