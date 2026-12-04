@@ -153,6 +153,17 @@ function logError(where, e) {
   if (errors.length > 50) errors.shift();
 }
 
+/** YouTube videos the user watched (newest 400): Nova learns from them what to suggest. */
+async function saveWatched(v) {
+  const list = (await chrome.storage.local.get(['watchlog'])).watchlog || [];
+  const i = list.findIndex(x => x.id === v.id && Math.abs((x.at || 0) - (v.at || 0)) < 6 * 3600000);
+  const rec = { id: String(v.id).slice(0, 20), title: String(v.title || '').slice(0, 200), channel: String(v.channel || '').slice(0, 100),
+    handle: String(v.handle || '').slice(0, 60), channelId: String(v.channelId || '').slice(0, 40), duration: +v.duration || 0,
+    watched: +v.watched || 0, at: +v.at || Date.now(), updated: Date.now() };
+  if (i >= 0) { rec.watched = Math.max(rec.watched, list[i].watched || 0); list[i] = rec; } else list.push(rec);
+  await chrome.storage.local.set({ watchlog: list.slice(-400) });
+}
+
 async function bump(key, n) {
   const s = (await chrome.storage.local.get(['stats'])).stats || {};
   s[key] = (s[key] || 0) + (n || 1);
@@ -282,6 +293,11 @@ async function exec(cmd, a) {
     case 'diag': return await diagnosis();
     case 'block_channel': return await addChannel({ handle: String(a.handle || '').replace(/^@/, ''), id: String(a.id || ''), name: String(a.name || '') });
     case 'channels': return { channels: (await chrome.storage.local.get(['channels'])).channels || [] };
+    case 'watched': {
+      const since = +a.since || 0;
+      const list = ((await chrome.storage.local.get(['watchlog'])).watchlog || []).filter(x => (x.updated || x.at) > since);
+      return { videos: list.slice(-200), now: Date.now() };
+    }
     default: return { error: 'أمر مش معروف: ' + cmd };
   }
 }
@@ -324,6 +340,7 @@ chrome.tabs.onCreated.addListener(reportSoon);
 chrome.runtime.onMessage.addListener((m, _s, reply) => {
   if (m && m.type === 'restart') { running = false; loop(); reply({ ok: true }); }
   if (m && m.type === 'blocked') { bump(m.why || 'other'); }
+  if (m && m.type === 'watched' && m.video && m.video.id) { saveWatched(m.video).then(() => reply({ ok: true })); return true; }
   if (m && m.type === 'leave' && _s.tab) {
     bump(m.why || 'other');
     chrome.tabs.update(_s.tab.id, { url: chrome.runtime.getURL('blocked.html#' + (m.why || '')) }).catch(e => logError('leave', e));

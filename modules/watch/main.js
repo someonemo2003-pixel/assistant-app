@@ -59,9 +59,14 @@ function pick(minutes, topic) {
   var interests = topic ? [String(topic)] : (setting('interests', []) || []);
   if (typeof interests === 'string') interests = safe(function () { return JSON.parse(interests); }, [interests]);
   if (!interests.length) return { error: 'No interests set. Ask the user what they like to watch, or tell them to add interests in the module settings.' };
-  // A few topics each time, so it's not always the same.
-  var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : 2);
+  // A few topics each time, so it's not always the same: one of theirs, one learned from what they watch.
+  var taste = topic ? null : safe(function () { return nova.storage.get('taste'); }, null);
+  var learned = taste && taste.topics ? taste.topics.slice().sort(function () { return Math.random() - 0.5; }) : [];
+  var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : (learned.length ? 1 : 2));
+  if (learned.length) shuffled.push(learned[0]);
   var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
+  var watchedHist = safe(function () { return nova.storage.get('history'); }, []) || [];
+  seen = seen.concat(watchedHist.map(function (v) { return v.id; }));
   var blocked = blockedChannels();
   var ex = safe(function () { return nova.storage.get('excluded'); }, []) || [];
   var exIds = ex.map(function (e) { return e.id; });
@@ -83,6 +88,13 @@ function pick(minutes, topic) {
   var answer = String(nova.ai.ask(
     'Pick the 6 most worthwhile videos for the user from this list: real learning or genuine value, good quality channels, ' +
     'nothing clickbait, gossip, pranks or brain-rot, and NOTHING made by AI (AI-generated pictures/animation, AI voice narration, faceless AI channels)' + (avoid ? ', and nothing like: ' + avoid : '') + '. Mix topics if you can.\n' +
+    (function () {
+      var cs = channelStats(30);
+      if (!cs.length) return '';
+      return 'What they actually watch (last 30 days, by channel): ' + cs.slice(0, 10).map(function (c) {
+        return c.channel + ' (' + c.n + ' videos, finished ' + c.done + ', left early ' + c.left + ')'; }).join('; ') +
+        '. Prefer channels and kinds they FINISH; avoid ones they leave early.\n';
+    })() +
     (ex.length ? 'Videos they REJECTED, with their reasons (avoid anything similar):\n' + ex.slice(-20).map(function (e) { return '- ' + e.title + ' — ' + e.channel + (e.reason ? ' (' + e.reason + ')' : ''); }).join('\n') + '\n' : '') +
     (likes.length ? 'What they liked / disliked before:\n' + likes.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
     '\nVIDEOS:\n' + list + '\n\nAnswer up to 6 lines, best first: number | one short reason in Egyptian Arabic why it is worth their time.',
@@ -114,6 +126,8 @@ function refill(minutes, force) {
 
 function take(list) {
   var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
+  var watchedHist = safe(function () { return nova.storage.get('history'); }, []) || [];
+  seen = seen.concat(watchedHist.map(function (v) { return v.id; }));
   nova.storage.set('seen', seen.concat(list.map(function (p) { return p.id; })).slice(-300));
   nova.storage.set('last', { at: nova.now(), picks: list });
 }
@@ -190,9 +204,71 @@ function excludedList() {
   }));
 }
 
+/** Pulls what the user watched from the Edge extension (every 15 minutes). */
+function sync() {
+  if (setting('learn', true) === false) return;
+  var since = safe(function () { return nova.storage.get('synced'); }, 0) || 0;
+  var r = safe(function () { return nova.browser.run('watched', { since: since }); }, null);
+  if (!r || !r.videos) return;
+  var hist = safe(function () { return nova.storage.get('history'); }, []) || [];
+  r.videos.forEach(function (v) {
+    var i = -1;
+    for (var k = hist.length - 1; k >= 0 && k >= hist.length - 200; k--) if (hist[k].id === v.id && Math.abs(hist[k].at - v.at) < 6 * 3600000) { i = k; break; }
+    var rec = { id: v.id, title: v.title, channel: v.channel, handle: v.handle, duration: v.duration, watched: v.watched, at: v.at };
+    if (i >= 0) hist[i] = rec; else hist.push(rec);
+  });
+  nova.storage.set('history', hist.slice(-1500));
+  nova.storage.set('synced', r.now || nova.now());
+}
+
+function ratio(v) { return v.duration ? Math.min(1, v.watched / v.duration) : 0; }
+
+/** Channels they finish vs. leave, over the last weeks. */
+function channelStats(days) {
+  var from = nova.now() - (days || 30) * 86400000, by = {};
+  (safe(function () { return nova.storage.get('history'); }, []) || []).forEach(function (v) {
+    if (v.at < from || !v.channel) return;
+    var c = by[v.channel] || (by[v.channel] = { channel: v.channel, n: 0, mins: 0, done: 0, left: 0 });
+    c.n++; c.mins += v.watched / 60;
+    if (ratio(v) >= 0.7) c.done++; else if (v.watched < 90) c.left++;
+  });
+  return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.mins - a.mins; });
+}
+
+/** Once a day: what their watching says about their taste (topics to search, in Arabic or English). */
+function learnTaste() {
+  if (setting('learn', true) === false || nova.storage.get('taste_day') === today()) return;
+  var hist = (safe(function () { return nova.storage.get('history'); }, []) || []).filter(function (v) { return v.at > nova.now() - 21 * 86400000 && v.watched >= 120; });
+  if (hist.length < 5) return;
+  nova.storage.set('taste_day', today());
+  var lines = hist.slice(-80).map(function (v) { return '- ' + v.title + ' — ' + v.channel + ' (' + Math.round(v.watched / 60) + ' of ' + Math.round(v.duration / 60) + ' min)'; }).join('\n');
+  var ans = String(nova.ai.ask('From what this person actually watched on YouTube (mostly finished ones matter most), list 6 short YouTube search topics ' +
+    'that would bring them more GOOD, worthwhile videos of the kinds they enjoy (skip gossip, pranks, brain-rot even if they watched some). One topic per line, no numbering.\n' + lines, { fast: true }) || '');
+  var topics = ans.split('\n').map(function (l) { return l.replace(/^[\s\-•*\d.)]+/, '').trim(); }).filter(function (l) { return l && l.length < 60; }).slice(0, 6);
+  if (topics.length) nova.storage.set('taste', { at: nova.now(), topics: topics });
+}
+
+function history(a) {
+  sync();
+  var days = parseInt(a.days, 10) || 7, from = nova.now() - days * 86400000;
+  var hist = (safe(function () { return nova.storage.get('history'); }, []) || []).filter(function (v) { return v.at >= from; });
+  if (!hist.length) return 'No YouTube watching recorded in the last ' + days + ' days (needs the Edge extension 2.3+ connected).';
+  var mins = hist.reduce(function (s, v) { return s + v.watched; }, 0) / 60;
+  var taste = safe(function () { return nova.storage.get('taste'); }, null);
+  return JSON.stringify({
+    days: days, videos: hist.length, minutes: Math.round(mins),
+    finished: hist.filter(function (v) { return ratio(v) >= 0.7; }).length,
+    left_early: hist.filter(function (v) { return v.watched < 90; }).length,
+    top_channels: channelStats(days).slice(0, 8).map(function (c) { return c.channel + ': ' + c.n + ' videos, ' + Math.round(c.mins) + ' min'; }),
+    recent: hist.slice(-15).reverse().map(function (v) { return v.title + ' — ' + v.channel + ' (' + Math.round(v.watched / 60) + '/' + Math.round(v.duration / 60) + ' min)'; }),
+    learned_topics: taste ? taste.topics : []
+  });
+}
+
 function parseTime(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
 
 function every15() {
+  safe(function () { sync(); learnTaste(); return 1; }, 0);
   var minutes = parseInt(setting('minutes', '20'), 10) || 20;
   var st = safe(function () { return nova.storage.get('stash'); }, null);
   if (!st || !st.picks || st.picks.length < 3 || st.minutes !== minutes || nova.now() - st.at > STASH_HOURS * 3600000) {
@@ -213,9 +289,13 @@ function every15() {
 function statusText() {
   var last = safe(function () { return nova.storage.get('last'); }, null);
   var lines = ['🎬 نوفا بيختارلك تتفرج على إيه'];
+  var exN = (safe(function () { return nova.storage.get('excluded'); }, []) || []).length;
+  if (exN) lines.push('استبعدت ' + exN + ' فيديو (نوفا بيتعلم من أسبابك)');
+  var wk = (safe(function () { return nova.storage.get('history'); }, []) || []).filter(function (v) { return v.at > nova.now() - 7 * 86400000; });
+  if (wk.length) lines.push('اتفرجت الأسبوع ده على ' + wk.length + ' فيديو (' + Math.round(wk.reduce(function (s, v) { return s + v.watched; }, 0) / 60) + ' دقيقة)');
+  var tst = safe(function () { return nova.storage.get('taste'); }, null);
+  if (tst && tst.topics && tst.topics.length) lines.push('اتعلم إنك بتحب: ' + tst.topics.slice(0, 4).join('، '));
   if (last && last.picks && last.picks.length) {
-    var exN = (safe(function () { return nova.storage.get('excluded'); }, []) || []).length;
-    if (exN) lines.push('استبعدت ' + exN + ' فيديو (نوفا بيتعلم من أسبابك)');
     lines.push('آخر اختيارات:');
     last.picks.forEach(function (p, i) { lines.push((i + 1) + '. ' + p.title + ' (' + p.length + ')'); });
   } else lines.push('قول لنوفا «اقترح عليا حاجة أتفرج عليها».');

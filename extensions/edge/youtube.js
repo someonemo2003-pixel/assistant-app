@@ -108,6 +108,36 @@
     });
   }
 
+  // What the user actually watches (for Nova's picks): video, channel, how long, how much of it.
+  let track = null;
+  function trackWatch() {
+    if (!location.pathname.startsWith('/watch')) { flushWatch(); return; }
+    const id = new URLSearchParams(location.search).get('v');
+    if (!id) return;
+    if (!track || track.id !== id) { flushWatch(); track = { id, start: Date.now(), watched: 0, lastT: null, sent: 0 }; }
+    const v = document.querySelector('video');
+    if (v && !v.paused && !v.ended) {
+      if (track.lastT !== null && v.currentTime > track.lastT && v.currentTime - track.lastT < 5) track.watched += v.currentTime - track.lastT;
+      track.lastT = v.currentTime;
+    } else if (v) track.lastT = v.currentTime;
+    if (v && isFinite(v.duration)) track.duration = Math.round(v.duration);
+    const ch = currentChannel() || {};
+    const t = (document.querySelector('ytd-watch-metadata h1, h1.title, .slim-video-information-title, ytm-slim-video-metadata-section-renderer h2') || {}).textContent;
+    if (t && t.trim()) track.title = t.trim().slice(0, 200);
+    if (ch.name || ch.handle) { track.channel = (ch.name || '').slice(0, 100); track.handle = ch.handle || ''; track.channelId = ch.id || ''; }
+    if (track.watched - track.sent >= 30) flushWatch(true);
+  }
+  function flushWatch(keep) {
+    if (!track || track.watched < 5 || !track.title) { if (!keep) track = null; return; }
+    track.sent = track.watched;
+    chrome.runtime.sendMessage({ type: 'watched', video: { id: track.id, title: track.title, channel: track.channel || '', handle: track.handle || '',
+      channelId: track.channelId || '', duration: track.duration || 0, watched: Math.round(track.watched), at: track.start } }).catch(() => {});
+    if (!keep) track = null;
+  }
+  setInterval(trackWatch, 2000);
+  window.addEventListener('pagehide', () => flushWatch());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flushWatch(true); });
+
   let last = '';
   function check() {
     if (location.pathname.startsWith('/shorts/')) return leave('shorts');

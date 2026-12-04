@@ -1,9 +1,9 @@
 {
   "id": "watch",
   "name": "اتفرج على إيه",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "api": 1,
-  "description": "نوفا بيختارلك فيديوهات مفيدة على حسب اهتماماتك والوقت اللي معاك، بدل ما تدوّر وتتسحب في الاقتراحات. من غير شورتس ولا القنوات المحظورة.",
+  "description": "نوفا بيختارلك فيديوهات مفيدة على حسب اهتماماتك واللي بتتفرج عليه فعلًا في Edge، بدل ما تدوّر وتتسحب في الاقتراحات. من غير شورتس ولا القنوات المحظورة.",
   "permissions": [
     "net",
     "ai",
@@ -30,7 +30,7 @@
       "key": "interests",
       "type": "list",
       "label": "اهتماماتك",
-      "help": "اكتب كل حاجة لوحدها، زي: برمجة أندرويد، تكنولوجيا الخرسانة، تلاوة قرآن، تاريخ، إنجليزي.",
+      "help": "اكتب كل حاجة لوحدها. نوفا كمان بيتعلم من اللي بتتفرج عليه في Edge ويضيف عليهم.",
       "section": "what",
       "default": [
         "برمجة وتطوير تطبيقات",
@@ -44,6 +44,14 @@
       "type": "text",
       "label": "حاجات مش عايزها",
       "help": "مثلًا: مقالب، تيك توكرز، دراما",
+      "section": "what"
+    },
+    {
+      "key": "learn",
+      "type": "toggle",
+      "label": "اتعلم من اللي بتفرج عليه",
+      "help": "إضافة Edge بتبعت لنوفا الفيديوهات اللي اتفرجت عليها (العنوان، القناة، قد إيه منها)، وهو يبني اختياراته عليها.",
+      "default": true,
       "section": "what"
     },
     {
@@ -79,7 +87,7 @@
       "every_minutes": 15
     }
   ],
-  "prompt": "When the user wants something to watch, is bored, or asks what to watch on YouTube, call watch_suggestions right away (don't search the web, don't browse). The picks show to the user as cards with a play button, with the exact links: do NOT list them again or write links yourself; just say one short line. If they ask to play / open one (\"شغل التاني\", \"ابعت لينك الأول\"), call watch_open with its number — never guess a link. After they watch, ask in a word if it was good and save it with watch_feedback.",
+  "prompt": "When the user wants something to watch, is bored, or asks what to watch on YouTube, call watch_suggestions right away (don't search the web, don't browse). The picks show to the user as cards with a play button, with the exact links: do NOT list them again or write links yourself; just say one short line. If they ask to play / open one (\"شغل التاني\", \"ابعت لينك الأول\"), call watch_open with its number — never guess a link. After they watch, ask in a word if it was good and save it with watch_feedback. Picks are based on what the user actually watches in Edge too (watch_history).",
   "tools": [
     {
       "name": "watch_suggestions",
@@ -140,6 +148,15 @@
       "description": "List the videos the user excluded from suggestions, with their reasons (to review or to improve the picks).",
       "params": {},
       "function": "excludedList"
+    },
+    {
+      "name": "watch_history",
+      "title": "اتفرجت على إيه",
+      "description": "What the user actually watched on YouTube in Edge (titles, channels, minutes watched, finished or left early), plus what Nova learned about their taste. Use for 'what did I watch', time on YouTube, or to explain picks.",
+      "params": {
+        "days": "How many days back (default 7)"
+      },
+      "function": "history"
     }
   ],
   "commands": [
