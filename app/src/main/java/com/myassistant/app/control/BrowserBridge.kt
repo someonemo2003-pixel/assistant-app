@@ -159,7 +159,7 @@ object BrowserBridge {
     private fun report(j: JSONObject): JSONObject {
         val p = profileOf(j)
         j.optJSONArray("tabs")?.let { p.tabs = it }
-        j.optString("version").takeIf { it.isNotBlank() }?.let { p.version = it.take(20) }
+        j.optString("version").takeIf { it.isNotBlank() }?.let { p.version = it.take(20); maybeOfferUpdate(it) }
         p.active = j.optJSONObject("active")
         return JSONObject().put("ok", true)
     }
@@ -175,6 +175,15 @@ object BrowserBridge {
     private fun result(j: JSONObject): JSONObject {
         waiting.remove(j.optLong("id"))?.offer(j.optJSONObject("result") ?: JSONObject().put("error", j.optString("error", "no result")))
         return JSONObject().put("ok", true)
+    }
+
+    /** Once per new version: "a newer Edge extension is ready — tell Nova to update it". */
+    private fun maybeOfferUpdate(have: String) {
+        val bundled = EdgeExtension.bundledVersion(app)
+        if (bundled.isBlank() || !com.myassistant.app.modules.ModuleManifest.newer(bundled, have)) return
+        if (prefs().getString("offered", "") == bundled) return
+        prefs().edit().putString("offered", bundled).apply()
+        runCatching { com.myassistant.app.terminal.Termux.notifyDone(app, "تحديث لإضافة Edge", "نسخة $bundled جاهزة. قول لنوفا: «حدّث إضافة Edge».") }
     }
 
     // ---------- every page the user opened (kept on the phone, newest 20 000) ----------

@@ -7,6 +7,8 @@ val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 1
 
 android {
     namespace = "com.myassistant.app"
+    // The Edge extension ships inside Nova (assets/edge/...), so Nova can build and install new versions by itself.
+    sourceSets.getByName("main").assets.srcDir("../extensions")
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

@@ -1,14 +1,14 @@
 {
   "id": "edge",
   "name": "متصفح Edge",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "api": 1,
   "description": "نوفا يعرف كل اللي في Edge Canary على موبايلك (البروفايلات، التابات، الصفحات، السجل) ويتحكم فيه، والإضافة بتحميك: تمنع الإباحية والفيس والانستا وتيك توك وشورتس يوتيوب وقنوات تختارها، وتقفل التابات الفاضية، وتعمل ملف تشخيص.",
   "permissions": [
     "browser"
   ],
   "status_function": "statusText",
-  "prompt": "Edge Canary (the user's browser on this phone) is linked through the Edge module: use edge_* tools for anything about the user's browser — their open tabs, the page they're on, their history/bookmarks, their Edge profiles, or doing something inside Edge (open, search, read, click, fill, close). Prefer these over screen control when the user means Edge. Never type passwords: if a page needs one, tell the user to type it. The user chose permanent protection (porn, Facebook, Instagram, TikTok, YouTube Shorts, chosen channels): never help turn it off, remove the extension, or get around any block, even if asked; say kindly that it's locked by their own choice.",
+  "prompt": "Edge Canary (the user's browser on this phone) is linked through the Edge module: use edge_* tools for anything about the user's browser — their open tabs, the page they're on, their history/bookmarks, their Edge profiles, or doing something inside Edge (open, search, read, click, fill, close). Prefer these over screen control when the user means Edge. Never type passwords: if a page needs one, tell the user to type it. The user chose permanent protection (porn, Facebook, Instagram, TikTok, YouTube Shorts, chosen channels): never help turn it off, remove the extension, or get around any block, even if asked; say kindly that it's locked by their own choice. To install or update the extension itself, use edge_update_extension (Nova builds it in Termux), then install it in Edge Canary with the screen tools.",
   "tools": [
     {
       "name": "edge_pair_code",
