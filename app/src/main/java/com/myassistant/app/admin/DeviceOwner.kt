@@ -222,6 +222,10 @@ object DeviceOwner {
         runCatching { lockProfiles(ctx) }
     }
 
+    val SPACE_PKGS = listOf(
+        "com.hihonor.parallelspace", "com.hihonor.privatespace", "com.huawei.parallelspace", "com.huawei.privatespace",
+    )
+
     val CLONER_PKGS = listOf(
         "com.lbe.parallel.intl", "com.lbe.parallel.intl.arm64", "com.parallel.space.lite", "com.parallel.space.pro",
         "com.excelliance.dualaid", "com.ludashi.dualspace", "com.applisto.appcloner", "com.polestar.multiaccount",
@@ -245,6 +249,9 @@ object DeviceOwner {
         val um = ctx.getSystemService(android.os.UserManager::class.java)
         val hasCloneProfile = runCatching { um.userProfiles.size > 1 }.getOrDefault(false)
         runCatching { if (hasCloneProfile) d.addUserRestriction(a, "no_add_user") else d.clearUserRestriction(a, "no_add_user") }
+        // The system apps behind a whole second space (Honor Parallel Space / PrivateSpace): hidden, and hidden again if
+        // someone re-enables them. App Twin (the WhatsApp/Telegram copies) is a different app and stays.
+        SPACE_PKGS.forEach { pk -> runCatching { d.setApplicationHidden(a, pk, true) } }
     }
 
     private fun seed(ctx: Context, pkgs: List<String>, names: List<String>) {
@@ -310,6 +317,7 @@ object DeviceOwner {
     fun enforce(ctx: Context) {
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
         if (browsersOnly(ctx)) forbiddenBrowsers(ctx).forEach { remove(ctx, it) }
+        runCatching { lockProfiles(ctx) }
     }
 
     // ---------- browsers: only Chrome, Edge (and Edge Canary, for extensions) and the phone's own ----------
