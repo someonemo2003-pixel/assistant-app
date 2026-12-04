@@ -306,20 +306,23 @@ fun ChatScreen(vm: AppViewModel) {
                             val shown = msg.raw[com.myassistant.app.core.SHOWN_KEY] ?: msg.text
                             if (shown.isNotBlank()) Bubble(shown, mine = true)
                         }
-                        Role.ASSISTANT -> Column {
-                            Bubble(msg.text, mine = false, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
-                            if (!vm.busy || msg.id != vm.messages.lastOrNull()?.id) AnswerActions(msg.text)
+                        Role.ASSISTANT -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val (words, videos) = splitVideos(msg.text)
+                            if (words.isNotBlank()) Bubble(words, mine = false, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
+                            videos.forEach { VideoCard(it) }
+                            if (words.isNotBlank() && (!vm.busy || msg.id != vm.messages.lastOrNull()?.id)) AnswerActions(words)
                         }
                         Role.TOOL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val texts = group.map { it.text }
                             StepsChip(
                                 id = msg.id,
-                                steps = group.asReversed().map { (vm.tools[it.toolName.orEmpty()]?.title ?: it.toolName.orEmpty()) to it.text.substringBefore("\n" + com.myassistant.app.core.FILE_MARK) },
+                                steps = group.asReversed().map { (vm.tools[it.toolName.orEmpty()]?.title ?: it.toolName.orEmpty()) to splitVideos(it.text.substringBefore("\n" + com.myassistant.app.core.FILE_MARK)).first },
                             )
                             texts.firstOrNull { it.startsWith("Permission not granted") }?.let { t ->
                                 PermissionCard(t.substringAfter("(").substringBefore(")")) { vm.screen = Screen.Permissions }
                             }
                             com.myassistant.app.core.Attachments.madeFiles(texts.asReversed()).forEach { FileCard(it) }
+                            texts.asReversed().flatMap { splitVideos(it).second }.distinctBy { it.url }.forEach { VideoCard(it) }
                         }
                     }
                     }
@@ -346,7 +349,7 @@ private fun Bubble(text: String, mine: Boolean, footer: String? = null, thinking
                 .padding(horizontal = if (mine) 16.dp else 4.dp, vertical = if (mine) 11.dp else 4.dp),
         ) {
             SelectionContainer {
-                Text(text, style = MaterialTheme.typography.bodyLarge,
+                Text(if (mine) androidx.compose.ui.text.AnnotatedString(text) else richText(text), style = MaterialTheme.typography.bodyLarge,
                     color = if (mine) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
             }
             if (!thinking.isNullOrBlank()) {

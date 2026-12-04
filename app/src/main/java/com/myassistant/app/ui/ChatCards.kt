@@ -37,6 +37,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -188,6 +189,17 @@ object FileActions {
         ctx.startActivity(Intent.createChooser(send, "شارك ${f.name}").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
     }
 
+    /** Links open in Edge (where the protection is), or whatever opens them. */
+    fun openLink(ctx: Context, url: String) {
+        val u = android.net.Uri.parse(url)
+        for (pkg in listOf("com.microsoft.emmx.canary", "com.microsoft.emmx", null)) {
+            val ok = runCatching {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, u).apply { pkg?.let { setPackage(it) } }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            }.isSuccess
+            if (ok) return
+        }
+    }
+
     fun shareText(ctx: Context, text: String) = runCatching {
         ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), "شارك")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -197,5 +209,76 @@ object FileActions {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Nova", text))
         if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "اتنسخ", android.widget.Toast.LENGTH_SHORT).show()
+    }
+}
+
+/** A video Nova picked: "VIDEO:{json}" lines in a reply or a step's result. */
+data class VideoPick(val n: Int, val title: String, val channel: String, val length: String, val why: String, val url: String)
+
+fun splitVideos(text: String): Pair<String, List<VideoPick>> {
+    if (!text.contains("VIDEO:")) return text to emptyList()
+    val picks = mutableListOf<VideoPick>()
+    val words = text.lines().filter { line ->
+        val i = line.indexOf("VIDEO:{")
+        if (i < 0) true else {
+            runCatching {
+                val o = org.json.JSONObject(line.substring(i + 6))
+                picks += VideoPick(o.optInt("n"), o.optString("title"), o.optString("channel"), o.optString("length"), o.optString("why"), o.optString("url"))
+            }
+            false
+        }
+    }.joinToString("\n").trim()
+    return words to picks
+}
+
+@Composable
+fun VideoCard(v: VideoPick) {
+    val ctx = LocalContext.current
+    Row(
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable { FileActions.openLink(ctx, v.url) }
+            .padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            contentAlignment = Alignment.Center,
+        ) { Text(if (v.n > 0) v.n.toString() else "▶", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+        Spacer(Modifier.size(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(v.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(listOf(v.channel, v.length).filter { it.isNotBlank() }.joinToString(" · "),
+                style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (v.why.isNotBlank()) Text(v.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+        }
+        IconButton(onClick = { FileActions.shareText(ctx, v.title + "\n" + v.url) }) { Icon(Icons.Filled.Share, "شارك", modifier = Modifier.size(20.dp)) }
+        FilledTonalButton(onClick = { FileActions.openLink(ctx, v.url) }) { Text("▶ شغّل") }
+    }
+}
+
+/** Light markdown for Nova's answers: **bold**, `code`, # headings, - bullets. */
+fun richText(text: String): androidx.compose.ui.text.AnnotatedString = androidx.compose.ui.text.buildAnnotatedString {
+    val bold = androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.Bold)
+    val code = androidx.compose.ui.text.SpanStyle(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+    text.lines().forEachIndexed { li, raw ->
+        if (li > 0) append('\n')
+        var line = raw
+        val heading = Regex("^\\s{0,3}#{1,6}\\s+").find(line)
+        if (heading != null) line = line.substring(heading.range.last + 1)
+        Regex("^(\\s*)[-*•]\\s+").find(line)?.let { line = it.groupValues[1] + "• " + line.substring(it.range.last + 1) }
+        val start = length
+        var i = 0
+        val parts = Regex("\\*\\*(.+?)\\*\\*|__(.+?)__|`([^`]+)`").findAll(line)
+        for (m in parts) {
+            append(line.substring(i, m.range.first))
+            when {
+                m.groupValues[3].isNotEmpty() -> withStyle(code) { append(m.groupValues[3]) }
+                else -> withStyle(bold) { append(m.groupValues[1].ifEmpty { m.groupValues[2] }) }
+            }
+            i = m.range.last + 1
+        }
+        append(line.substring(i).replace(Regex("(?<![*\\w])\\*(?!\\s)([^*\\n]+?)\\*(?!\\w)"), "$1"))
+        if (heading != null) addStyle(bold, start, length)
     }
 }

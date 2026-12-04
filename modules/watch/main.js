@@ -60,7 +60,7 @@ function pick(minutes, topic) {
   if (typeof interests === 'string') interests = safe(function () { return JSON.parse(interests); }, [interests]);
   if (!interests.length) return { error: 'No interests set. Ask the user what they like to watch, or tell them to add interests in the module settings.' };
   // A few topics each time, so it's not always the same.
-  var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : 3);
+  var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : 2);
   var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
   var blocked = blockedChannels();
   var cands = [];
@@ -78,32 +78,80 @@ function pick(minutes, topic) {
   var avoid = setting('avoid', '');
   var list = cands.slice(0, 30).map(function (v, i) { return (i + 1) + ') ' + v.title + ' — ' + v.channel + ' (' + v.length + ', ' + v.views + ', ' + v.age + ') [' + v.topic + ']'; }).join('\n');
   var answer = String(nova.ai.ask(
-    'Pick the 3 most worthwhile videos for the user from this list: real learning or genuine value, good quality channels, ' +
+    'Pick the 6 most worthwhile videos for the user from this list: real learning or genuine value, good quality channels, ' +
     'nothing clickbait, gossip, pranks or brain-rot, and NOTHING made by AI (AI-generated pictures/animation, AI voice narration, faceless AI channels)' + (avoid ? ', and nothing like: ' + avoid : '') + '. Mix topics if you can.\n' +
     (likes.length ? 'What they liked / disliked before:\n' + likes.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
-    '\nVIDEOS:\n' + list + '\n\nAnswer exactly 3 lines: number | one short reason in Egyptian Arabic why it is worth their time.',
+    '\nVIDEOS:\n' + list + '\n\nAnswer up to 6 lines, best first: number | one short reason in Egyptian Arabic why it is worth their time.',
     { fast: true }
   ) || '');
   var picks = [];
   answer.split('\n').forEach(function (line) {
     var m = /^\s*\D?(\d+)\D*?\|\s*(.+)$/.exec(line);
-    if (m && cands[+m[1] - 1] && picks.length < 3 && !picks.some(function (p) { return p.id === cands[+m[1] - 1].id; })) {
+    if (m && cands[+m[1] - 1] && picks.length < 6 && !picks.some(function (p) { return p.id === cands[+m[1] - 1].id; })) {
       var v = cands[+m[1] - 1]; v.why = m[2].trim(); picks.push(v);
     }
   });
-  if (!picks.length) picks = cands.slice(0, 3);
-  nova.storage.set('seen', seen.concat(picks.map(function (p) { return p.id; })).slice(-300));
-  nova.storage.set('last', { at: nova.now(), picks: picks });
+  if (!picks.length) picks = cands.slice(0, 6);
   return { picks: picks };
+}
+
+var STASH_HOURS = 8;
+
+/** Picks are made ahead of time (every15), so asking is instant. */
+function refill(minutes, force) {
+  var st = safe(function () { return nova.storage.get('stash'); }, null);
+  if (!force && st && st.picks && st.picks.length >= 3 && st.minutes === minutes && nova.now() - st.at < STASH_HOURS * 3600000) return st;
+  var r = pick(minutes);
+  if (r.error) return st && st.picks && st.picks.length ? st : r;
+  st = { at: nova.now(), minutes: minutes, picks: r.picks };
+  nova.storage.set('stash', st);
+  return st;
+}
+
+function take(list) {
+  var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
+  nova.storage.set('seen', seen.concat(list.map(function (p) { return p.id; })).slice(-300));
+  nova.storage.set('last', { at: nova.now(), picks: list });
+}
+
+function cards(list) {
+  return list.map(function (p, i) {
+    return 'VIDEO:' + JSON.stringify({ n: i + 1, title: p.title, channel: p.channel, length: p.length, why: p.why || '', url: p.url, id: p.id });
+  }).join('\n');
 }
 
 function suggest(a) {
   var minutes = parseInt(a.minutes, 10) || parseInt(setting('minutes', '20'), 10) || 20;
-  var r = pick(Math.max(5, Math.min(minutes, 90)), a.topic);
-  if (r.error) return 'Error: ' + r.error;
-  return JSON.stringify(r.picks.map(function (p, i) {
-    return { n: i + 1, title: p.title, channel: p.channel, length: p.length, why: p.why || '', link: p.url };
-  }));
+  minutes = Math.max(5, Math.min(minutes, 90));
+  var list;
+  if (a.topic) {
+    var r = pick(minutes, a.topic);
+    if (r.error) return 'Error: ' + r.error;
+    list = r.picks.slice(0, 3);
+  } else {
+    var st = refill(minutes, false);
+    if (st.error) return 'Error: ' + st.error;
+    if (String(a.fresh || '') === 'yes' || st.picks.length < 3) {
+      // Shown ones are gone from the stash; top it up when it runs low.
+      if (st.picks.length < 3) st = refill(minutes, true);
+      if (st.error) return 'Error: ' + st.error;
+    }
+    list = st.picks.slice(0, 3);
+    st.picks = st.picks.slice(3);
+    nova.storage.set('stash', st);
+  }
+  if (!list.length) return 'Error: nothing to suggest right now';
+  take(list);
+  return 'اختارتلك دول 🎬 دوس ▶ على اللي يعجبك:\n' + cards(list);
+}
+
+function openPick(a) {
+  var last = safe(function () { return nova.storage.get('last'); }, null);
+  var n = parseInt(String(a.n || '1').replace(/[^\d]/g, ''), 10) || 1;
+  var p = last && last.picks && last.picks[n - 1];
+  if (!p) return 'Error: no suggestion number ' + n + '. Call watch_suggestions first.';
+  var r = safe(function () { return nova.browser.run('open', { url: p.url }); }, null);
+  return (r && r.opened ? 'فتحتلك في Edge ▶ ' : 'ده هو 👇 ') + p.title + '\n' + cards([p]).replace('"n":1', '"n":' + n);
 }
 
 function feedback(a) {
@@ -116,15 +164,21 @@ function feedback(a) {
 function parseTime(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
 
 function every15() {
+  var minutes = parseInt(setting('minutes', '20'), 10) || 20;
+  var st = safe(function () { return nova.storage.get('stash'); }, null);
+  if (!st || !st.picks || st.picks.length < 3 || st.minutes !== minutes || nova.now() - st.at > STASH_HOURS * 3600000) {
+    var last = safe(function () { return nova.storage.get('refill_try'); }, 0) || 0;
+    if (nova.now() - last > 45 * 60000) { nova.storage.set('refill_try', nova.now()); refill(minutes, true); }
+  }
   if (setting('daily', true) === false) return;
   var at = parseTime(setting('daily_time', '20:00')); if (at === null) at = 20 * 60;
   var d = new Date(nova.now()), now = d.getHours() * 60 + d.getMinutes();
   if (now < at || now > at + 120 || nova.storage.get('daily_day') === today()) return;
+  st = safe(function () { return nova.storage.get('stash'); }, null);
+  if (!st || !st.picks || st.picks.length < 3) return;
   nova.storage.set('daily_day', today());
-  var r = pick(parseInt(setting('minutes', '20'), 10) || 20);
-  if (r.error) return;
-  nova.notify('اختيارات نوفا النهارده 🎬', r.picks.map(function (p, i) { return (i + 1) + '. ' + p.title + ' (' + p.length + ')' + (p.why ? ' — ' + p.why : ''); }).join('\n') +
-    '\nقول لنوفا: شغّل رقم 1');
+  nova.notify('اختيارات نوفا النهارده 🎬', st.picks.slice(0, 3).map(function (p, i) { return (i + 1) + '. ' + p.title + ' (' + p.length + ')' + (p.why ? ' — ' + p.why : ''); }).join('\n') +
+    '\nقول لنوفا: اتفرج على إيه');
 }
 
 function statusText() {
