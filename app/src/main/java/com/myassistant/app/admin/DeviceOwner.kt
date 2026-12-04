@@ -137,6 +137,17 @@ object DeviceOwner {
         "com.facebook.lite" to listOf("Facebook Lite", "فيسبوك لايت", "فيس لايت"),
         "com.facebook.orca" to listOf("Messenger", "ماسنجر", "مسنجر"),
         "com.instagram.android" to listOf("Instagram", "انستجرام", "إنستجرام", "انستا"),
+        // App cloners (a second copy of a blocked app would get around the block)
+        "com.lbe.parallel.intl" to listOf("Parallel Space", "بارالل سبيس"),
+        "com.lbe.parallel.intl.arm64" to listOf("Parallel Space 64"),
+        "com.parallel.space.lite" to listOf("Parallel Space Lite"),
+        "com.parallel.space.pro" to listOf("Parallel Space Pro"),
+        "com.excelliance.dualaid" to listOf("Dual Space"),
+        "com.ludashi.dualspace" to listOf("Dual Space Lite"),
+        "com.applisto.appcloner" to listOf("App Cloner"),
+        "com.polestar.multiaccount" to listOf("Multi Accounts"),
+        "do.multiple.cloner" to listOf("Multiple Accounts"),
+        "com.jumobile.multiapp" to listOf("Multi App"),
         "com.instagram.lite" to listOf("Instagram Lite", "انستجرام لايت", "انستا لايت"),
         "com.instagram.barcelona" to listOf("Threads", "ثريدز"),
         // TikTok
@@ -202,6 +213,30 @@ object DeviceOwner {
             seed(ctx, REELS_PKGS, REELS_NAMES)
             p.edit().putBoolean("seeded_v2_reels", true).apply()
         }
+        if (!p.getBoolean("seeded_v3_cloners", false)) {
+            seed(ctx, CLONER_PKGS, emptyList())
+            p.edit().putBoolean("seeded_v3_cloners", true).apply()
+        }
+        runCatching { lockProfiles(ctx) }
+    }
+
+    val CLONER_PKGS = listOf(
+        "com.lbe.parallel.intl", "com.lbe.parallel.intl.arm64", "com.parallel.space.lite", "com.parallel.space.pro",
+        "com.excelliance.dualaid", "com.ludashi.dualspace", "com.applisto.appcloner", "com.polestar.multiaccount",
+        "do.multiple.cloner", "com.jumobile.multiapp",
+    )
+
+    /**
+     * No second copies of apps: no new users (Xiaomi "second space"), work/clone/private profiles (dual apps,
+     * Android's private space), and no switching into an existing second space. Needs device owner.
+     */
+    fun lockProfiles(ctx: Context) {
+        if (!isOwner(ctx)) return
+        val d = dpm(ctx)
+        val a = admin(ctx)
+        // Plain strings, so newer ones (clone/private profile) work on any SDK; unknown ones are ignored by Android.
+        listOf("no_add_user", "no_add_managed_profile", "no_add_clone_profile", "no_add_private_profile", "no_user_switch")
+            .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
     }
 
     private fun seed(ctx: Context, pkgs: List<String>, names: List<String>) {
@@ -391,6 +426,7 @@ object DeviceOwner {
 
     fun onBecameOwner(ctx: Context) {
         runCatching { protectSelf(ctx) }
+        runCatching { lockProfiles(ctx) }
         runCatching { enforce(ctx) }
     }
 

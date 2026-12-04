@@ -59,8 +59,60 @@ class ScreenService : AccessibilityService() {
         Thread { runCatching { com.myassistant.app.reading.Reading.offerInstead(applicationContext) } }.start()
     }
 
+    private var lastBlockAt = 0L
+    private var blockedPkgsAt = 0L
+    private var blockedPkgs: Set<String> = emptySet()
+
+    /** Terms of the phone's "second copy" features (Xiaomi second space, dual apps, private space…). */
+    private val cloneTerms = listOf(
+        "المساحة الثانية", "المساحه الثانيه", "second space", "التطبيقات المزدوجة", "تطبيقات مزدوجة", "dual apps",
+        "app twin", "توأم التطبيق", "استنساخ التطبيقات", "استنساخ التطبيق", "clone apps", "app clone", "cloned apps",
+        "parallel space", "المساحة الموازية", "private space", "المساحة الخاصة", "secure folder", "المجلد الآمن",
+        "dual messenger", "twin apps",
+    )
+
+    /**
+     * A blocked app on screen from anywhere (e.g. a clone in a second profile, which hiding doesn't reach) → home;
+     * a settings page of a clone feature → back.
+     */
+    private fun cloneGuard(event: AccessibilityEvent) {
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg == packageName || pkg == "com.android.systemui") return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastBlockAt < 1200) return
+        if (now - blockedPkgsAt > 5_000) {
+            blockedPkgs = com.myassistant.app.admin.DeviceOwner.activeBlocked(this).mapNotNull { it.pkg }.toSet()
+            blockedPkgsAt = now
+        }
+        if (pkg in blockedPkgs) {
+            lastBlockAt = now
+            performGlobalAction(GLOBAL_ACTION_HOME)
+            toast("البرنامج ده ممنوع")
+            return
+        }
+        val settingsLike = "settings" in pkg || "security" in pkg || pkg.startsWith("com.miui") || "knox" in pkg ||
+            "securefolder" in pkg || "dualapp" in pkg || "clone" in pkg || "twin" in pkg
+        if (!settingsLike) return
+        val root = rootInActiveWindow ?: return
+        // Only the top of the page (its title), so a settings list that merely mentions the feature isn't blocked.
+        val top = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 25 || top.size >= 5) return
+            (n.text ?: n.contentDescription)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { top += it.lowercase() }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        if (top.any { t -> cloneTerms.any { t.contains(it) } }) {
+            lastBlockAt = now
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            toast("نسخ التطبيقات ممنوع")
+        }
+    }
+
     private fun guard(event: AccessibilityEvent) {
         runCatching { focusGuard(event) }
+        runCatching { cloneGuard(event) }
         val pkg = event.packageName?.toString() ?: return
         val isStore = pkg in com.myassistant.app.admin.DeviceOwner.STORE_PKGS || "packageinstaller" in pkg || "permissioncontroller" in pkg
         if (!isStore) {
