@@ -70,8 +70,33 @@ object DeviceOwner {
     /** The block list minus apps that are allowed for now: what is actually enforced. */
     fun activeBlocked(ctx: Context): List<BlockedApp> = allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a } }
 
+    /** Until when temporary allowing is locked (the user locked themselves out of it); 0 = not locked. */
+    fun allowLockedUntil(ctx: Context): Long =
+        prefs(ctx).getLong("allow_lock_until", 0).takeIf { it > System.currentTimeMillis() } ?: 0
+
+    /**
+     * Locks temporary allowing for [days]: no app can be allowed until then, and any allowed now is blocked again.
+     * It can only be made longer — there is deliberately no way to undo or shorten it.
+     */
+    fun lockAllowances(ctx: Context, days: Int): String {
+        val now = System.currentTimeMillis()
+        val wanted = now + days.coerceIn(1, 365) * 86_400_000L
+        val until = maxOf(wanted, allowLockedUntil(ctx))
+        prefs(ctx).edit().putLong("allow_lock_until", until).remove("allow").apply()
+        runCatching { enforce(ctx) }
+        val at = java.text.SimpleDateFormat("EEEE d MMMM، h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
+        val longer = if (until > wanted) " (كان مقفول لمدة أطول، فسبته زي ما هو)" else ""
+        return "Locked. Tell the user: السماح المؤقت مقفول لحد $at$longer. أي برنامج كان مسموح اتقفل تاني دلوقتي، " +
+            "ومحدش يقدر يلغي القفل ده أو يقصّره لحد ما المدة تخلص."
+    }
+
     /** Allows a blocked app for some hours (max 24); after that it is removed again automatically. */
     fun allowFor(ctx: Context, nameOrPkg: String, hours: Int): String {
+        allowLockedUntil(ctx).takeIf { it > 0 }?.let { until ->
+            val at = java.text.SimpleDateFormat("EEEE d MMMM، h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
+            return "REFUSED: the user locked temporary allowing until $at (their own choice, it can't be undone). " +
+                "Tell them kindly in one line, and don't suggest any other way to open the app."
+        }
         val q = nameOrPkg.trim()
         val pkg = knownPkg(q) ?: findInstalled(ctx, q)?.second ?: q.takeIf { it.contains('.') }
         val list = blocked(ctx)

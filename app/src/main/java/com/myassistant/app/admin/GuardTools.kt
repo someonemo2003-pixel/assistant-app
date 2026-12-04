@@ -27,7 +27,7 @@ class AllowAppForTool : Tool {
     override val description =
         "Temporarily allow a BLOCKED app (e.g. Instagram for photos while travelling) for 1-24 hours. The block stays and " +
             "comes back by itself when the time ends (the app gets removed again). Use only when the user asks for it. If the user " +
-            "gives no duration, ask how many hours."
+            "gives no duration, ask how many hours. If it answers REFUSED (the user locked allowing), never look for another way to open the app."
     override val parameters = Schema.obj(
         "app" to Schema.string("App name as the user said it, e.g. انستا"),
         "hours" to Schema.string("Hours to allow, 1-24"),
@@ -39,6 +39,24 @@ class AllowAppForTool : Tool {
     }
 }
 
+class LockAllowancesTool : Tool {
+    override val name = "lock_app_allowances"
+    override val title = "قفل السماح المؤقت"
+    override val description =
+        "The user locks THEMSELVES out of temporarily allowing blocked apps (allow_app_for) for some days, e.g. to fight " +
+            "phone addiction. Apps allowed right now get blocked again immediately. It can only be extended later: there is NO " +
+            "way to undo or shorten it, so say that plainly before confirming. If the user gives no duration, ask how many days."
+    override val parameters = Schema.obj(
+        "days" to Schema.string("Days to lock, 1-365"),
+        required = listOf("days"),
+    )
+    override val requiresConfirmation = true
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val d = args.str("days").filter { it.isDigit() }.toIntOrNull() ?: return "How many days? (1-365)"
+        return DeviceOwner.lockAllowances(ctx.app, d)
+    }
+}
+
 class ListBlockedTool : Tool {
     override val name = "list_blocked_apps"
     override val title = "البرامج الممنوعة"
@@ -47,7 +65,10 @@ class ListBlockedTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val l = DeviceOwner.blocked(ctx.app)
         val mode = if (DeviceOwner.isOwner(ctx.app)) "Device owner: ON (full control)" else "Device owner: OFF (blocking via screen service only)"
-        return mode + "\n" + (if (l.isEmpty()) "No blocked apps" else l.joinToString("\n") { "- ${it.name}" + (it.pkg?.let { p -> " ($p)" } ?: "") + (if (DeviceOwner.isAllowedNow(ctx.app, it)) " — allowed for now" else "") })
+        val lock = DeviceOwner.allowLockedUntil(ctx.app).takeIf { it > 0 }?.let {
+            "\nTemporary allowing is LOCKED until " + java.text.SimpleDateFormat("EEEE d MMMM h:mm a", java.util.Locale("ar")).format(java.util.Date(it))
+        }.orEmpty()
+        return mode + lock + "\n" + (if (l.isEmpty()) "No blocked apps" else l.joinToString("\n") { "- ${it.name}" + (it.pkg?.let { p -> " ($p)" } ?: "") + (if (DeviceOwner.isAllowedNow(ctx.app, it)) " — allowed for now" else "") })
     }
 }
 
