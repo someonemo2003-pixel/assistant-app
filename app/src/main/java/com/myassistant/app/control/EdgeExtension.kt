@@ -68,11 +68,14 @@ object EdgeExtension {
             rm -rf ~/nova-edge && mkdir -p ~/nova-edge && cd ~/nova-edge
             unzip -oq "${'$'}HOME/storage/downloads/Nova/$1"
             cp ~/storage/downloads/edge.pem . 2>/dev/null || true
-            crx3 -p edge.pem -o ~/storage/downloads/nova-edge.crx edge
+            # Old copies confuse the file picker: only the new one stays.
+            rm -f ~/storage/downloads/nova-edge*.crx ~/storage/downloads/Nova/nova-edge*.crx
+            find ~/storage/downloads/Nova -maxdepth 1 -name 'nova-edge-src-*.zip' ! -name "$1" -delete 2>/dev/null || true
+            crx3 -p edge.pem -o "${'$'}HOME/storage/downloads/$2" edge
             cp edge.pem ~/storage/downloads/edge.pem
             echo "BUILT"
         """.trimIndent()
-        val r = Termux.run(ctx, script, listOf(src), timeoutSec = 420)
+        val r = Termux.run(ctx, script, listOf(src, crxName(version)), timeoutSec = 420)
         val out = r.out + "\n" + r.err
         return when {
             out.contains("BUILT") -> null
@@ -81,6 +84,9 @@ object EdgeExtension {
             else -> "the build failed: " + r.text(800)
         }
     }
+
+    /** The built file, named by version so it can't be mixed up with an old one. */
+    fun crxName(version: String) = "nova-edge-$version.crx"
 
     /** Newest extension version any Edge profile reported. */
     fun installedVersions(): List<String> = runCatching {
@@ -93,18 +99,78 @@ class EdgeUpdateExtensionTool : Tool {
     override val name = "edge_update_extension"
     override val title = "حدّث إضافة Edge"
     override val description =
-        "Build and install the newest 'Nova for Edge' extension (it comes inside Nova). Step 1 (this tool) builds " +
-            "Download/nova-edge.crx in Termux by itself. Step 2 YOU install it with the screen tools: open Edge Canary → " +
-            "Settings → Developer options (if missing: Settings → About Microsoft Edge, tap the version 5 times) → 'Extension " +
-            "install by crx' → Downloads → nova-edge.crx → confirm/Add. Do it in every Edge profile. If it was a fresh key, the " +
-            "user may need to type the pairing code in the extension (edge_pair_code). Use when the user asks to install or " +
-            "update the Edge extension, or Nova says a new version is ready."
+        "Build the newest 'Nova for Edge' extension (it comes inside Nova) as Download/nova-edge-<version>.crx in Termux (old copies are " +
+            "deleted). Then install it: open Edge Canary → ⋯ → Settings → Developer options (if missing: Settings → About Microsoft Edge, " +
+            "tap the version 5 times) → 'Extension install by crx'. The moment you tap that, call edge_install_crx: it handles the " +
+            "'open with' chooser, the file picker and Edge's Add button by itself. NEVER open Files / a file manager / the .crx yourself. " +
+            "Use when the user asks to install or update the Edge extension, or it asks for its update."
     override val parameters = Schema.obj()
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val v = EdgeExtension.bundledVersion(ctx.app)
         val have = EdgeExtension.installedVersions()
         EdgeExtension.build(ctx.app)?.let { return "Couldn't build the extension: $it" }
-        return "Built Download/nova-edge.crx (extension $v; Edge profiles now have: ${have.ifEmpty { listOf("none linked") }.joinToString()}). " +
-            "Now install it in Edge Canary with your screen tools as described, then check edge_profiles shows version $v."
+        return "Built Download/${EdgeExtension.crxName(v)} (extension $v; Edge profiles now have: ${have.ifEmpty { listOf("none linked") }.joinToString()}). " +
+            "Now in Edge Canary go to Settings → Developer options → 'Extension install by crx', tap it, then call edge_install_crx right away."
+    }
+}
+
+/** Finishes an install once Edge asked for the .crx: the "open with" chooser, the file picker, and Edge's confirm button. */
+class EdgeInstallCrxTool : Tool {
+    override val name = "edge_install_crx"
+    override val title = "تركيب إضافة Edge"
+    override val description =
+        "Right after tapping 'Extension install by crx' in Edge Canary: picks the newest built extension file in the file picker " +
+            "(handling any 'open with' chooser) and presses Add in Edge. Doesn't open anything itself."
+    override val parameters = Schema.obj()
+    override val background = false
+
+    private val CHOOSER_APPS = listOf("Files", "الملفات", "Files by Google", "ملفات", "File Manager", "مدير الملفات", "Documents", "المستندات")
+    private val JUST_ONCE = listOf("Just once", "مرة واحدة", "مرّة واحدة", "Only once", "Once")
+    private val ROOTS = listOf("Show roots", "عرض الجذور", "إظهار الجذور", "Open navigation drawer", "فتح لائحة التنقل", "القائمة")
+    private val DOWNLOADS = listOf("Downloads", "Download", "التنزيلات", "تنزيلات", "التنزيل")
+    private val CONFIRM = listOf("Add extension", "إضافة الامتداد", "إضافة الملحق", "إضافة الإضافة", "Install", "تثبيت", "Update", "تحديث", "Add", "إضافة", "OK", "حسنًا")
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val s = ScreenService.current ?: return "Error: screen control (accessibility) is off."
+        val version = EdgeExtension.bundledVersion(ctx.app)
+        val file = EdgeExtension.crxName(version)
+        val deadline = System.currentTimeMillis() + 45_000
+        var picked = false
+        var triedRoots = 0
+        var scrolls = 0
+        var log = mutableListOf<String>()
+        while (System.currentTimeMillis() < deadline) {
+            s.waitIdle()
+            val pkg = s.rootInActiveWindow?.packageName?.toString().orEmpty()
+            fun has(vararg t: String) = t.firstNotNullOfOrNull { s.findByText(it)?.takeIf { n -> s.label(n).equals(it, true) } }
+            when {
+                // Edge asks to add / update it: done after this tap.
+                picked && pkg.startsWith("com.microsoft.emmx") -> {
+                    val b = CONFIRM.firstNotNullOfOrNull { has(it) }
+                    if (b != null) { s.tap(b); log += "confirmed"; s.waitIdle(400, 600, 3000); return "Installed $file in Edge (${log.joinToString(" → ")}). Check edge_profiles shows $version in a minute." }
+                }
+                // "Open with" chooser: the system files app, just once.
+                pkg == "android" || "resolver" in pkg || "intentresolver" in pkg -> {
+                    CHOOSER_APPS.firstNotNullOfOrNull { s.findByText(it) }?.let { s.tap(it); log += "chooser" }
+                    s.waitIdle()
+                    JUST_ONCE.firstNotNullOfOrNull { has(it) }?.let { s.tap(it) }
+                }
+                // The file picker: tap our file; else go to Downloads; else scroll.
+                "documentsui" in pkg || "filemanager" in pkg || "files" in pkg -> {
+                    val node = has(file)
+                    if (node != null) { s.tap(node); picked = true; log += "picked $file"; continue }
+                    if (triedRoots < 2) {
+                        triedRoots++
+                        ROOTS.firstNotNullOfOrNull { s.findByText(it) }?.let { s.tap(it); s.waitIdle() }
+                        DOWNLOADS.firstNotNullOfOrNull { has(it) }?.let { s.tap(it); log += "downloads" }
+                    } else if (scrolls < 6) { scrolls++; s.scroll(true) }
+                    else return "Error: $file isn't in the picker's Downloads (did the build finish?). Steps: ${log.joinToString(" → ")}"
+                }
+                picked -> {} // waiting for Edge's dialog
+            }
+            kotlinx.coroutines.delay(500)
+        }
+        return if (picked) "Picked $file but Edge's Add button didn't show; look at the screen and press Add/إضافة yourself." else
+            "Error: the file picker didn't open. In Edge Canary tap Settings → Developer options → 'Extension install by crx', then call this again."
     }
 }
