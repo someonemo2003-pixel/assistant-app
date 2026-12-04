@@ -78,17 +78,26 @@ class PrayerLockActivity : ComponentActivity() {
                 verticalArrangement = Arrangement.Center,
             ) {
                 Text("صلاة ${prayer.ar}", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(40.dp))
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    if (canConfirm) "لما تخلص صلاتك دوس «صليت»" else "زرار «صليت» هيظهر بعد",
+                    color = Color(0xFFC9C6EA), fontSize = 16.sp,
+                )
+                Spacer(Modifier.height(30.dp))
                 Button(
                     onClick = { done(confirmed = true) },
                     enabled = canConfirm,
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                    // Explicit colours: the default "disabled" look is dark text on this dark screen (unreadable).
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF8B5CF6), contentColor = Color.White,
+                        disabledContainerColor = Color(0xFF2E2A5C), disabledContentColor = Color(0xFFE9E6FF),
+                    ),
                     modifier = Modifier.width(220.dp).height(56.dp),
                 ) {
                     Text(if (canConfirm) "صليت" else "%d:%02d".format(leftToButton / 60, leftToButton % 60), fontSize = 20.sp)
                 }
                 Spacer(Modifier.height(24.dp))
-                TextButton(onClick = { openDialer() }) { Text("مكالمة", color = Color(0xFF9D9BC4)) }
+                TextButton(onClick = { openDialer() }) { Text("مكالمة", color = Color(0xFFC9C6EA), fontSize = 17.sp) }
             }
         }
     }
