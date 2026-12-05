@@ -16,9 +16,10 @@ function sessions() {
 }
 
 function sync() {
-  var cfg = JSON.stringify([setting('whatsapp', true) !== false, setting('telegram', true) !== false, list(setting('extra', [])), sessions()]);
+  var cfg = JSON.stringify([setting('whatsapp', true) !== false, setting('telegram', true) !== false, setting('quran', true) !== false, setting('docs', true) !== false, list(setting('extra', [])), sessions()]);
   if (nova.storage.get('cfg') === cfg) return null;
   var r = nova.strict.configure({ whatsapp: setting('whatsapp', true) !== false, telegram: setting('telegram', true) !== false,
+    quran: setting('quran', true) !== false, docs: setting('docs', true) !== false,
     extra: list(setting('extra', [])), sessions: sessions() });
   nova.storage.set('cfg', cfg);
   if (r && r.not_found && r.not_found.length) nova.notify('الوضع الحازم', 'مش لاقي التطبيقات دي: ' + r.not_found.join('، '));
@@ -52,7 +53,10 @@ function statusText() {
   var lines = [];
   lines.push(s.active ? '🔒 شغال — فاضل ' + label(s.left_minutes) + ' (لحد ' + clock(s.until) + ')' : '🔓 مش شغال');
   var allowed = ['المكالمات'].concat(s.whatsapp ? ['الواتساب'] : [], s.telegram ? ['التليجرام'] : []);
-  if (s.extra && s.extra.length) allowed.push(s.extra.length + ' تطبيق تاني');
+  if (setting('quran', true) !== false) allowed.push('القرآن');
+  if (setting('docs', true) !== false) allowed.push('Honor Docs');
+  var others = (s.extra || []).length - (setting('quran', true) !== false ? 1 : 0) - (setting('docs', true) !== false ? 1 : 0);
+  if (others > 0) allowed.push(others + ' تطبيق تاني');
   lines.push('المسموح: ' + allowed.join('، '));
   var ses = list(setting('sessions', []));
   if (ses.length) lines.push('مواعيد ثابتة: ' + ses.map(function (x) { return x.at + ' (' + label(+x.minutes || 60) + ')'; }).join('، '));

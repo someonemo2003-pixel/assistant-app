@@ -73,10 +73,18 @@ object StrictMode {
     fun extraApps(ctx: Context): List<String> = prefs(ctx).getStringSet("extra", emptySet()).orEmpty().toList()
 
     /** From the module's settings: which chat apps, plus other apps by name (e.g. "القرآن"). Unknown names are returned. */
-    fun configure(ctx: Context, whatsapp: Boolean, telegram: Boolean, extraNames: List<String>): List<String> {
+    fun configure(ctx: Context, whatsapp: Boolean, telegram: Boolean, extraNames: List<String>, quran: Boolean = true, docs: Boolean = true): List<String> {
         val pm = ctx.packageManager
         val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
         val found = mutableSetOf<String>()
+        // Built-in: any Quran app, and Honor Docs (found by name, whatever the exact app is).
+        launchable.forEach { r ->
+            val label = r.loadLabel(pm).toString().lowercase()
+            val pkg = r.activityInfo.packageName.lowercase()
+            if (quran && (Regex("قرآن|قران|مصحف|quran|mushaf|koran").containsMatchIn(label) || Regex("quran|mushaf|koran").containsMatchIn(pkg))) found += r.activityInfo.packageName
+            if (docs && (label == "docs" || "honor docs" in label || label == "المستندات" || "مستندات" in label ||
+                    Regex("hihonor.*(docs|office)|honor.*(docs|office)|huawei.*(docs|office)").containsMatchIn(pkg))) found += r.activityInfo.packageName
+        }
         val unknown = mutableListOf<String>()
         extraNames.map { it.trim() }.filter { it.isNotBlank() }.forEach { name ->
             val n = name.lowercase()
@@ -86,7 +94,7 @@ object StrictMode {
         }
         // Never: browsers, YouTube, social apps — the point is focus.
         val banned = Regex("(chrome|browser|emmx|firefox|opera|youtube|facebook|instagram|tiktok|musically|twitter|snapchat|reddit)")
-        prefs(ctx).edit().putBoolean("whatsapp", whatsapp).putBoolean("telegram", telegram)
+        prefs(ctx).edit().putBoolean("configured", true).putBoolean("whatsapp", whatsapp).putBoolean("telegram", telegram)
             .putStringSet("extra", found.filterNot { banned.containsMatchIn(it) }.toSet()).apply()
         return unknown + found.filter { banned.containsMatchIn(it) }.map { "$it (مش مسموح في الوضع الحازم)" }
     }
@@ -153,6 +161,8 @@ object StrictMode {
 
     /** Starts it (or makes it longer: the new end is never earlier than the current one). */
     fun start(ctx: Context, minutes: Int): Long {
+        // First time (module never set it up): the defaults — WhatsApp, Telegram, the Quran app, Honor Docs.
+        if (!prefs(ctx).getBoolean("configured", false)) runCatching { configure(ctx, true, true, emptyList()) }
         val m = minutes.coerceIn(1, MAX_MINUTES)
         val end = maxOf(until(ctx), System.currentTimeMillis() + m * 60_000L)
         prefs(ctx).edit().putLong("until", end).putLong("started", System.currentTimeMillis()).apply()

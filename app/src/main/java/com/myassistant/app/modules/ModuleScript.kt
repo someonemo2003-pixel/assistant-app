@@ -165,7 +165,7 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
               strict: {
                 status: function () { return __j('strict.status', {}); },
                 start: function (minutes) { return __j('strict.start', { minutes: Math.round(+minutes || 0) }); },
-                configure: function (o) { o = o || {}; return __j('strict.configure', { whatsapp: o.whatsapp !== false, telegram: o.telegram !== false, extra: o.extra || [], sessions: o.sessions || [] }); }
+                configure: function (o) { o = o || {}; return __j('strict.configure', { whatsapp: o.whatsapp !== false, telegram: o.telegram !== false, quran: o.quran !== false, docs: o.docs !== false, extra: o.extra || [], sessions: o.sessions || [] }); }
               },
               notify: function (title, text) { return __j('notify', { title: String(title), text: String(text || '') }); },
               log: function (m) { __call('log', JSON.stringify({ text: String(m) })); },

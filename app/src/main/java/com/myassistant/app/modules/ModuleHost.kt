@@ -282,7 +282,8 @@ class ModuleHost(
             }
             "strict.configure" -> if (!m.may("strict")) deny("the strict mode") else {
                 val names = a.optJSONArray("extra")?.let { x -> (0 until x.length()).map { x.optString(it) } }.orEmpty()
-                val unknown = com.myassistant.app.focus.StrictMode.configure(context, a.optBoolean("whatsapp", true), a.optBoolean("telegram", true), names)
+                val unknown = com.myassistant.app.focus.StrictMode.configure(context, a.optBoolean("whatsapp", true), a.optBoolean("telegram", true), names,
+                    quran = a.optBoolean("quran", true), docs = a.optBoolean("docs", true))
                 a.optJSONArray("sessions")?.let { com.myassistant.app.focus.StrictMode.setSessions(context, it) }
                 com.myassistant.app.focus.StrictMode.statusJson(context).put("not_found", org.json.JSONArray(unknown)).toString()
             }

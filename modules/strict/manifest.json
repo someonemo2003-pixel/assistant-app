@@ -3,7 +3,7 @@
   "name": "الوضع الحازم",
   "version": "1.0.0",
   "api": 1,
-  "description": "يقفل الموبايل زي قفل الصلاة لمدة تختارها، ومفيش غير المكالمات والواتساب والتليجرام (واللي تسمح بيه). مينفعش يتلغي قبل ما الوقت يخلص. وتقدر تعمل له مواعيد ثابتة كل يوم.",
+  "description": "يقفل الموبايل زي قفل الصلاة لمدة تختارها، ومفيش غير المكالمات والواتساب والتليجرام والقرآن وHonor Docs (واللي تسمح بيه). مينفعش يتلغي قبل ما الوقت يخلص. وتقدر تعمل له مواعيد ثابتة كل يوم.",
   "permissions": [
     "strict",
     "notify",
@@ -34,6 +34,20 @@
       "key": "telegram",
       "type": "toggle",
       "label": "تليجرام",
+      "default": true,
+      "section": "allowed"
+    },
+    {
+      "key": "quran",
+      "type": "toggle",
+      "label": "القرآن",
+      "default": true,
+      "section": "allowed"
+    },
+    {
+      "key": "docs",
+      "type": "toggle",
+      "label": "Honor Docs",
       "default": true,
       "section": "allowed"
     },

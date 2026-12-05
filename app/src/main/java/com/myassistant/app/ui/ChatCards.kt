@@ -348,7 +348,7 @@ fun StrictModeDialog(onDismiss: () -> Unit) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (active) "فاضل ${S.leftMs(ctx) / 60000 + 1} دقيقة. تقدر تزوّد الوقت، بس مينفعش تقلّله أو تلغيه."
-                    else "الموبايل هيتقفل زي قفل الصلاة، ومش هيشتغل غير المكالمات والواتساب والتليجرام. مينفعش يتلغي قبل ما الوقت يخلص.",
+                    else "الموبايل هيتقفل زي قفل الصلاة، ومش هيشتغل غير المكالمات والواتساب والتليجرام والقرآن وHonor Docs (والمسموح تغيّره من موديول الوضع الحازم). مينفعش يتلغي قبل ما الوقت يخلص.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
