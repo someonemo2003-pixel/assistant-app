@@ -159,6 +159,9 @@ class ScreenService : AccessibilityService() {
     }
 
     private fun guard(event: AccessibilityEvent) {
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            event.packageName?.toString()?.let { p -> runCatching { com.myassistant.app.focus.StrictMode.guard(applicationContext, p) } }
+        }
         runCatching { focusGuard(event) }
         runCatching { cloneGuard(event) }
         runCatching { edgeGuard(event) }

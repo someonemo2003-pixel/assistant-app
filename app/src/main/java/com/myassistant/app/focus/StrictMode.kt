@@ -1,0 +1,235 @@
+package com.myassistant.app.focus
+
+import android.app.ActivityManager
+import android.app.admin.DevicePolicyManager
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.os.SystemClock
+import android.telecom.TelecomManager
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.myassistant.app.admin.DeviceOwner
+import com.myassistant.app.tools.Schema
+import com.myassistant.app.tools.Tool
+import com.myassistant.app.tools.ToolContext
+import com.myassistant.app.tools.int
+import kotlinx.coroutines.delay
+import org.json.JSONObject
+
+/**
+ * The strict mode: like the prayer lock, a screen you can't leave for the time you chose, except for calls, WhatsApp
+ * and Telegram. It can't be ended early (that's the point); it ends by itself when the time is up.
+ */
+object StrictMode {
+    /** Ready-made lengths (minutes → label). */
+    val PRESETS = listOf(15 to "ربع ساعة", 30 to "نص ساعة", 60 to "ساعة", 90 to "ساعة ونص", 120 to "ساعتين", 180 to "3 ساعات", 240 to "4 ساعات")
+    const val MAX_MINUTES = 8 * 60
+
+    private val CHAT_PKGS = listOf(
+        "com.whatsapp", "com.whatsapp.w4b",
+        "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
+    )
+    private val CALL_PKGS = listOf("com.android.server.telecom", "com.android.incallui", "com.android.dialer", "com.google.android.dialer",
+        "com.hihonor.contacts", "com.huawei.contacts", "com.android.contacts")
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("strict_mode", Context.MODE_PRIVATE)
+
+    fun until(ctx: Context): Long = prefs(ctx).getLong("until", 0L)
+    fun active(ctx: Context) = until(ctx) > System.currentTimeMillis()
+    fun leftMs(ctx: Context) = (until(ctx) - System.currentTimeMillis()).coerceAtLeast(0)
+
+    fun dialer(ctx: Context): String? = runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()
+
+    /** What may be used during the strict mode (installed ones only). */
+    fun allowed(ctx: Context): List<String> {
+        val pm = ctx.packageManager
+        fun installed(p: String) = runCatching { pm.getPackageInfo(p, 0); true }.getOrDefault(false)
+        return (listOf(ctx.packageName) + listOfNotNull(dialer(ctx)) + CALL_PKGS + CHAT_PKGS).distinct().filter { it == ctx.packageName || installed(it) }
+    }
+
+    /** Starts it (or makes it longer: the new end is never earlier than the current one). */
+    fun start(ctx: Context, minutes: Int): Long {
+        val m = minutes.coerceIn(1, MAX_MINUTES)
+        val end = maxOf(until(ctx), System.currentTimeMillis() + m * 60_000L)
+        prefs(ctx).edit().putLong("until", end).putLong("started", System.currentTimeMillis()).apply()
+        show(ctx)
+        return end
+    }
+
+    fun show(ctx: Context) {
+        ctx.startActivity(Intent(ctx, StrictLockActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
+    }
+
+    private var lastShow = 0L
+
+    /** From the screen watcher: during the strict mode, anything that isn't allowed brings the lock back. */
+    fun guard(ctx: Context, pkg: String) {
+        if (!active(ctx)) return
+        if (pkg == "com.android.systemui" || pkg == "android" || pkg.contains("inputmethod") || pkg.contains("keyboard")) return
+        if (pkg in allowed(ctx)) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastShow < 1500) return
+        lastShow = now
+        show(ctx)
+    }
+
+    fun label(minutes: Int): String = PRESETS.firstOrNull { it.first == minutes }?.second ?: when {
+        minutes % 60 == 0 -> "${minutes / 60} ساعات"
+        minutes > 60 -> "${minutes / 60} ساعة و${minutes % 60} دقيقة"
+        else -> "$minutes دقيقة"
+    }
+}
+
+class StrictLockActivity : ComponentActivity() {
+    private var finished = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        if (!StrictMode.active(this)) { finish(); return }
+        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(false) }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = Unit })
+        enterLockTask()
+        val ctx = this
+        val apps = StrictMode.allowed(this)
+        setContent {
+            var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    now = System.currentTimeMillis()
+                    if (!StrictMode.active(ctx)) { done(); break }
+                    delay(1000)
+                }
+            }
+            val left = ((StrictMode.until(ctx) - now) / 1000).coerceAtLeast(0)
+            Column(
+                Modifier.fillMaxSize().background(Color(0xFF05041A)).padding(28.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text("الوضع الحازم", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(8.dp))
+                Text("ركّز. المكالمات والواتساب والتليجرام بس.", color = Color(0xFFC9C6EA), fontSize = 16.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(28.dp))
+                Text(
+                    if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left % 3600 / 60, left % 60) else "%02d:%02d".format(left / 60, left % 60),
+                    color = Color(0xFFE9E6FF), fontSize = 54.sp, fontWeight = FontWeight.Bold,
+                )
+                Text("فاضل", color = Color(0xFF8E89C9), fontSize = 14.sp)
+                Spacer(Modifier.height(36.dp))
+                val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E2A5C), contentColor = Color.White)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(onClick = { openDialer() }, colors = colors, modifier = Modifier.weight(1f).height(56.dp)) { Text("📞 مكالمة", fontSize = 16.sp) }
+                    if (apps.any { it.startsWith("com.whatsapp") }) Button(onClick = { open(listOf("com.whatsapp", "com.whatsapp.w4b")) }, colors = colors,
+                        modifier = Modifier.weight(1f).height(56.dp)) { Text("واتساب", fontSize = 16.sp) }
+                    if (apps.any { "telegram" in it || "challegram" in it }) Button(onClick = {
+                        open(listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"))
+                    }, colors = colors, modifier = Modifier.weight(1f).height(56.dp)) { Text("تليجرام", fontSize = 16.sp) }
+                }
+                Spacer(Modifier.height(20.dp))
+                Text("مينفعش يتلغي قبل ما الوقت يخلص.", color = Color(0xFF6F6AA8), fontSize = 13.sp)
+            }
+        }
+    }
+
+    private fun enterLockTask() {
+        if (!DeviceOwner.isOwner(this)) return
+        runCatching {
+            val dpm = getSystemService(DevicePolicyManager::class.java)
+            val admin = DeviceOwner.admin(this)
+            dpm.setLockTaskPackages(admin, StrictMode.allowed(this).toTypedArray())
+            if (Build.VERSION.SDK_INT >= 28) {
+                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
+                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS)
+            }
+            startLockTask()
+        }
+    }
+
+    private fun open(pkgs: List<String>) {
+        for (p in pkgs) {
+            val i = packageManager.getLaunchIntentForPackage(p) ?: continue
+            if (runCatching { startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess) return
+        }
+    }
+
+    private fun openDialer() {
+        runCatching { startActivity(Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+    }
+
+    private fun done() {
+        if (finished) return
+        finished = true
+        runCatching {
+            val am = getSystemService(ActivityManager::class.java)
+            if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
+        }
+        finishAndRemoveTask()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!StrictMode.active(this)) done()
+    }
+
+    /** Not device owner: leaving brings the lock back (unless it's one of the allowed apps). */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!finished && !DeviceOwner.isOwner(this) && StrictMode.active(this)) {
+            window.decorView.postDelayed({ if (!isFinishing) StrictMode.show(this) }, 1200)
+        }
+    }
+}
+
+/** Nova starts the strict mode for a chosen time (it can't stop it). */
+class StrictModeTool : Tool {
+    override val name = "strict_mode"
+    override val title = "الوضع الحازم"
+    override val description =
+        "Start the strict mode: a lock screen like the prayer lock for N minutes where only calls, WhatsApp and Telegram can be used. " +
+            "It CANNOT be ended early by anyone (not even you) — never offer or try to stop it. Ready lengths: 15, 30, 60, 90, 120, 180, 240 minutes. " +
+            "If the user didn't say how long, ask. Calling it again during the mode makes it longer, never shorter. Without minutes it reports what's left."
+    override val parameters = Schema.obj("minutes" to Schema.integer("How long, in minutes (1-480)"))
+    override val requiresConfirmation = true
+    override fun describe(args: JSONObject) = args.int("minutes")?.let { "الوضع الحازم ${StrictMode.label(it)} — مفيش خروج قبل ما يخلص" } ?: "الوضع الحازم"
+    override fun needsConfirmation(args: JSONObject, ctx: ToolContext) = args.int("minutes") != null
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val m = args.int("minutes")
+        if (m == null) {
+            return if (StrictMode.active(ctx.app)) "Strict mode is on: ${StrictMode.leftMs(ctx.app) / 60000} minutes left." else "Strict mode is off."
+        }
+        val end = StrictMode.start(ctx.app, m)
+        val left = ((end - System.currentTimeMillis()) / 60000).toInt()
+        return "Strict mode on for ${StrictMode.label(left)} (until ${java.text.SimpleDateFormat("h:mm a", java.util.Locale("ar")).format(java.util.Date(end))}). Only calls, WhatsApp, Telegram."
+    }
+}

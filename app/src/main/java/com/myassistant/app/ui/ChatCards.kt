@@ -329,3 +329,43 @@ fun richText(text: String): androidx.compose.ui.text.AnnotatedString = androidx.
         if (heading != null) addStyle(bold, start, length)
     }
 }
+
+/** Pick how long the strict mode lasts (ready lengths or your own), then it starts and can't be stopped early. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+fun StrictModeDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val S = com.myassistant.app.focus.StrictMode
+    var minutes by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(60) }
+    var custom by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+    val chosen = custom.toIntOrNull()?.takeIf { it in 1..S.MAX_MINUTES } ?: minutes
+    val active = S.active(ctx)
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(Icons.Filled.Shield, null) },
+        title = { Text(if (active) "الوضع الحازم شغال" else "الوضع الحازم") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    if (active) "فاضل ${S.leftMs(ctx) / 60000 + 1} دقيقة. تقدر تزوّد الوقت، بس مينفعش تقلّله أو تلغيه."
+                    else "الموبايل هيتقفل زي قفل الصلاة، ومش هيشتغل غير المكالمات والواتساب والتليجرام. مينفعش يتلغي قبل ما الوقت يخلص.",
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    S.PRESETS.forEach { (m, label) ->
+                        androidx.compose.material3.FilterChip(selected = custom.isBlank() && minutes == m, onClick = { minutes = m; custom = "" }, label = { Text(label) })
+                    }
+                }
+                androidx.compose.material3.OutlinedTextField(
+                    value = custom, onValueChange = { custom = it.filter(Char::isDigit).take(3) },
+                    label = { Text("أو عدد دقايق") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { S.start(ctx, chosen); onDismiss() }) { Text((if (active) "زوّد " else "ابدأ ") + S.label(chosen)) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("إلغاء") } },
+    )
+}

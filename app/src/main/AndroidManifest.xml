@@ -161,6 +161,15 @@
         </receiver>
 
         <activity
+            android:name=".focus.StrictLockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted"
+            android:taskAffinity="com.myassistant.app.strict"
+            android:theme="@style/Theme.Assistant" />
+
+        <activity
             android:name=".prayer.PrayerLockActivity"
             android:exported="false"
             android:excludeFromRecents="true"
