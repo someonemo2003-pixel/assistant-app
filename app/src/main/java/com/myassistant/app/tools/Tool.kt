@@ -97,7 +97,10 @@ fun ToolContext.has(perms: List<String>) = perms.all {
 class ToolRegistry(val base: List<Tool>) {
     @Volatile private var extra: List<Tool> = emptyList()
     @Volatile private var byName: Map<String, Tool> = base.associateBy { it.name }
-    val all: List<Tool> get() = base + extra
+    /** Tools the user put away (never offered to the model; quick paths and ⚡ still work). */
+    @Volatile var hidden: Set<String> = emptySet()
+    val all: List<Tool> get() = (base + extra).filter { it.name !in hidden }
+    val everything: List<Tool> get() = base + extra
     operator fun get(name: String): Tool? = byName[name]
     fun specs(): List<ToolSpec> = all.map { ToolSpec(it.name, it.description, it.parameters) }
 

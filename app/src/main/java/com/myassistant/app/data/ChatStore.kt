@@ -151,6 +151,19 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
             }
         }
 
+    /** How often each tool ran in chats since [since]: name → (times, last time). */
+    fun toolUsage(since: Long = 0L): Map<String, Pair<Int, Long>> {
+        val out = HashMap<String, Pair<Int, Long>>()
+        readableDatabase.rawQuery(
+            "SELECT tool_name, COUNT(*), MAX(created_at) FROM messages WHERE role = 'TOOL' AND tool_name IS NOT NULL AND created_at >= ? GROUP BY tool_name",
+            arrayOf(since.toString()),
+        ).use { c -> while (c.moveToNext()) out[c.getString(0)] = c.getInt(1) to c.getLong(2) }
+        return out
+    }
+
+    /** When the first chat message was saved (how far back the history goes). */
+    fun firstMessageAt(): Long = readableDatabase.rawQuery("SELECT MIN(created_at) FROM messages", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
+
     /** Removes messages (editing a message or asking for a new answer drops what came after it). */
     fun deleteMessages(ids: List<String>) {
         if (ids.isEmpty()) return

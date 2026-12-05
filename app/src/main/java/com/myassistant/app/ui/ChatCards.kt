@@ -383,5 +383,6 @@ val QUICK_ACTIONS = listOf(
     QuickAction("history", "📺", "اتفرجت على إيه الأسبوع ده", ask = "اتفرجت على إيه الأسبوع ده؟"),
     QuickAction("pair", "🔑", "كود ربط Edge", tool = "edge_pair_code"),
     QuickAction("diag", "🩺", "تشخيص نوفا (ملف)", ask = "اعمل تشخيص لنوفا"),
+    QuickAction("tools", "🧰", "تقرير الأدوات", ask = "اعملي تقرير الأدوات"),
     QuickAction("backup", "💾", "نسخة احتياطية", command = "/backup"),
 )
