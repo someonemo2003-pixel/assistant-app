@@ -53,6 +53,24 @@ class Agent(
             return
         }
 
+        // The interpreter reads the chat first: "التاني", "قوله", "زي امبارح" → a direct action, or notes for the model.
+        val sheet = if (history.lastOrNull()?.role == Role.USER && !withFiles && mode != ChatMode.TALK && mode != ChatMode.CODE) {
+            runCatching { Interpreter.read(toolContext.app, lastUser, history) }.getOrNull() ?: Interpreter.Sheet()
+        } else Interpreter.Sheet()
+        if (sheet.shown.isNotBlank()) AgentStatus.set("فهمت: ${sheet.shown}")
+        sheet.direct?.let { (name, args) ->
+            val tool = tools[name]
+            if (tool != null && !tool.requiresConfirmation) {
+                val result = runCatching { tool.execute(args, toolContext) }.getOrElse { "Error: ${it.message}" }
+                if (!result.startsWith("Error")) {
+                    val msg = ChatMessage(role = Role.ASSISTANT, text = result, providerName = "⚡ فهمت: ${sheet.shown}")
+                    history += msg
+                    emit(msg)
+                    return
+                }
+            }
+        }
+
         // A one-word routine ("أنا نايم") → the big brain does all its steps.
         val routine = if ((history.lastOrNull()?.role == Role.USER && !withFiles) && mode != ChatMode.TALK && mode != ChatMode.CODE) {
             runCatching { com.myassistant.app.control.Routines.match(toolContext.app, lastUser) }.getOrNull()
@@ -107,7 +125,8 @@ class Agent(
             "\n- A way that worked before for a similar request («$phrase»), step by step: $steps. Reuse it if it fits; adapt if the screen differs."
         }.orEmpty()
         val moduleLines = modules?.promptLines().orEmpty()
-        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) + routineLine + pastWay +
+        val understood = if (sheet.notes.isNotEmpty()) "\n- UNDERSTOOD FROM THE CHAT (use it; if it doesn't fit, ask): " + sheet.notes.joinToString(" ") else ""
+        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) + routineLine + pastWay + understood +
             (if (moduleLines.isNotBlank()) "\nFROM YOUR MODULES:\n$moduleLines\n" else "") + when (mode) {
             ChatMode.TALK -> "\n- MODE: the user chose \"just talk\". Only converse and answer; do not operate the phone, apps, the terminal or OpenCode. You may only remember or look up memories and past chats."
             ChatMode.PHONE -> "\n- MODE: the user chose \"phone\": carry out the request on the phone with your tools (not OpenCode)."
@@ -117,7 +136,7 @@ class Agent(
         } else "")
         val usedBefore = history.filter { it.role == Role.TOOL }.mapNotNull { it.toolName }.toSet()
         val picked = if (mode == ChatMode.AUTO && routine == null) {
-            runCatching { dispatcher?.pickTools(lastUser, kind, tools.all, usedBefore) }.getOrNull()
+            runCatching { dispatcher?.pickTools(lastUser, kind, tools.all, usedBefore + sheet.tools) }.getOrNull()
         } else null
         var specs = when (mode) {
             ChatMode.TALK -> tools.specs().filter { it.name in TALK_TOOLS }
