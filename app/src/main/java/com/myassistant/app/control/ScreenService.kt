@@ -285,7 +285,40 @@ class ScreenService : AccessibilityService() {
         if (runCatching { startActivity(i) }.isSuccess) toast("اللينك اتفتح في Edge Canary")
     }
 
+    private var lastSelfGuardAt = 0L
+
+    /**
+     * Nova's own switches in the phone's Settings: its accessibility service (turning it off stops every guard), and
+     * "force stop" on its app page. Those pages close right away.
+     */
+    private fun selfGuard(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        if (!pkg.contains("settings") && !pkg.contains("accessibility") && !pkg.contains("permissioncontroller")) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastSelfGuardAt < 900) return
+        val root = rootInActiveWindow ?: return
+        val labels = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 25 || labels.size >= 150) return
+            (n.text ?: n.contentDescription)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { labels += it.lowercase() }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        val mentionsNova = labels.any { it == "nova" || it.startsWith("nova ") || it.contains("\"nova\"") || it.contains("استخدام nova") || it.contains("use nova") }
+        if (!mentionsNova) return
+        fun has(vararg w: String) = labels.any { l -> w.any { l.contains(it) } }
+        val accessibility = has("accessibility", "إمكانية الوصول", "سهولة الوصول", "سهولة الاستخدام", "use nova", "استخدام nova", "اختصار", "shortcut")
+        val appPage = has("force stop", "إيقاف إجباري", "فرض الإيقاف", "فرض التوقف", "إيقاف قسري")
+        if (accessibility || appPage) {
+            lastSelfGuardAt = now
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            toast("إعدادات نوفا دي مقفولة")
+        }
+    }
+
     private fun guard(event: AccessibilityEvent) {
+        runCatching { selfGuard(event) }
         runCatching { privateGuard(event) }
         runCatching { customTabGuard(event) }
         runCatching { inAppBrowserGuard(event) }

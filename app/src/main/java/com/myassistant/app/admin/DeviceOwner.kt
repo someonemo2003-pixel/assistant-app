@@ -243,8 +243,12 @@ object DeviceOwner {
         listOf("no_add_managed_profile", "no_add_clone_profile")
             .forEach { r -> runCatching { d.clearUserRestriction(a, r) } }
         // no_safe_boot: safe mode would start the phone without Nova (and without all its locks).
-        listOf("no_add_private_profile", "no_user_switch", "no_safe_boot")
+        // The user asked to close these for good: USB debugging / developer options (adb could undo everything) and
+        // factory reset from Settings (it would wipe Nova and every lock).
+        listOf("no_add_private_profile", "no_user_switch", "no_safe_boot", "no_debugging_features", "no_factory_reset")
             .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
+        // ...and the family DNS filter for the whole phone (for good; the user asked on 2026-12-05).
+        if (!ProtectionLock.isOn(ctx)) runCatching { ProtectionLock.lock(ctx) }
         // The clock can't be moved while the strict mode runs (moving it would end the lock early).
         runCatching {
             if (com.myassistant.app.focus.StrictMode.active(ctx)) {
