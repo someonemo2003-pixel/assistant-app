@@ -186,6 +186,8 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.places.PlaceTracker.start(appContext) }
         runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(appContext) }
         runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(appContext) }
+        // Browser rules (no InPrivate, no new profiles) and only Edge Canary, every time Nova starts.
+        Thread { runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }; runCatching { com.myassistant.app.admin.DeviceOwner.enforce(appContext) } }.start()
         runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
         runCatching { modules.reload() }
         runCatching { com.myassistant.app.modules.ModuleUpdater.schedule(appContext) }

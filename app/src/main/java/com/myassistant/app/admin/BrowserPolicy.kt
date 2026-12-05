@@ -34,7 +34,9 @@ object BrowserPolicy {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("browser_policy", Context.MODE_PRIVATE)
 
     fun sites(ctx: Context): List<String> = prefs(ctx).getStringSet("sites", emptySet()).orEmpty().sorted()
-    fun noIncognito(ctx: Context) = prefs(ctx).getBoolean("no_incognito", false)
+    /** Always on now (the user asked for it for good): no InPrivate / incognito, no extra profiles or guest mode. */
+    @Suppress("UNUSED_PARAMETER")
+    fun noIncognito(ctx: Context) = true
     fun safeSearch(ctx: Context) = prefs(ctx).getBoolean("safe_search", false)
     fun youtubeRestricted(ctx: Context) = prefs(ctx).getBoolean("yt_restrict", false)
     fun adBlock(ctx: Context) = prefs(ctx).getBoolean("ad_block", false)
@@ -104,6 +106,7 @@ object BrowserPolicy {
     }
 
     fun setSwitch(ctx: Context, key: String, on: Boolean) {
+        if (key == "no_incognito" && !on) return // for good
         prefs(ctx).edit().putBoolean(key, on).commit()
         if (key == "ad_block") applyAdBlock(ctx) else apply(ctx)
     }
@@ -147,7 +150,14 @@ object BrowserPolicy {
             if (list.isNotEmpty()) putList("URLBlocklist", list)
             if (noIncognito(ctx)) {
                 putInt("IncognitoModeAvailability", 1)
-                if (pkg.startsWith("com.microsoft.")) putInt("InPrivateModeAvailability", 1)
+                putBool("BrowserGuestModeEnabled", false)
+                putBool("BrowserAddProfileEnabled", false)
+                if (pkg.startsWith("com.microsoft.")) {
+                    putInt("InPrivateModeAvailability", 1)
+                    // Edge for phones reads these app-config keys too.
+                    b.putString("com.microsoft.intune.mam.managedbrowser.disableInPrivateBrowsing", "true")
+                    b.putString("com.microsoft.intune.mam.managedbrowser.disableShareUsageData", "true")
+                }
             }
             if (safeSearch(ctx)) putBool("ForceGoogleSafeSearch", true)
             if (youtubeRestricted(ctx)) putInt("ForceYouTubeRestrict", 1)

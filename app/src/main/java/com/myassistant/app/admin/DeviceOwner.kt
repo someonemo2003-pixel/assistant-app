@@ -317,14 +317,16 @@ object DeviceOwner {
     /** Checks every blocked package and removes any that is installed. */
     fun enforce(ctx: Context) {
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
-        if (browsersOnly(ctx)) forbiddenBrowsers(ctx).forEach { remove(ctx, it) }
+        if (browsersOnly(ctx)) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
+            .forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, true) } } // hidden, not deleted: their data stays
         runCatching { lockProfiles(ctx) }
     }
 
     // ---------- browsers: only Chrome, Edge (and Edge Canary, for extensions) and the phone's own ----------
 
     /** Browsers that stay allowed besides the phone's built-in (system) ones. */
-    private val ALLOWED_BROWSERS = setOf("com.android.chrome", "com.microsoft.emmx", "com.microsoft.emmx.canary", "com.google.android.googlequicksearchbox")
+    // Only Edge Canary (it has Nova's extension). The Google app stays (search and the assistant need it).
+    private val ALLOWED_BROWSERS = setOf("com.microsoft.emmx.canary", "com.google.android.googlequicksearchbox")
 
     /** Store names of other browsers, so their install button gets covered in the store. */
     private val BROWSER_NAMES = listOf(
@@ -333,6 +335,7 @@ object DeviceOwner {
         "Kiwi Browser", "Mi Browser", "Puffin", "Dolphin", "Via Browser", "Ecosia", "Aloha", "Phoenix Browser", "Mint Browser",
         "Chrome Beta", "Chrome Dev", "Chrome Canary", "Edge Beta", "Edge Dev", "Mull", "Cromite", "Bromite",
         "Hermit", "Lemur Browser", "Quetta", "Maxthon", "Avast Secure Browser", "AVG Secure Browser", "Aloha Browser",
+        "Google Chrome", "Chrome",
     )
 
     /** Always on: other browsers are never allowed. */
@@ -350,8 +353,20 @@ object DeviceOwner {
         f and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 || f and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
     }.getOrDefault(true)
 
+    /** Any browser but Edge Canary — the phone's own built-in browser too (it gets hidden; system apps can't be removed). */
     fun isForbiddenBrowser(ctx: Context, pkg: String): Boolean =
-        pkg != ctx.packageName && pkg !in ALLOWED_BROWSERS && !isSystemApp(ctx, pkg) && pkg in browserPackages(ctx)
+        pkg != ctx.packageName && pkg !in ALLOWED_BROWSERS && pkg != "android" && !pkg.startsWith("com.android.") &&
+            (pkg in browserPackages(ctx) || pkg in KNOWN_BROWSERS)
+
+    /** Browsers that may not show up as "can open any link" (hidden, or the phone's own). */
+    private val KNOWN_BROWSERS = setOf(
+        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
+        "com.microsoft.emmx", "com.microsoft.emmx.beta", "com.microsoft.emmx.dev",
+        "com.hihonor.baidu.browser", "com.hihonor.browser", "com.huawei.browser", "com.sec.android.app.sbrowser",
+        "org.mozilla.firefox", "org.mozilla.focus", "com.opera.browser", "com.opera.mini.native", "com.brave.browser",
+        "com.duckduckgo.mobile.android", "com.UCMobile.intl", "com.kiwibrowser.browser", "com.vivaldi.browser",
+        "com.yandex.browser", "mark.via.gp", "com.mi.globalbrowser", "com.ecosia.android",
+    )
 
     fun forbiddenBrowsers(ctx: Context) = browserPackages(ctx).filter { isForbiddenBrowser(ctx, it) }
 
@@ -374,7 +389,7 @@ object DeviceOwner {
         if (browsersOnly(ctx) && isForbiddenBrowser(ctx, pkg)) {
             remove(ctx, pkg)
             ContextCompat.getMainExecutor(ctx).execute {
-                Toast.makeText(ctx, "مسموح بس Chrome وEdge ومتصفح الموبايل — اتشال", Toast.LENGTH_LONG).show()
+                Toast.makeText(ctx, "المتصفح الوحيد المسموح هو Edge Canary — اتشال", Toast.LENGTH_LONG).show()
             }
             runCatching { com.myassistant.app.reading.Reading.offerInstead(ctx) }
             return

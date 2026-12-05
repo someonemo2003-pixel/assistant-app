@@ -158,7 +158,52 @@ class ScreenService : AccessibilityService() {
         }
     }
 
+    private var lastPrivateGuardAt = 0L
+
+    /**
+     * Edge Canary: no InPrivate tabs and no new profiles / guest (backs the browser policy up, in case Edge ignores it).
+     * Taps on those menu items are undone right away; an InPrivate page that still opens gets closed.
+     */
+    private fun privateGuard(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        if (!pkg.startsWith("com.microsoft.emmx")) return
+        val now = SystemClock.uptimeMillis()
+        fun block(msg: String) {
+            if (now - lastPrivateGuardAt < 700) return
+            lastPrivateGuardAt = now
+            performGlobalAction(GLOBAL_ACTION_BACK)
+            toast(msg)
+        }
+        val ADD_PROFILE = Regex("(add (a )?profile|new profile|create (a )?(new )?profile|add (an )?account|guest|إضافة ملف|ملف تعريف جديد|إنشاء ملف|اضافة ملف|إضافة حساب|اضافة حساب|ضيف|زائر)", RegexOption.IGNORE_CASE)
+        val NEW_PRIVATE = Regex("(new inprivate|inprivate tab|علامة تبويب inprivate|تبويب inprivate|inprivate جديد)", RegexOption.IGNORE_CASE)
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val label = (event.text.joinToString(" ") + " " + (event.contentDescription ?: "")).trim()
+            if (label.isEmpty()) return
+            when {
+                NEW_PRIVATE.containsMatchIn(label) -> block("التصفح الخفي (InPrivate) مقفول")
+                ADD_PROFILE.containsMatchIn(label) -> block("إضافة بروفايل أو ضيف مقفولة")
+            }
+            return
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        if (now - lastPrivateGuardAt < 1200) return
+        val root = rootInActiveWindow ?: return
+        val texts = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 25 || texts.size >= 80) return
+            (n.text ?: n.contentDescription)?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { texts += it }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        // The InPrivate start page says so in a sentence ("You're browsing InPrivate" …); a short "InPrivate" toggle isn't it.
+        val privatePage = texts.any { t -> t.contains("InPrivate", true) &&
+            Regex("(you'?re|you are) (now )?browsing inprivate|تتصفح|تستعرض", RegexOption.IGNORE_CASE).containsMatchIn(t) }
+        if (privatePage) block("التصفح الخفي (InPrivate) مقفول")
+    }
+
     private fun guard(event: AccessibilityEvent) {
+        runCatching { privateGuard(event) }
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.packageName?.toString()?.let { p -> runCatching { com.myassistant.app.focus.StrictMode.guard(applicationContext, p) } }
         }
