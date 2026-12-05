@@ -267,8 +267,39 @@ class StrictLockActivity : ComponentActivity() {
                         }
                     }
                 }
-                Spacer(Modifier.height(20.dp))
+                Spacer(Modifier.height(18.dp))
+                QuranCard(colors)
+                Spacer(Modifier.height(16.dp))
                 Text("مينفعش يتلغي قبل ما الوقت يخلص.", color = Color(0xFF6F6AA8), fontSize = 13.sp)
+            }
+        }
+    }
+
+    /** 🎧 The Quran mp3s, played by Nova itself (keeps going while you're in WhatsApp etc.). */
+    @androidx.compose.runtime.Composable
+    private fun QuranCard(colors: androidx.compose.material3.ButtonColors) {
+        val ctx = this
+        LaunchedEffect(Unit) { if (QuranPlayer.tracks.isEmpty()) QuranPlayer.load(ctx) }
+        val tracks = QuranPlayer.tracks
+        Column(
+            Modifier.fillMaxWidth().background(Color(0xFF14123A), androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            if (tracks.isEmpty()) {
+                Text("🎧 القرآن", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("حط ملفات الـmp3 في فولدر اسمه «Quran» أو «قرآن» (في التنزيلات أو الموسيقى) وهتظهر هنا.",
+                    color = Color(0xFFA9A5D9), fontSize = 13.sp, textAlign = TextAlign.Center)
+                return@Column
+            }
+            Text(QuranPlayer.current?.title ?: "🎧 القرآن — ${tracks.size} ملف", color = Color.White, fontSize = 16.sp,
+                fontWeight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Button(onClick = { QuranPlayer.prev(ctx) }, colors = colors, modifier = Modifier.height(48.dp)) { Text("⏮", fontSize = 18.sp) }
+                Button(onClick = { QuranPlayer.toggle(ctx) }, colors = colors, modifier = Modifier.height(48.dp).weight(1f)) {
+                    Text(if (QuranPlayer.playing) "⏸ وقّف" else "▶ شغّل", fontSize = 16.sp)
+                }
+                Button(onClick = { QuranPlayer.next(ctx) }, colors = colors, modifier = Modifier.height(48.dp)) { Text("⏭", fontSize = 18.sp) }
             }
         }
     }
@@ -301,6 +332,7 @@ class StrictLockActivity : ComponentActivity() {
     private fun done() {
         if (finished) return
         finished = true
+        QuranPlayer.stop()
         runCatching { DeviceOwner.lockProfiles(applicationContext) } // clock unlocked again
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
