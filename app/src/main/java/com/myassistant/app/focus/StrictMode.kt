@@ -165,7 +165,8 @@ object StrictMode {
         if (!prefs(ctx).getBoolean("configured", false)) runCatching { configure(ctx, true, true, emptyList()) }
         val m = minutes.coerceIn(1, MAX_MINUTES)
         val end = maxOf(until(ctx), System.currentTimeMillis() + m * 60_000L)
-        prefs(ctx).edit().putLong("until", end).putLong("started", System.currentTimeMillis()).apply()
+        prefs(ctx).edit().putLong("until", end).putLong("started", System.currentTimeMillis()).commit()
+        runCatching { DeviceOwner.lockProfiles(ctx) } // clock locked while it runs
         show(ctx)
         return end
     }
@@ -300,6 +301,7 @@ class StrictLockActivity : ComponentActivity() {
     private fun done() {
         if (finished) return
         finished = true
+        runCatching { DeviceOwner.lockProfiles(applicationContext) } // clock unlocked again
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
             if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()

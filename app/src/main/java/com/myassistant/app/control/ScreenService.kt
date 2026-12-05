@@ -7,6 +7,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.content.Intent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.CompletableDeferred
@@ -201,8 +202,52 @@ class ScreenService : AccessibilityService() {
         if (privatePage) block("التصفح الخفي (InPrivate) مقفول")
     }
 
+    private var lastInAppAt = 0L
+
+    /**
+     * Web pages opened inside other apps (Telegram's in-app browser and mini apps, the Google app's pages, any app's
+     * built-in browser) skip Edge Canary and its protection: close them and open the same link in Edge Canary.
+     */
+    private fun inAppBrowserGuard(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        if (pkg == packageName || pkg.startsWith("com.microsoft.emmx") || pkg == "com.android.systemui" || pkg.startsWith("com.android.settings") ||
+            pkg.contains("launcher") || pkg.contains("inputmethod")) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastInAppAt < 1500) return
+        val root = rootInActiveWindow ?: return
+        var web: AccessibilityNodeInfo? = null
+        val texts = ArrayList<String>()
+        // The address must be in the app's own bar, not inside the page (an email or a document full of links isn't a browser).
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 30) return
+            if (n.className?.toString() == "android.webkit.WebView") { if (web == null) web = n; return }
+            if (texts.size < 60) (n.text ?: n.contentDescription)?.toString()?.trim()?.takeIf { it.isNotEmpty() && it.length < 300 }?.let { texts += it }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        val w = web ?: return
+        // A real page, not a small web bit inside an app's own screen: it fills most of the screen.
+        val r = android.graphics.Rect().also { w.getBoundsInScreen(it) }
+        val screen = resources.displayMetrics
+        if (r.width() < screen.widthPixels * 0.8 || r.height() < screen.heightPixels * 0.45) return
+        val url = texts.firstNotNullOfOrNull { Regex("https?://[^\\s]+").find(it)?.value }
+            ?: texts.firstNotNullOfOrNull { t -> Regex("^(?:www\\.)?(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:/\\S*)?$", RegexOption.IGNORE_CASE).find(t.trim())?.value?.let { "https://$it" } }
+        val isTelegram = pkg.startsWith("org.telegram") || pkg.contains("challegram")
+        // Elsewhere, only when it looks like a browser (it shows the page's address); Telegram: any page or mini app.
+        if (!isTelegram && url == null) return
+        lastInAppAt = now
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        if (url != null) {
+            val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage("com.microsoft.emmx.canary").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { startActivity(i) }.isSuccess) { toast("اللينك اتفتح في Edge Canary"); return }
+        }
+        toast("صفحات الويب بتتفتح في Edge Canary بس")
+    }
+
     private fun guard(event: AccessibilityEvent) {
         runCatching { privateGuard(event) }
+        runCatching { inAppBrowserGuard(event) }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.packageName?.toString()?.let { p -> runCatching { com.myassistant.app.focus.StrictMode.guard(applicationContext, p) } }

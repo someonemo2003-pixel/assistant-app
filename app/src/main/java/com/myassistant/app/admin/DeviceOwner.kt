@@ -242,8 +242,16 @@ object DeviceOwner {
         // blocked app can't be cloned anyway (it isn't installed). Only a whole second space / private space is off.
         listOf("no_add_managed_profile", "no_add_clone_profile")
             .forEach { r -> runCatching { d.clearUserRestriction(a, r) } }
-        listOf("no_add_private_profile", "no_user_switch")
+        // no_safe_boot: safe mode would start the phone without Nova (and without all its locks).
+        listOf("no_add_private_profile", "no_user_switch", "no_safe_boot")
             .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
+        // The clock can't be moved while the strict mode runs (moving it would end the lock early).
+        runCatching {
+            if (com.myassistant.app.focus.StrictMode.active(ctx)) {
+                if (android.os.Build.VERSION.SDK_INT >= 30) d.setAutoTimeEnabled(a, true)
+                d.addUserRestriction(a, "no_config_date_time")
+            } else d.clearUserRestriction(a, "no_config_date_time")
+        }
         // A new user = a whole second space (Honor "Parallel Space", Xiaomi "Second space"). Block it once the app-clone
         // profile (Honor "Twin" / dual apps) already exists, so adding WhatsApp/Telegram copies there still works.
         val um = ctx.getSystemService(android.os.UserManager::class.java)
