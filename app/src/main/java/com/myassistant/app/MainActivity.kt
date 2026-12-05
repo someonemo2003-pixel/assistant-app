@@ -55,12 +55,36 @@ class MainActivity : ComponentActivity() {
         if (listen) vm.listenRequest++
         if (intent?.getBooleanExtra("open_chats", false) == true) vm.screen = com.myassistant.app.ui.Screen.Chats
         intent?.getStringExtra("open_screen")?.let { com.myassistant.app.ui.UiRequests.open(it) }
+        if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) {
+            shared(intent)
+            intent.action = null
+        }
         intent?.getStringExtra(EXTRA_ASK)?.takeIf { it.isNotBlank() }?.let { ask ->
             intent.removeExtra(EXTRA_ASK)
             vm.screen = com.myassistant.app.ui.Screen.Chat
             vm.newChat()
             vm.send(ask)
         }
+    }
+
+    /** Something shared to Nova: files are attached, text goes in the input box, then the user says what to do. */
+    private fun shared(intent: Intent) {
+        @Suppress("DEPRECATION")
+        val uris: List<android.net.Uri> = when (intent.action) {
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> listOfNotNull(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
+        }
+        val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
+            .filter { it.isNotBlank() }.distinct().joinToString("\n")
+        vm.screen = com.myassistant.app.ui.Screen.Chat
+        if (!vm.busy) vm.newChat()
+        if (uris.isNotEmpty()) vm.attach(uris)
+        vm.draft = when {
+            text.isNotBlank() -> text + "\n"
+            uris.isNotEmpty() -> ""
+            else -> null
+        }
+        if (uris.isEmpty() && text.isBlank()) vm.notice = "موصلنيش حاجة من المشاركة"
     }
 
     companion object {

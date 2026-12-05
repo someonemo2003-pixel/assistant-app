@@ -195,29 +195,91 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 )
             }
             messages += userMsg
-            com.myassistant.app.agent.AgentStatus.start()
             try {
                 val convId = currentConversation ?: withContext(Dispatchers.IO) { graph.chats.newConversation(t.ifBlank { files.firstOrNull()?.name ?: "ملف" }) }
                     .also { currentConversation = it }
-                graph.toolContext.currentConversation = convId
                 persist(convId, userMsg)
-                graph.agent.run(
-                    history = messages.toMutableList(),
-                    emit = { messages += it; persist(convId, it) },
-                    confirm = { askConfirm(it) },
-                    mode = settings.chatMode.value,
-                )
+                runAgent(convId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 error = e.message ?: "حصل خطأ"
             } finally {
                 busy = false
-                com.myassistant.app.agent.AgentStatus.done()
-                confirmRequest = null
-                graph.indexSoon()
                 if (spoken && voiceMode) afterVoiceTurn(startIndex)
             }
+        }
+    }
+
+    /** The answer as it's being written (shown in the chat until the finished message arrives). */
+    var streaming by mutableStateOf("")
+        private set
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** Runs Nova on the chat as it is now (after a new message, an edit, or "answer again"). */
+    private suspend fun runAgent(convId: Long) {
+        busy = true
+        streaming = ""
+        com.myassistant.app.agent.AgentStatus.start()
+        try {
+            graph.toolContext.currentConversation = convId
+            val sink = com.myassistant.app.ai.StreamSink { t -> main.post { if (busy) streaming = t } }
+            withContext(sink) {
+                graph.agent.run(
+                    history = messages.toMutableList(),
+                    emit = { main.post { streaming = "" }; streaming = ""; messages += it; persist(convId, it) },
+                    confirm = { askConfirm(it) },
+                    mode = settings.chatMode.value,
+                )
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            error = e.message ?: "حصل خطأ"
+        } finally {
+            busy = false
+            streaming = ""
+            main.post { streaming = "" }
+            com.myassistant.app.agent.AgentStatus.done()
+            confirmRequest = null
+            graph.indexSoon()
+        }
+    }
+
+    /** Drops [from] and everything after it, here and in the saved chat. */
+    private suspend fun cutFrom(from: Int) {
+        if (from < 0 || from >= messages.size) return
+        val gone = messages.subList(from, messages.size).map { it.id }
+        repeat(messages.size - from) { messages.removeAt(messages.size - 1) }
+        withContext(Dispatchers.IO) { runCatching { graph.chats.deleteMessages(gone) } }
+    }
+
+    /** ↻ under the last answer: Nova answers the last message again. */
+    fun regenerate() {
+        if (busy) return
+        val lastUser = messages.indexOfLast { it.role == Role.USER }
+        if (lastUser < 0) return
+        error = null
+        job = viewModelScope.launch {
+            cutFrom(lastUser + 1)
+            val convId = currentConversation ?: return@launch
+            runAgent(convId)
+        }
+    }
+
+    /** Text to put back in the input box (editing a message). */
+    var draft by mutableStateOf<String?>(null)
+
+    /** Long-press «عدّل» on one of your messages: it goes back to the input (with its files) and the chat continues from before it. */
+    fun editMessage(m: ChatMessage) {
+        if (busy) return
+        val i = messages.indexOfFirst { it.id == m.id }
+        if (i < 0) return
+        viewModelScope.launch {
+            attachments.clear()
+            attachments += com.myassistant.app.core.Attachments.filesOf(m).filter { java.io.File(it.path).exists() }
+            draft = m.raw[com.myassistant.app.core.SHOWN_KEY] ?: m.text
+            cutFrom(i)
         }
     }
 

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material3.Button
@@ -161,9 +162,12 @@ fun PendingFiles(list: List<Attachment>, onRemove: (Attachment) -> Unit) {
 
 /** Copy and share under Nova's answer. */
 @Composable
-fun AnswerActions(text: String) {
+fun AnswerActions(text: String, onAgain: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     Row(Modifier.padding(top = 2.dp)) {
+        if (onAgain != null) IconButton(onClick = onAgain, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.Filled.Refresh, "رد تاني", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         IconButton(onClick = { FileActions.copy(ctx, text) }, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Filled.ContentCopy, "انسخ", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

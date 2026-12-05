@@ -84,8 +84,9 @@ class OpenAiCompatibleProvider(
             body.put("tools", arr)
         }
 
+        val sink = streamSink()
         val res = try {
-            Http.postJson("$base/chat/completions", headers, body)
+            if (sink != null) stream(body, sink) else Http.postJson("$base/chat/completions", headers, body)
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException || imagesAt < 0) throw e
             // This model can't see pictures: send the words only, and say so.
@@ -122,6 +123,47 @@ class OpenAiCompatibleProvider(
             role = Role.ASSISTANT, text = text.trim(), toolCalls = calls,
             raw = if (thinking.isNotBlank()) mapOf(THINKING_KEY to thinking.take(6000)) else emptyMap(),
         )
+    }
+
+    /** The same reply as a normal call, but the words show as they come. Falls back to a normal call if streaming fails early. */
+    private suspend fun stream(body: JSONObject, sink: StreamSink): JSONObject {
+        val pump = TextPump(sink).also { it.reset() }
+        val text = StringBuilder()
+        val thinking = StringBuilder()
+        val calls = sortedMapOf<Int, JSONObject>()
+        var got = false
+        val sbody = JSONObject(body.toString()).put("stream", true)
+        try {
+            Sse.post("$base/chat/completions", headers, sbody) { d ->
+                val o = runCatching { JSONObject(d) }.getOrNull() ?: return@post
+                o.optJSONObject("error")?.let { throw ProviderException(it.optString("message", "error")) }
+                val delta = o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: return@post
+                got = true
+                if (!delta.isNull("content")) delta.optString("content").let { c -> text.append(c); if (calls.isEmpty()) pump.add(c) }
+                listOf("reasoning_content", "reasoning").forEach { k -> if (!delta.isNull(k)) thinking.append(delta.optString(k)) }
+                delta.optJSONArray("tool_calls")?.let { arr ->
+                    for (i in 0 until arr.length()) {
+                        val c = arr.getJSONObject(i)
+                        val acc = calls.getOrPut(c.optInt("index", i)) { JSONObject().put("type", "function").put("function", JSONObject().put("name", "").put("arguments", "")) }
+                        c.optString("id").takeIf { it.isNotBlank() && it != "null" }?.let { acc.put("id", it) }
+                        c.optJSONObject("function")?.let { f ->
+                            val af = acc.getJSONObject("function")
+                            if (!f.isNull("name")) af.put("name", af.optString("name") + f.optString("name"))
+                            if (!f.isNull("arguments")) af.put("arguments", af.optString("arguments") + f.optString("arguments"))
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException || got) throw e
+            pump.reset()
+            return Http.postJson("$base/chat/completions", headers, body)
+        }
+        pump.flush()
+        val msg = JSONObject().put("role", "assistant").put("content", text.toString())
+        if (thinking.isNotBlank()) msg.put("reasoning_content", thinking.toString())
+        if (calls.isNotEmpty()) msg.put("tool_calls", JSONArray().apply { calls.values.forEach { put(it) } })
+        return JSONObject().put("choices", JSONArray().put(JSONObject().put("message", msg)))
     }
 
     override suspend fun listModels(): List<String> {

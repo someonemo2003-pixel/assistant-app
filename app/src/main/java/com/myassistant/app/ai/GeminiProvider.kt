@@ -78,7 +78,8 @@ class GeminiProvider(
             body.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
         }
 
-        val res = Http.postJson("$base/models/$model:generateContent", headers, body)
+        val sink = streamSink()
+        val res = if (sink != null) stream(body, sink) else Http.postJson("$base/models/$model:generateContent", headers, body)
         val candidates = res.optJSONArray("candidates")
         if (candidates == null || candidates.length() == 0) {
             val reason = res.optJSONObject("promptFeedback")?.optString("blockReason").orEmpty()
@@ -110,6 +111,47 @@ class GeminiProvider(
             toolCalls = calls,
             raw = mapOf(RAW_KEY to content.toString()),
         )
+    }
+
+    /** Same reply as generateContent, built from the streamed pieces (signatures kept), with the words shown as they come. */
+    private suspend fun stream(body: JSONObject, sink: StreamSink): JSONObject {
+        val pump = TextPump(sink).also { it.reset() }
+        val parts = mutableListOf<JSONObject>()
+        var finish = ""
+        var feedback: JSONObject? = null
+        var got = false
+        var sawCall = false
+        try {
+            Sse.post("$base/models/$model:streamGenerateContent?alt=sse", headers, body) { d ->
+                val o = runCatching { JSONObject(d) }.getOrNull() ?: return@post
+                o.optJSONObject("error")?.let { throw ProviderException(it.optString("message", "error")) }
+                o.optJSONObject("promptFeedback")?.let { feedback = it }
+                val c = o.optJSONArray("candidates")?.optJSONObject(0) ?: return@post
+                got = true
+                c.optString("finishReason").takeIf { it.isNotBlank() }?.let { finish = it }
+                val ps = c.optJSONObject("content")?.optJSONArray("parts") ?: return@post
+                for (i in 0 until ps.length()) {
+                    val p = ps.optJSONObject(i) ?: continue
+                    if (p.has("functionCall")) sawCall = true
+                    val prev = parts.lastOrNull()
+                    val mergeable = p.has("text") && !p.has("functionCall") && prev != null && prev.has("text") && !prev.has("functionCall") &&
+                        prev.optBoolean("thought") == p.optBoolean("thought")
+                    if (mergeable) {
+                        prev!!.put("text", prev.optString("text") + p.optString("text"))
+                        p.optString("thoughtSignature").takeIf { it.isNotBlank() }?.let { prev.put("thoughtSignature", it) }
+                    } else parts += JSONObject(p.toString())
+                    if (p.has("text") && !p.optBoolean("thought") && !sawCall) pump.add(p.optString("text"))
+                }
+            }
+        } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException || got) throw e
+            pump.reset()
+            return Http.postJson("$base/models/$model:generateContent", headers, body)
+        }
+        pump.flush()
+        if (parts.isEmpty()) return JSONObject().apply { feedback?.let { put("promptFeedback", it) } }
+        val content = JSONObject().put("role", "model").put("parts", JSONArray().apply { parts.forEach { put(it) } })
+        return JSONObject().put("candidates", JSONArray().put(JSONObject().put("content", content).put("finishReason", finish)))
     }
 
     override suspend fun listModels(): List<String> {

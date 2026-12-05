@@ -150,9 +150,12 @@ class Agent(
                 val fast = stepKind == Dispatcher.Kind.PHONE || stepKind == Dispatcher.Kind.WEB
                 listOfNotNull((if (fast) actionBrain else chatBrain).ifEmpty { null }) + if (fast) listOf("gemini") else emptyList()
             }
-            val reply = router.complete(system, trimmed(history), specs, order.firstOrNull(), order.drop(1)) { name, failedBefore ->
-                AgentStatus.set(if (failedBefore != null) "$failedBefore مردش، بجرّب $name…" else "بيفكّر ($name)…")
-                if (failedBefore != null) router.idOf(failedBefore)?.let { dispatcher?.record(stepKind, it, ok = false) }
+            // The answer the user sees streams in as it's written (when the chat asked for it).
+            val reply = kotlinx.coroutines.withContext(com.myassistant.app.ai.StreamNow) {
+                router.complete(system, trimmed(history), specs, order.firstOrNull(), order.drop(1)) { name, failedBefore ->
+                    AgentStatus.set(if (failedBefore != null) "$failedBefore مردش، بجرّب $name…" else "بيفكّر ($name)…")
+                    if (failedBefore != null) router.idOf(failedBefore)?.let { dispatcher?.record(stepKind, it, ok = false) }
+                }
             }
             reply.providerName?.let { n -> brainsUsed += n; router.idOf(n)?.let { dispatcher?.record(stepKind, it, ok = true) } }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])

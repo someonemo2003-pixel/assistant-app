@@ -151,6 +151,20 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
             }
         }
 
+    /** Removes messages (editing a message or asking for a new answer drops what came after it). */
+    fun deleteMessages(ids: List<String>) {
+        if (ids.isEmpty()) return
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            ids.forEach { id ->
+                db.delete("messages", "id=?", arrayOf(id))
+                runCatching { db.delete("chat_vec", "msg_id=?", arrayOf(id)) }
+            }
+            db.setTransactionSuccessful()
+        } finally { db.endTransaction() }
+    }
+
     fun conversations(limit: Int = 300): List<Conversation> =
         readableDatabase.rawQuery(
             "SELECT id, title, updated_at, extracted FROM conversations ORDER BY updated_at DESC LIMIT ?",

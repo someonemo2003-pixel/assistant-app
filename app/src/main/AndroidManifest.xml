@@ -102,6 +102,13 @@
                 <action android:name="android.intent.action.VOICE_COMMAND" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- «شارك ← Nova» from any app: text, links, pictures, files. -->
+            <intent-filter android:label="اسأل Nova">
+                <action android:name="android.intent.action.SEND" />
+                <action android:name="android.intent.action.SEND_MULTIPLE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="*/*" />
+            </intent-filter>
             <intent-filter>
                 <action android:name="com.myassistant.app.LISTEN" />
                 <category android:name="android.intent.category.DEFAULT" />

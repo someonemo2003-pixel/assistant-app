@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.ui.unit.LayoutDirection
@@ -106,7 +107,7 @@ import com.myassistant.app.core.Role
 import kotlin.math.cos
 import kotlin.math.sin
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(vm: AppViewModel) {
     val configs by vm.providerStore.configs.collectAsState()
@@ -116,6 +117,8 @@ fun ChatScreen(vm: AppViewModel) {
     }
 
     var input by rememberSaveable { mutableStateOf("") }
+    // «عدّل» on a message puts it back here.
+    LaunchedEffect(vm.draft) { vm.draft?.let { input = it; vm.draft = null } }
     val listen by vm.listener.state.collectAsState()
     val speaking by vm.speaker.speaking.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -278,7 +281,8 @@ fun ChatScreen(vm: AppViewModel) {
             ) {
                 vm.confirmRequest?.let { req -> item(key = "confirm") { ConfirmCard(req.text) { req.answer(it) } } }
                 vm.error?.let { err -> item(key = "error") { ErrorCard(err) } }
-                if (vm.busy) item(key = "typing") { WorkingLine() }
+                if (vm.busy && vm.streaming.isNotBlank()) item(key = "stream") { Bubble(vm.streaming, mine = false) }
+                else if (vm.busy) item(key = "typing") { WorkingLine() }
                 // Steps the assistant ran are folded into one small line per task (tap to see them).
                 val rows = buildList<List<com.myassistant.app.core.ChatMessage>> {
                     for (m in visible) {
@@ -304,13 +308,29 @@ fun ChatScreen(vm: AppViewModel) {
                             val files = com.myassistant.app.core.Attachments.filesOf(msg)
                             if (files.isNotEmpty()) SentFiles(files)
                             val shown = msg.raw[com.myassistant.app.core.SHOWN_KEY] ?: msg.text
-                            if (shown.isNotBlank()) Bubble(shown, mine = true)
+                            if (shown.isNotBlank()) {
+                                var menu by remember { mutableStateOf(false) }
+                                Box(Modifier.fillMaxWidth().combinedClickable(
+                                    interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
+                                    onClick = {}, onLongClick = { if (!vm.busy) menu = true },
+                                )) {
+                                    Bubble(shown, mine = true)
+                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        DropdownMenuItem(text = { Text("عدّل وابعت تاني") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                            onClick = { menu = false; vm.editMessage(msg) })
+                                        DropdownMenuItem(text = { Text("انسخ") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                                            onClick = { menu = false; FileActions.copy(context, shown) })
+                                    }
+                                }
+                            }
                         }
                         Role.ASSISTANT -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val (words, videos) = splitVideos(msg.text)
                             if (words.isNotBlank()) Bubble(words, mine = false, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
                             videos.forEach { VideoCard(it) { v, why, ch -> vm.excludeVideo(v, why, ch) } }
-                            if (words.isNotBlank() && (!vm.busy || msg.id != vm.messages.lastOrNull()?.id)) AnswerActions(words)
+                            val isLast = msg.id == vm.messages.lastOrNull { it.role == Role.ASSISTANT }?.id
+                            if (words.isNotBlank() && (!vm.busy || msg.id != vm.messages.lastOrNull()?.id))
+                                AnswerActions(words, onAgain = if (isLast && !vm.busy && vm.messages.lastOrNull()?.id == msg.id) ({ vm.regenerate() }) else null)
                         }
                         Role.TOOL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val texts = group.map { it.text }
@@ -348,9 +368,10 @@ private fun Bubble(text: String, mine: Boolean, footer: String? = null, thinking
             Modifier.widthIn(max = if (mine) 320.dp else 600.dp).clip(shape).then(bg)
                 .padding(horizontal = if (mine) 16.dp else 4.dp, vertical = if (mine) 11.dp else 4.dp),
         ) {
-            SelectionContainer {
-                Text(if (mine) androidx.compose.ui.text.AnnotatedString(text) else richText(text), style = MaterialTheme.typography.bodyLarge,
-                    color = if (mine) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface)
+            // Your own messages: long-press opens «عدّل / انسخ» (so no text selection there).
+            if (mine) Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            else SelectionContainer {
+                Text(richText(text), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
             }
             if (!thinking.isNullOrBlank()) {
                 Text(
