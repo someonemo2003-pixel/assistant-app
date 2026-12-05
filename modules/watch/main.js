@@ -65,18 +65,30 @@ function disliked(text) {
 }
 /** What the current picks depend on: when it changes, the ready picks are thrown away. */
 var OLD_DEFAULT = ['برمجة وتطوير تطبيقات', 'هندسة مدنية وخرسانة', 'تلاوة قرآن', 'علوم ومعرفة عامة'];
-var NEW_DEFAULT = ['بودكاست عربي', 'الدحيح', 'تاريخ وحضارات', 'وثائقيات', 'علوم مبسطة', 'قصص وحكايات'];
-/** The interests from the settings (the old ready-made list I put there first was wrong for him: replaced). */
+/** The interests from the settings — no ready-made ones (the user teaches Nova from scratch). */
 function interestsSetting() {
-  var v = listOf(setting('interests', NEW_DEFAULT));
-  return JSON.stringify(v) === JSON.stringify(OLD_DEFAULT) ? NEW_DEFAULT : v;
+  var v = listOf(setting('interests', []));
+  return JSON.stringify(v) === JSON.stringify(OLD_DEFAULT) ? [] : v;
+}
+
+/** Once: forget everything learned so far (the user wants to teach it from the start). */
+function freshStart() {
+  if (nova.storage.get('fresh_v') === 2) return;
+  ['likes', 'dislikes', 'taste', 'feedback', 'excluded', 'stash', 'seen', 'last', 'taste_day'].forEach(function (k) { nova.storage.set(k, null); });
+  nova.storage.set('fresh_v', 2);
 }
 function tasteKey() { return JSON.stringify([interestsSetting(), likes(), dislikes(), isNight() ? 'n' : 'd']); }
 
 function pick(minutes, topic) {
+  freshStart();
   var interests = topic ? [String(topic)] : interestsSetting().concat(likes());
   interests = interests.filter(function (x, i, a) { return a.indexOf(x) === i && (topic || !disliked(x)); });
-  if (!interests.length) return { error: 'No interests set. Ask the user what they like to watch, or tell them to add interests in the module settings.' };
+  if (!interests.length) {
+    // Nothing said yet: what they watch (learned) is enough to start.
+    var tl = safe(function () { return nova.storage.get('taste'); }, null);
+    interests = (tl && tl.topics || []).filter(function (x) { return !disliked(x); });
+  }
+  if (!interests.length) return { ask: 'لسه معرفش ذوقك 🙂 قولي بتحب تتفرج على إيه؟ (بودكاست؟ تاريخ؟ علوم؟ كوميديا؟ …) وأنا هحفظه وأختارلك على أساسه.' };
   // A few topics each time, so it's not always the same: one of theirs, one learned from what they watch.
   var taste = topic ? null : safe(function () { return nova.storage.get('taste'); }, null);
   var learned = taste && taste.topics ? taste.topics.filter(function (x) { return !disliked(x); }).sort(function () { return Math.random() - 0.5; }) : [];
@@ -153,7 +165,7 @@ function refill(minutes, force) {
   var st = safe(function () { return nova.storage.get('stash'); }, null);
   if (!force && st && st.picks && st.picks.length >= 3 && st.minutes === minutes && st.key === tasteKey() && nova.now() - st.at < STASH_HOURS * 3600000) return st;
   var r = pick(minutes);
-  if (r.error) return st && st.picks && st.picks.length ? st : r;
+  if (r.error || r.ask) return st && st.picks && st.picks.length && !r.ask ? st : r;
   st = { at: nova.now(), minutes: minutes, picks: r.picks, key: tasteKey() };
   nova.storage.set('stash', st);
   return st;
@@ -174,15 +186,18 @@ function cards(list) {
 }
 
 function suggest(a) {
+  freshStart();
   var minutes = parseInt(a.minutes, 10) || parseInt(setting('minutes', '20'), 10) || 20;
   minutes = Math.max(5, Math.min(minutes, 90));
   var list;
   if (a.topic) {
     var r = pick(minutes, a.topic);
+    if (r.ask) return r.ask;
     if (r.error) return 'Error: ' + r.error;
     list = r.picks.slice(0, 3);
   } else {
     var st = refill(minutes, false);
+    if (st.ask) return st.ask;
     if (st.error) return 'Error: ' + st.error;
     if (String(a.fresh || '') === 'yes' || st.picks.length < 3) {
       // Shown ones are gone from the stash; top it up when it runs low.
@@ -359,6 +374,7 @@ function taste(a) {
 function parseTime(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
 
 function every15() {
+  freshStart();
   safe(function () { sync(); syncSubs(false); learnTaste(); return 1; }, 0);
   var minutes = parseInt(setting('minutes', '20'), 10) || 20;
   var st = safe(function () { return nova.storage.get('stash'); }, null);
