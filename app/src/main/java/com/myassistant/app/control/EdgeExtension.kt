@@ -198,7 +198,7 @@ object EdgeUpdater {
         private set
 
     private const val EDGE = "com.microsoft.emmx.canary"
-    private val MENU = listOf("More options", "المزيد من الخيارات", "خيارات إضافية", "المزيد", "Menu", "القائمة", "Customize and control")
+    private val MENU = listOf("More options", "المزيد من الخيارات", "خيارات إضافية", "المزيد", "Customize and control", "تخصيص Microsoft Edge والتحكم فيه")
     private val SETTINGS = listOf("Settings", "الإعدادات")
     private val DEV = listOf("Developer options", "خيارات المطور", "خيارات المطوّر", "خيارات المطورين")
     private val CRX = listOf("Extension install by crx", "install by crx", "crx")
@@ -262,9 +262,39 @@ object EdgeUpdater {
         } finally { running = false }
     }
 
-    private suspend fun tapAny(s: ScreenService, words: List<String>): Boolean {
-        for (w in words) { val n = s.findByText(w) ?: continue; if (s.tap(n)) { s.waitIdle(250, 300, 2500); return true } }
+    /** Every node on screen (to look things up by view id or exact label). */
+    private fun nodes(s: ScreenService): List<android.view.accessibility.AccessibilityNodeInfo> {
+        val out = ArrayList<android.view.accessibility.AccessibilityNodeInfo>()
+        fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, d: Int) {
+            if (n == null || d > 30 || out.size > 400) return
+            out += n
+            for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
+        }
+        walk(s.rootInActiveWindow, 0)
+        return out
+    }
+
+    /** Exact labels only (a "contains" match picked the profile button for "Menu" = "Account menu"). */
+    private suspend fun tapAny(s: ScreenService, words: List<String>, exact: Boolean = true): Boolean {
+        val all = nodes(s)
+        for (w in words) {
+            val n = all.firstOrNull { s.label(it).equals(w, true) }
+                ?: if (!exact) all.firstOrNull { s.label(it).contains(w, true) } else null
+            if (n != null && s.tap(n)) { s.waitIdle(250, 300, 2500); return true }
+        }
         return false
+    }
+
+    /** Edge's ⋯ button: by its view id first, then by its exact name — never the profile/account button. */
+    private suspend fun tapMenu(s: ScreenService): Boolean {
+        val all = nodes(s)
+        val byId = all.firstOrNull { (it.viewIdResourceName ?: "").let { id -> id.endsWith(":id/menu_button") || id.endsWith(":id/menu_button_wrapper") } }
+        if (byId != null && s.tap(byId)) { s.waitIdle(250, 300, 2500); return true }
+        val profile = Regex("(account|profile|حساب|ملف|بروفايل|signed in|مسجل)", RegexOption.IGNORE_CASE)
+        val n = all.firstOrNull { val l = s.label(it); MENU.any { m -> l.equals(m, true) } && !profile.containsMatchIn(l) } ?: return false
+        if (!s.tap(n)) return false
+        s.waitIdle(250, 300, 2500)
+        return true
     }
 
     /** Edge Canary → Settings → Developer options → "Extension install by crx" (tapped). */
@@ -277,12 +307,16 @@ object EdgeUpdater {
         if (!direct) {
             ctx.startActivity(open)
             kotlinx.coroutines.delay(1800); s.waitIdle(300, 400, 3000)
-            if (!tapAny(s, MENU)) return false
-            if (!tapAny(s, SETTINGS)) return false
+            if (!tapMenu(s)) return false
+            // If a profile/account screen opened instead, go back and try once more.
+            if (!tapAny(s, SETTINGS)) {
+                s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); s.waitIdle()
+                if (!tapMenu(s) || !tapAny(s, SETTINGS)) return false
+            }
         } else { kotlinx.coroutines.delay(1200); s.waitIdle(300, 400, 3000) }
         repeat(8) {
             if (tapAny(s, DEV)) {
-                repeat(4) { if (tapAny(s, CRX)) return true; s.scroll(true); s.waitIdle() }
+                repeat(4) { if (tapAny(s, CRX.take(2)) || tapAny(s, listOf("crx"), exact = false)) return true; s.scroll(true); s.waitIdle() }
                 return false
             }
             s.scroll(true); s.waitIdle()
