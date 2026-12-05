@@ -234,8 +234,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            error = e.message ?: "حصل خطأ"
+        } catch (e: Throwable) {
+            // Never let a bug in one answer close the app.
+            error = (e.message ?: e.javaClass.simpleName).ifBlank { "حصل خطأ" }
         } finally {
             busy = false
             streaming = ""

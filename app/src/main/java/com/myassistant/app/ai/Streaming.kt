@@ -20,9 +20,11 @@ class StreamSink(val onText: (String) -> Unit) : AbstractCoroutineContextElement
 }
 
 /** Marks the one model call whose answer the user sees (the agent's main loop), so side calls don't stream. */
-object StreamNow : AbstractCoroutineContextElement(StreamNow), CoroutineContext.Key<StreamNow>
+// (Its key must be a separate object: an object can't be its own key — it crashes when first used.)
+object StreamNow : AbstractCoroutineContextElement(StreamNowKey)
+object StreamNowKey : CoroutineContext.Key<StreamNow>
 
-suspend fun streamSink(): StreamSink? = currentCoroutineContext().let { c -> if (c[StreamNow] != null) c[StreamSink] else null }
+suspend fun streamSink(): StreamSink? = currentCoroutineContext().let { c -> if (c[StreamNowKey] != null) c[StreamSink] else null }
 
 /** Throttles updates so the screen isn't redrawn for every word. */
 class TextPump(private val sink: StreamSink) {
