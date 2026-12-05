@@ -55,15 +55,24 @@ class MainActivity : ComponentActivity() {
         if (listen) vm.listenRequest++
         if (intent?.getBooleanExtra("open_chats", false) == true) vm.screen = com.myassistant.app.ui.Screen.Chats
         intent?.getStringExtra("open_screen")?.let { com.myassistant.app.ui.UiRequests.open(it) }
-        if (intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) {
+        if ((intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) &&
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             shared(intent)
             intent.action = null
         }
         intent?.getStringExtra(EXTRA_ASK)?.takeIf { it.isNotBlank() }?.let { ask ->
             intent.removeExtra(EXTRA_ASK)
-            vm.screen = com.myassistant.app.ui.Screen.Chat
-            vm.newChat()
-            vm.send(ask)
+            // Android hands the same intent back when Nova is reopened from recents or restarts: do each ask only once.
+            val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+            val token = intent.getLongExtra(EXTRA_ASK_TOKEN, 0L)
+            val prefs = getSharedPreferences("main_activity", MODE_PRIVATE)
+            val fresh = token != 0L && token != prefs.getLong("last_ask", 0L) && System.currentTimeMillis() - token < 2 * 60_000
+            if (!fromRecents && fresh) {
+                prefs.edit().putLong("last_ask", token).apply()
+                vm.screen = com.myassistant.app.ui.Screen.Chat
+                vm.newChat()
+                vm.send(ask)
+            }
         }
     }
 
@@ -92,5 +101,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_LISTEN = "listen"
         /** Text Nova sends in a new chat as if the user typed it (e.g. the Edge extension asking for its update). */
         const val EXTRA_ASK = "ask"
+        /** When the ask was made (it's done once, and only if it's fresh). */
+        const val EXTRA_ASK_TOKEN = "ask_token"
     }
 }

@@ -249,7 +249,7 @@ fun ChatScreen(vm: AppViewModel) {
                 listening = listen.listening,
                 level = listen.level,
                 speaking = speaking,
-                onSend = { vm.send(input); input = ""; sendFlashKey++ },
+                onSend = { val wasBusy = vm.busy; vm.send(input); if (!wasBusy) { input = ""; sendFlashKey++ } },
                 hasFiles = vm.attachments.isNotEmpty(),
                 sendFlashKey = sendFlashKey,
                 onStop = { vm.stop() },

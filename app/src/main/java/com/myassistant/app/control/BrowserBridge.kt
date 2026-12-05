@@ -176,6 +176,7 @@ object BrowserBridge {
         val i = android.content.Intent(app, com.myassistant.app.MainActivity::class.java)
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
             .putExtra(com.myassistant.app.MainActivity.EXTRA_ASK, "حدّث إضافة Edge لنسخة $bundled (أنا طالب ده من زرار التحديث في الإضافة)")
+            .putExtra(com.myassistant.app.MainActivity.EXTRA_ASK_TOKEN, System.currentTimeMillis())
         val ok = runCatching { app.startActivity(i) }.isSuccess || runCatching {
             com.myassistant.app.terminal.Termux.notifyDone(app, "تحديث إضافة Edge", "افتح نوفا وقوله: «حدّث إضافة Edge».")
         }.isSuccess

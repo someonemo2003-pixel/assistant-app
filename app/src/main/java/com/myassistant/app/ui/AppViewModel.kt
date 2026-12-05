@@ -172,7 +172,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun send(text: String, spoken: Boolean = false) {
         val t = text.trim()
         val files = attachments.toList()
-        if ((t.isEmpty() && files.isEmpty()) || busy) return
+        if (t.isEmpty() && files.isEmpty()) return
+        if (busy) { notice = "نوفا لسه شغال على اللي قبلها — استنى يخلص أو دوس ⏹ وابعت تاني"; return }
         if (t.startsWith("/") && files.isEmpty()) { runCommand(t); return }
         if (!spoken) stopVoice()
         val startIndex = messages.size
