@@ -256,6 +256,41 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { runCatching { graph.chats.deleteMessages(gone) } }
     }
 
+    /** ⚡ quick actions: a tool straight away (no AI in between), a message to Nova, or a /command. */
+    fun quick(q: QuickAction) {
+        q.command?.let { runCommand(it); return }
+        q.ask?.let { send(it); return }
+        val name = q.tool ?: return
+        if (busy) { notice = "نوفا لسه شغال على اللي قبلها"; return }
+        val tool = graph.tools[name] ?: run { notice = "«${q.label}» مش متاح (الموديول بتاعه مقفول؟)"; return }
+        job = viewModelScope.launch {
+            busy = true
+            streaming = ""
+            com.myassistant.app.agent.AgentStatus.start()
+            com.myassistant.app.agent.AgentStatus.set(q.label + "…")
+            try {
+                val convId = currentConversation ?: withContext(Dispatchers.IO) { graph.chats.newConversation(q.label) }.also { currentConversation = it }
+                val u = ChatMessage(role = Role.USER, text = q.emoji + " " + q.label)
+                messages += u
+                persist(convId, u)
+                val r = runCatching { withContext(Dispatchers.IO) { tool.execute(org.json.JSONObject(), graph.toolContext) } }
+                    .getOrElse { "Error: ${it.message}" }
+                val text = if (r.startsWith("Error")) "مقدرتش: ${r.removePrefix("Error:").trim()}"
+                    else r.removePrefix("Tell the user:").removePrefix("Tell the user (Arabic):").trim()
+                val m = ChatMessage(role = Role.ASSISTANT, text = text, providerName = "⚡ ${q.label}")
+                messages += m
+                persist(convId, m)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                error = e.message ?: "حصل خطأ"
+            } finally {
+                busy = false
+                com.myassistant.app.agent.AgentStatus.done()
+            }
+        }
+    }
+
     /** ↻ under the last answer: Nova answers the last message again. */
     fun regenerate() {
         if (busy) return

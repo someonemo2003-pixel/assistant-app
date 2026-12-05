@@ -42,6 +42,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.MoreVert
@@ -690,6 +691,20 @@ private fun InputBar(
                 ),
             )
             if (!busy && !ready) {
+                // ⚡ Quick actions (instead of typing /commands).
+                Box {
+                    var quick by remember { mutableStateOf(false) }
+                    IconButton(onClick = { quick = true }) { Icon(Icons.Filled.Bolt, "اختصارات سريعة", tint = MaterialTheme.colorScheme.onSurface) }
+                    DropdownMenu(expanded = quick, onDismissRequest = { quick = false }) {
+                        QUICK_ACTIONS.forEach { q ->
+                            DropdownMenuItem(
+                                text = { Text(q.label) },
+                                leadingIcon = { Text(q.emoji) },
+                                onClick = { quick = false; if (q.id == "strict") strict = true else vm.quick(q) },
+                            )
+                        }
+                    }
+                }
                 IconButton(onClick = onMic) {
                     Icon(if (listening || speaking) Icons.Filled.Close else Icons.Filled.Mic, "اتكلم مع Nova",
                         tint = MaterialTheme.colorScheme.onSurface)

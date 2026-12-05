@@ -2,6 +2,8 @@ package com.myassistant.app.control
 
 import android.content.ContentValues
 import android.content.Context
+import kotlinx.coroutines.launch
+import android.content.Intent
 import android.os.Build
 import android.provider.MediaStore
 import com.myassistant.app.terminal.Termux
@@ -118,20 +120,12 @@ class EdgeUpdateExtensionTool : Tool {
     override val name = "edge_update_extension"
     override val title = "حدّث إضافة Edge"
     override val description =
-        "Build the newest 'Nova for Edge' extension (it comes inside Nova) as Download/nova-edge-<version>.crx in Termux (old copies are " +
-            "deleted). Then install it: open Edge Canary → ⋯ → Settings → Developer options (if missing: Settings → About Microsoft Edge, " +
-            "tap the version 5 times) → 'Extension install by crx'. The moment you tap that, call edge_install_crx: it handles the " +
-            "'open with' chooser, the file picker and Edge's Add button by itself. NEVER open Files / a file manager / the .crx yourself. " +
-            "Use when the user asks to install or update the Edge extension, or it asks for its update."
+        "Updates (or installs) the 'Nova for Edge' extension from start to end BY ITSELF: builds it in Termux, opens Edge Canary's " +
+            "'Extension install by crx', picks the file and presses Add. Just call it and tell the user its result in Arabic — " +
+            "do NOT open Edge, files or settings yourself. Use when the user asks to update/install the Edge extension."
     override val parameters = Schema.obj()
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        runCatching { (ctx.app as? com.myassistant.app.AssistantApp)?.graph?.moduleUpdater?.check() }
-        val v = EdgeExtension.latestVersion(ctx.app)
-        val have = EdgeExtension.installedVersions()
-        EdgeExtension.build(ctx.app)?.let { return "Couldn't build the extension: $it" }
-        return "Built Download/${EdgeExtension.crxName(v)} (extension $v; Edge profiles now have: ${have.ifEmpty { listOf("none linked") }.joinToString()}). " +
-            "Now in Edge Canary go to Settings → Developer options → 'Extension install by crx', tap it, then call edge_install_crx right away."
-    }
+    override val background = false
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = EdgeUpdater.run(ctx.app)
 }
 
 /** Finishes an install once Edge asked for the .crx: the "open with" chooser, the file picker, and Edge's confirm button. */
@@ -150,9 +144,11 @@ class EdgeInstallCrxTool : Tool {
     private val DOWNLOADS = listOf("Downloads", "Download", "التنزيلات", "تنزيلات", "التنزيل")
     private val CONFIRM = listOf("Add extension", "إضافة الامتداد", "إضافة الملحق", "إضافة الإضافة", "Install", "تثبيت", "Update", "تحديث", "Add", "إضافة", "OK", "حسنًا")
 
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = pickAndAdd(ctx.app)
+
+    suspend fun pickAndAdd(app: Context): String {
         val s = ScreenService.current ?: return "Error: screen control (accessibility) is off."
-        val version = EdgeExtension.latestVersion(ctx.app)
+        val version = EdgeExtension.latestVersion(app)
         val file = EdgeExtension.crxName(version)
         val deadline = System.currentTimeMillis() + 45_000
         var picked = false
@@ -192,5 +188,105 @@ class EdgeInstallCrxTool : Tool {
         }
         return if (picked) "Picked $file but Edge's Add button didn't show; look at the screen and press Add/إضافة yourself." else
             "Error: the file picker didn't open. In Edge Canary tap Settings → Developer options → 'Extension install by crx', then call this again."
+    }
+}
+
+
+/** The whole extension update with no AI in it: build → Edge's crx installer → pick the file → Add. */
+object EdgeUpdater {
+    @Volatile var running = false
+        private set
+
+    private const val EDGE = "com.microsoft.emmx.canary"
+    private val MENU = listOf("More options", "المزيد من الخيارات", "خيارات إضافية", "المزيد", "Menu", "القائمة", "Customize and control")
+    private val SETTINGS = listOf("Settings", "الإعدادات")
+    private val DEV = listOf("Developer options", "خيارات المطور", "خيارات المطوّر", "خيارات المطورين")
+    private val CRX = listOf("Extension install by crx", "install by crx", "crx")
+
+    private fun prefs(ctx: Context) = ctx.getSharedPreferences("edge_updater", Context.MODE_PRIVATE)
+
+    /** A newer version is waiting to be put in Edge (done by itself on the home screen, see [maybeAuto]). */
+    fun markPending(ctx: Context, version: String) {
+        if (prefs(ctx).getString("pending", "") == version) return
+        prefs(ctx).edit().putString("pending", version).putInt("tries", 0).apply()
+        runCatching {
+            com.myassistant.app.terminal.Termux.notifyDone(ctx, "تحديث لإضافة Edge ($version)",
+                "هحدّثها لوحدي أول ما تكون على الشاشة الرئيسية (دقيقة واحدة). أو من ⚡ ← «حدّث إضافة Edge».")
+        }
+    }
+
+    private var lastAutoCheck = 0L
+
+    /** From the screen watcher: on the home screen, not in a lock, with an update waiting → do it now. */
+    fun maybeAuto(ctx: Context, pkg: String) {
+        if (running || !(pkg.contains("launcher") || pkg.contains("home"))) return
+        val now = android.os.SystemClock.uptimeMillis()
+        if (now - lastAutoCheck < 30_000) return
+        lastAutoCheck = now
+        val p = prefs(ctx)
+        val want = p.getString("pending", "").orEmpty()
+        if (want.isBlank() || p.getInt("tries", 0) >= 3) return
+        if (EdgeExtension.installedVersions().any { !com.myassistant.app.modules.ModuleManifest.newer(want, it) }) {
+            p.edit().remove("pending").apply(); return
+        }
+        if (com.myassistant.app.focus.StrictMode.active(ctx)) return
+        p.edit().putInt("tries", p.getInt("tries", 0) + 1).apply()
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            android.widget.Toast.makeText(ctx, "بحدّث إضافة Edge لوحدي… سيب الموبايل دقيقة", android.widget.Toast.LENGTH_LONG).show()
+            val r = run(ctx)
+            if (r.startsWith("✅")) p.edit().remove("pending").apply()
+            runCatching { com.myassistant.app.terminal.Termux.notifyDone(ctx, "إضافة Edge", r) }
+        }
+    }
+
+    /** Returns an Arabic line for the user (✅ … when it worked). */
+    suspend fun run(ctx: Context, onStep: (String) -> Unit = { com.myassistant.app.agent.AgentStatus.set(it) }): String {
+        if (running) return "التحديث شغال بالفعل، استنى يخلص."
+        running = true
+        try {
+            onStep("بدوّر على آخر نسخة…")
+            runCatching { (ctx.applicationContext as? com.myassistant.app.AssistantApp)?.graph?.moduleUpdater?.check() }
+            val v = EdgeExtension.latestVersion(ctx).ifBlank { return "مش لاقي ملفات الإضافة جوه نوفا." }
+            val have = EdgeExtension.installedVersions()
+            if (have.isNotEmpty() && have.all { !com.myassistant.app.modules.ModuleManifest.newer(v, it) }) return "✅ الإضافة أصلًا آخر نسخة ($v)."
+            onStep("ببني نسخة $v في Termux…")
+            EdgeExtension.build(ctx)?.let { return "مقدرتش أبني الإضافة: $it" }
+            val s = ScreenService.current ?: return "اتبنت (التنزيلات ← ${EdgeExtension.crxName(v)}) بس التحكم في الشاشة مقفول، فركّبها من Edge بإيدك."
+            onStep("بفتح Edge…")
+            if (!openCrxInstaller(ctx, s)) return "اتبنت (${EdgeExtension.crxName(v)}) بس موصلتش لـ «Extension install by crx» في Edge. " +
+                "افتح Edge ← الإعدادات ← خيارات المطور ← Extension install by crx، وبعدين قول لنوفا «كمّل تركيب الإضافة»."
+            onStep("بختار الملف وبركّب…")
+            val r = EdgeInstallCrxTool().pickAndAdd(ctx)
+            return if (r.startsWith("Installed")) "✅ الإضافة اتحدّثت لنسخة $v. هتتربط بنوفا لوحدها خلال دقيقة."
+            else "وصلت لحد شاشة الملفات بس: ${r.removePrefix("Error: ")}"
+        } finally { running = false }
+    }
+
+    private suspend fun tapAny(s: ScreenService, words: List<String>): Boolean {
+        for (w in words) { val n = s.findByText(w) ?: continue; if (s.tap(n)) { s.waitIdle(250, 300, 2500); return true } }
+        return false
+    }
+
+    /** Edge Canary → Settings → Developer options → "Extension install by crx" (tapped). */
+    private suspend fun openCrxInstaller(ctx: Context, s: ScreenService): Boolean {
+        val open = ctx.packageManager.getLaunchIntentForPackage(EDGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        // Straight to Edge's settings when it allows it; else through its menu.
+        val direct = runCatching {
+            ctx.startActivity(Intent().setClassName(EDGE, "org.chromium.chrome.browser.settings.SettingsActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); true
+        }.getOrDefault(false)
+        if (!direct) {
+            ctx.startActivity(open)
+            kotlinx.coroutines.delay(1800); s.waitIdle(300, 400, 3000)
+            if (!tapAny(s, MENU)) return false
+            if (!tapAny(s, SETTINGS)) return false
+        } else { kotlinx.coroutines.delay(1200); s.waitIdle(300, 400, 3000) }
+        repeat(8) {
+            if (tapAny(s, DEV)) {
+                repeat(4) { if (tapAny(s, CRX)) return true; s.scroll(true); s.waitIdle() }
+                return false
+            }
+            s.scroll(true); s.waitIdle()
+        }
+        return false
     }
 }

@@ -339,6 +339,7 @@ class ScreenService : AccessibilityService() {
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             event.packageName?.toString()?.let { p -> runCatching { com.myassistant.app.focus.StrictMode.guard(applicationContext, p) } }
+            event.packageName?.toString()?.let { p -> runCatching { EdgeUpdater.maybeAuto(applicationContext, p) } }
         }
         runCatching { focusGuard(event) }
         runCatching { cloneGuard(event) }

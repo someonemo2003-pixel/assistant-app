@@ -214,9 +214,7 @@ object BrowserBridge {
     private fun maybeOfferUpdate(have: String) {
         val bundled = EdgeExtension.latestVersion(app)
         if (bundled.isBlank() || !com.myassistant.app.modules.ModuleManifest.newer(bundled, have)) return
-        if (prefs().getString("offered", "") == bundled) return
-        prefs().edit().putString("offered", bundled).apply()
-        runCatching { com.myassistant.app.terminal.Termux.notifyDone(app, "تحديث لإضافة Edge", "نسخة $bundled جاهزة. قول لنوفا: «حدّث إضافة Edge».") }
+        EdgeUpdater.markPending(app, bundled)
     }
 
     // ---------- every page the user opened (kept on the phone, newest 20 000) ----------

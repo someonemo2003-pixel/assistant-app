@@ -369,3 +369,18 @@ fun StrictModeDialog(onDismiss: () -> Unit) {
         dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("إلغاء") } },
     )
 }
+
+
+/** One tap instead of typing: a tool run directly ([tool]), or a message to Nova ([ask]). */
+data class QuickAction(val id: String, val emoji: String, val label: String, val tool: String? = null, val ask: String? = null, val command: String? = null)
+
+val QUICK_ACTIONS = listOf(
+    QuickAction("edge", "🧩", "حدّث إضافة Edge", tool = "edge_update_extension"),
+    QuickAction("strict", "🔒", "الوضع الحازم"),
+    QuickAction("watch", "🎬", "أتفرج على إيه", tool = "watch_suggestions"),
+    QuickAction("week", "📊", "تقرير وقتي الأسبوع ده", ask = "اعملي تقرير وقتي الأسبوع ده في ملف"),
+    QuickAction("history", "📺", "اتفرجت على إيه الأسبوع ده", ask = "اتفرجت على إيه الأسبوع ده؟"),
+    QuickAction("pair", "🔑", "كود ربط Edge", tool = "edge_pair_code"),
+    QuickAction("diag", "🩺", "تشخيص نوفا (ملف)", ask = "اعمل تشخيص لنوفا"),
+    QuickAction("backup", "💾", "نسخة احتياطية", command = "/backup"),
+)

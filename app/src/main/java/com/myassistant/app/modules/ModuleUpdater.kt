@@ -118,6 +118,7 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
         val cur = com.myassistant.app.control.EdgeExtension.downloadedDir(context)
         cur.deleteRecursively()
         tmp.renameTo(cur)
+        com.myassistant.app.control.EdgeUpdater.markPending(context, version)
     }
 
     /** Back to the previous version; that bad version won't be installed again. */
