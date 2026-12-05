@@ -55,13 +55,31 @@ function blockedChannels() {
 
 function norm(s) { return String(s || '').toLowerCase().replace(/^@/, '').trim(); }
 
+function listOf(v) { if (typeof v === 'string') { try { v = JSON.parse(v); } catch (e) { v = v ? v.split(/[,،\n]/) : []; } } return (v || []).map(function (x) { return String(x).trim(); }).filter(Boolean); }
+function likes() { return listOf(safe(function () { return nova.storage.get('likes'); }, [])); }
+function dislikes() { return listOf(safe(function () { return nova.storage.get('dislikes'); }, [])); }
+function isNight() { var h = new Date(nova.now()).getHours(); return setting('night', true) !== false && (h >= 19 || h < 4); }
+function disliked(text) {
+  var t = norm(text);
+  return dislikes().some(function (d) { var w = norm(d).replace(/^(ال)/, ''); return w.length > 1 && t.indexOf(w) >= 0; });
+}
+/** What the current picks depend on: when it changes, the ready picks are thrown away. */
+var OLD_DEFAULT = ['برمجة وتطوير تطبيقات', 'هندسة مدنية وخرسانة', 'تلاوة قرآن', 'علوم ومعرفة عامة'];
+var NEW_DEFAULT = ['بودكاست عربي', 'الدحيح', 'تاريخ وحضارات', 'وثائقيات', 'علوم مبسطة', 'قصص وحكايات'];
+/** The interests from the settings (the old ready-made list I put there first was wrong for him: replaced). */
+function interestsSetting() {
+  var v = listOf(setting('interests', NEW_DEFAULT));
+  return JSON.stringify(v) === JSON.stringify(OLD_DEFAULT) ? NEW_DEFAULT : v;
+}
+function tasteKey() { return JSON.stringify([interestsSetting(), likes(), dislikes(), isNight() ? 'n' : 'd']); }
+
 function pick(minutes, topic) {
-  var interests = topic ? [String(topic)] : (setting('interests', []) || []);
-  if (typeof interests === 'string') interests = safe(function () { return JSON.parse(interests); }, [interests]);
+  var interests = topic ? [String(topic)] : interestsSetting().concat(likes());
+  interests = interests.filter(function (x, i, a) { return a.indexOf(x) === i && (topic || !disliked(x)); });
   if (!interests.length) return { error: 'No interests set. Ask the user what they like to watch, or tell them to add interests in the module settings.' };
   // A few topics each time, so it's not always the same: one of theirs, one learned from what they watch.
   var taste = topic ? null : safe(function () { return nova.storage.get('taste'); }, null);
-  var learned = taste && taste.topics ? taste.topics.slice().sort(function () { return Math.random() - 0.5; }) : [];
+  var learned = taste && taste.topics ? taste.topics.filter(function (x) { return !disliked(x); }).sort(function () { return Math.random() - 0.5; }) : [];
   var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : (learned.length ? 1 : 2));
   if (learned.length) shuffled.push(learned[0]);
   var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
@@ -76,6 +94,7 @@ function pick(minutes, topic) {
     search(q, minutes).forEach(function (v) {
       if (v.secs < 120 || v.secs > minutes * 60 * 1.5) return; // no Shorts, nothing far too long
       if (seen.indexOf(v.id) >= 0 || exIds.indexOf(v.id) >= 0 || exChannels.indexOf(norm(v.channel)) >= 0) return;
+      if (disliked(v.title + ' ' + v.channel)) return;
       if (/\bai[\s-]*(generated|made|animation|animated|voiceover|story|stories|movie|film|cartoon)\b|#ai(art|video|generated|animation|story)\b|made with (ai|sora|veo)|(?:بصوت|صوت|قصة|قصص|فيلم|رسوم|انيميشن|مصنوع|منشأ|مولد)[^.]{0,12}(?:بال)?ذكاء (?:الا?صطناعي|الصناعي)/i.test(v.title)) return;
       if (blocked.some(function (b) { return (b.handle && norm(b.handle) === norm(v.handle)) || (b.id && b.id === v.channelId) || (b.name && norm(b.name) === norm(v.channel)); })) return;
       if (!cands.some(function (c) { return c.id === v.id; })) { v.topic = q; cands.push(v); }
@@ -89,11 +108,15 @@ function pick(minutes, topic) {
       length: v.length, secs: v.secs, views: v.views || '', age: v.age || '', url: v.url, topic: 'from a channel they subscribe to' });
   });
   if (!cands.length) return { error: 'YouTube search returned nothing usable right now. Try again later or another topic.' };
-  var likes = safe(function () { return nova.storage.get('feedback'); }, []) || [];
+  var fb = safe(function () { return nova.storage.get('feedback'); }, []) || [];
   var avoid = setting('avoid', '');
   var list = cands.slice(0, 30).map(function (v, i) { return (i + 1) + ') ' + v.title + ' — ' + v.channel + ' (' + v.length + ', ' + v.views + ', ' + v.age + ') [' + v.topic + ']'; }).join('\n');
   var answer = String(nova.ai.ask(
-    'Pick the 6 most worthwhile videos for the user from this list: real learning or genuine value, good quality channels, ' +
+    (isNight() ? 'It is NIGHT: they want to relax with something worthwhile — podcasts, storytelling, documentaries, history and civilizations, ' +
+      'Dahih-style popular science. NO lessons, tutorials, courses, lectures or study material now.\n' : '') +
+    (dislikes().length ? 'They are NOT interested in: ' + dislikes().join(', ') + ' — skip anything about these.\n' : '') +
+    (likes().length ? 'They said they like: ' + likes().join(', ') + '.\n' : '') +
+    'Pick the 6 most worthwhile videos for the user from this list: genuine value, good quality channels, ' +
     'nothing clickbait, gossip, pranks or brain-rot, and NOTHING made by AI (AI-generated pictures/animation, AI voice narration, faceless AI channels)' + (avoid ? ', and nothing like: ' + avoid : '') + '. Mix topics if you can.\n' +
     (function () {
       var cs = channelStats(30);
@@ -108,7 +131,7 @@ function pick(minutes, topic) {
         '. New videos from these (marked "from a channel they subscribe to") are welcome when they are worthwhile.\n' : '';
     })() +
     (ex.length ? 'Videos they REJECTED, with their reasons (avoid anything similar):\n' + ex.slice(-20).map(function (e) { return '- ' + e.title + ' — ' + e.channel + (e.reason ? ' (' + e.reason + ')' : ''); }).join('\n') + '\n' : '') +
-    (likes.length ? 'What they liked / disliked before:\n' + likes.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
+    (fb.length ? 'What they liked / disliked before:\n' + fb.slice(-15).map(function (f) { return (f.liked ? '+ ' : '- ') + f.video + (f.why ? ' (' + f.why + ')' : ''); }).join('\n') + '\n' : '') +
     '\nVIDEOS:\n' + list + '\n\nAnswer up to 6 lines, best first: number | one short reason in Egyptian Arabic why it is worth their time.',
     { fast: true }
   ) || '');
@@ -128,10 +151,10 @@ var STASH_HOURS = 8;
 /** Picks are made ahead of time (every15), so asking is instant. */
 function refill(minutes, force) {
   var st = safe(function () { return nova.storage.get('stash'); }, null);
-  if (!force && st && st.picks && st.picks.length >= 3 && st.minutes === minutes && nova.now() - st.at < STASH_HOURS * 3600000) return st;
+  if (!force && st && st.picks && st.picks.length >= 3 && st.minutes === minutes && st.key === tasteKey() && nova.now() - st.at < STASH_HOURS * 3600000) return st;
   var r = pick(minutes);
   if (r.error) return st && st.picks && st.picks.length ? st : r;
-  st = { at: nova.now(), minutes: minutes, picks: r.picks };
+  st = { at: nova.now(), minutes: minutes, picks: r.picks, key: tasteKey() };
   nova.storage.set('stash', st);
   return st;
 }
@@ -316,13 +339,30 @@ function subscriptions() {
   });
 }
 
+/** "مش مهتم بالبرمجة" / "بحب البودكاست": changes the next picks right away. */
+function taste(a) {
+  if (/^(y|yes|true|1|اه|ايوه)/i.test(String(a.reset || ''))) { nova.storage.set('likes', []); nova.storage.set('dislikes', []); nova.storage.set('stash', null); return 'نسيت كل اللي قلته عن ذوقك.'; }
+  var add = function (k, v, other) {
+    var cur = listOf(nova.storage.get(k)), opp = listOf(nova.storage.get(other));
+    listOf(v).forEach(function (x) { if (cur.indexOf(x) < 0) cur.push(x); opp = opp.filter(function (o) { return norm(o) !== norm(x); }); });
+    nova.storage.set(k, cur.slice(-40)); nova.storage.set(other, opp);
+  };
+  if (a.likes) add('likes', a.likes, 'dislikes');
+  if (a.dislikes) add('dislikes', a.dislikes, 'likes');
+  // Taste learned from watching shouldn't bring back what they just refused.
+  var t = safe(function () { return nova.storage.get('taste'); }, null);
+  if (t && t.topics) { t.topics = t.topics.filter(function (x) { return !disliked(x); }); nova.storage.set('taste', t); }
+  nova.storage.set('stash', null);
+  return 'تمام. ' + (likes().length ? 'بتحب: ' + likes().join('، ') + '. ' : '') + (dislikes().length ? 'مش عايز: ' + dislikes().join('، ') + '.' : '');
+}
+
 function parseTime(t) { var m = /^(\d{1,2})[:.](\d{2})/.exec(String(t || '')); return m ? +m[1] * 60 + +m[2] : null; }
 
 function every15() {
   safe(function () { sync(); syncSubs(false); learnTaste(); return 1; }, 0);
   var minutes = parseInt(setting('minutes', '20'), 10) || 20;
   var st = safe(function () { return nova.storage.get('stash'); }, null);
-  if (!st || !st.picks || st.picks.length < 3 || st.minutes !== minutes || nova.now() - st.at > STASH_HOURS * 3600000) {
+  if (!st || !st.picks || st.picks.length < 3 || st.minutes !== minutes || st.key !== tasteKey() || nova.now() - st.at > STASH_HOURS * 3600000) {
     var last = safe(function () { return nova.storage.get('refill_try'); }, 0) || 0;
     if (nova.now() - last > 45 * 60000) { nova.storage.set('refill_try', nova.now()); refill(minutes, true); }
   }
@@ -348,6 +388,8 @@ function statusText() {
   if (subsN) lines.push('مشترك في ' + subsN + ' قناة');
   var tst = safe(function () { return nova.storage.get('taste'); }, null);
   if (tst && tst.topics && tst.topics.length) lines.push('اتعلم إنك بتحب: ' + tst.topics.slice(0, 4).join('، '));
+  if (likes().length) lines.push('قلت إنك بتحب: ' + likes().join('، '));
+  if (dislikes().length) lines.push('مش عايز: ' + dislikes().join('، '));
   if (last && last.picks && last.picks.length) {
     lines.push('آخر اختيارات:');
     last.picks.forEach(function (p, i) { lines.push((i + 1) + '. ' + p.title + ' (' + p.length + ')'); });

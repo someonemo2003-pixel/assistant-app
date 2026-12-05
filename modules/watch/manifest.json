@@ -1,7 +1,7 @@
 {
   "id": "watch",
   "name": "اتفرج على إيه",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "api": 1,
   "description": "نوفا بيختارلك فيديوهات مفيدة على حسب اهتماماتك واللي بتتفرج عليه فعلًا في Edge، بدل ما تدوّر وتتسحب في الاقتراحات. من غير شورتس ولا القنوات المحظورة.",
   "permissions": [
@@ -30,13 +30,15 @@
       "key": "interests",
       "type": "list",
       "label": "اهتماماتك",
-      "help": "اكتب كل حاجة لوحدها. نوفا كمان بيتعلم من اللي بتتفرج عليه في Edge ويضيف عليهم.",
+      "help": "اكتب كل حاجة لوحدها، زي: بودكاست، الدحيح، الحضارة الفرعونية، وثائقيات. ولو قلت لنوفا «مش مهتم بكذا» أو «بحب كذا» بيعدّل اختياراته لوحده.",
       "section": "what",
       "default": [
-        "برمجة وتطوير تطبيقات",
-        "هندسة مدنية وخرسانة",
-        "تلاوة قرآن",
-        "علوم ومعرفة عامة"
+        "بودكاست عربي",
+        "الدحيح",
+        "تاريخ وحضارات",
+        "وثائقيات",
+        "علوم مبسطة",
+        "قصص وحكايات"
       ]
     },
     {
@@ -67,6 +69,14 @@
       "section": "what"
     },
     {
+      "key": "night",
+      "type": "toggle",
+      "label": "بالليل حاجات خفيفة",
+      "help": "بعد 7 بالليل: بودكاست وقصص ووثائقيات، مش دروس وكورسات.",
+      "default": true,
+      "section": "what"
+    },
+    {
       "key": "daily",
       "type": "toggle",
       "label": "ابعتلي اختيارات كل يوم",
@@ -87,7 +97,7 @@
       "every_minutes": 15
     }
   ],
-  "prompt": "When the user wants something to watch, is bored, or asks what to watch on YouTube, call watch_suggestions right away (don't search the web, don't browse). The picks show to the user as cards with a play button, with the exact links: do NOT list them again or write links yourself; just say one short line. If they ask to play / open one (\"شغل التاني\", \"ابعت لينك الأول\"), call watch_open with its number — never guess a link. After they watch, ask in a word if it was good and save it with watch_feedback. Picks are based on what the user actually watches in Edge too (watch_history).",
+  "prompt": "When the user wants something to watch, is bored, or asks what to watch on YouTube, call watch_suggestions right away (don't search the web, don't browse). The picks show to the user as cards with a play button, with the exact links: do NOT list them again or write links yourself; just say one short line. If they ask to play / open one, call watch_open with its number — never guess a link. If they say they're not interested in something or like something (topics, kinds, channels), call watch_taste FIRST, then watch_suggestions again. After they watch, ask in a word if it was good and save it with watch_feedback.",
   "tools": [
     {
       "name": "watch_suggestions",
@@ -164,6 +174,17 @@
       "description": "The YouTube channels the user is subscribed to (from Edge), which ones they actually watch, which they haven't opened in a month (candidates to unsubscribe), and new videos from them.",
       "params": {},
       "function": "subscriptions"
+    },
+    {
+      "name": "watch_taste",
+      "title": "ذوقك في الفيديوهات",
+      "description": "Change what Nova suggests to watch: topics the user likes or is NOT interested in (e.g. 'مش مهتم بالبرمجة', 'بحب البودكاست والدحيح'). Takes effect on the next suggestions.",
+      "params": {
+        "likes": "Comma-separated topics they like (optional)",
+        "dislikes": "Comma-separated topics they don't want (optional)",
+        "reset": "yes to forget all likes/dislikes said in chat"
+      },
+      "function": "taste"
     }
   ],
   "commands": [
