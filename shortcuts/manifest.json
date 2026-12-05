@@ -1,0 +1,46 @@
+{
+  "id": "shortcuts",
+  "name": "أوامر سريعة",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "أوامر مصري جاهزة بتتنفذ في لحظة من غير مودل: الكشاف، الصوت، الإضاءة.",
+  "permissions": ["tools:flashlight", "tools:set_volume", "tools:set_brightness"],
+  "tools": [
+    {
+      "name": "quick_flashlight",
+      "title": "الكشاف",
+      "description": "Turn the flashlight on or off.",
+      "params": { "on": "'true' or 'false'" },
+      "required": ["on"],
+      "function": "flash",
+      "background": true
+    },
+    {
+      "name": "quick_volume",
+      "title": "الصوت",
+      "description": "Set media volume to a percent.",
+      "params": { "percent": "0-100" },
+      "required": ["percent"],
+      "function": "volume",
+      "background": true
+    },
+    {
+      "name": "quick_brightness",
+      "title": "الإضاءة",
+      "description": "Set screen brightness to a percent.",
+      "params": { "percent": "0-100" },
+      "required": ["percent"],
+      "function": "brightness",
+      "background": true
+    }
+  ],
+  "commands": [
+    { "phrases": ["نور الكشاف", "ولع الكشاف", "شغل الكشاف", "افتح الكشاف"], "tool": "quick_flashlight", "args": { "on": "true" } },
+    { "phrases": ["اطفي الكشاف", "اقفل الكشاف", "طفي الكشاف"], "tool": "quick_flashlight", "args": { "on": "false" } },
+    { "phrases": ["وطي الصوت", "صوت واطي"], "tool": "quick_volume", "args": { "percent": "25" } },
+    { "phrases": ["على الصوت", "علي الصوت", "صوت عالي"], "tool": "quick_volume", "args": { "percent": "85" } },
+    { "phrases": ["اسكت الصوت", "اكتم الصوت", "صامت"], "tool": "quick_volume", "args": { "percent": "0" } },
+    { "phrases": ["نور الشاشه", "علي الاضاءه", "على الإضاءة"], "tool": "quick_brightness", "args": { "percent": "90" } },
+    { "phrases": ["وطي الاضاءه", "قلل الاضاءه", "وطي الإضاءة"], "tool": "quick_brightness", "args": { "percent": "20" } }
+  ]
+}

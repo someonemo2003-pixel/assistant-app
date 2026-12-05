@@ -1,0 +1,85 @@
+{
+ "api": 1,
+ "modules": [
+  {
+   "id": "autoreply",
+   "version": "2.2.0",
+   "name": "الرد التلقائي على الواتساب",
+   "files": {
+    "main.js": "00c7dd89652f41f317fb06ea88ebdb9835e420282cce777755b6765b73595f6d",
+    "manifest.json": "c8f7d8d7e04ade512521b0578b99b6121c85768f10f80916c56c9b6a8d4eb83f"
+   }
+  },
+  {
+   "id": "edge",
+   "version": "1.2.1",
+   "name": "متصفح Edge",
+   "files": {
+    "main.js": "bd0f28f2de08d7423478a736622a2cba51a477b8048d8616e1ce967d913c2fb7",
+    "manifest.json": "7ea14fe3d826e1b38406ea0ea1e272e98b2ec73efc3b5324d6f379c19b6e6589"
+   }
+  },
+  {
+   "id": "rates",
+   "version": "1.0.1",
+   "name": "أسعار العملات",
+   "files": {
+    "main.js": "e4c170f5e04599684da3470501859cc9fc1c608f0f24587f4be9c7d2ff24bb85",
+    "manifest.json": "9e5cef5c12bc46df665b0dff1fc13386aa9475ed5a1a611535e7b154aefc38e5"
+   }
+  },
+  {
+   "id": "shortcuts",
+   "version": "1.0.0",
+   "name": "أوامر سريعة",
+   "files": {
+    "main.js": "baf6cfe814bab21ccbcd9e062f6b68a87d385bb2cd407ef66fa053de9be13623",
+    "manifest.json": "2db54ddfe288be3e3436371bc80bd4558e4984db96c210abeb756d7d0dbdd00c"
+   }
+  },
+  {
+   "id": "strict",
+   "version": "1.0.0",
+   "name": "الوضع الحازم",
+   "files": {
+    "main.js": "5f9dbe729b795d94d3a4f171216ba1a36966ced653fac0af61a60f205ef4a587",
+    "manifest.json": "8a8ae12621a4b3a10c7808eddf7f2fbaebf804258c38a01646a1c6dd9fb26433"
+   }
+  },
+  {
+   "id": "watch",
+   "version": "1.4.0",
+   "name": "اتفرج على إيه",
+   "files": {
+    "main.js": "cddf96999fc037e7adfdc7c7dbbf1de90a2748eb5e0d1dac21664982eab9d4dd",
+    "manifest.json": "e4df4a57b446317c918b3e3c407a417534f48a2df1382d470bbf0b7725ed16dd"
+   }
+  },
+  {
+   "id": "weather",
+   "version": "1.0.0",
+   "name": "الطقس",
+   "files": {
+    "main.js": "683e21e05eed8138c6849c6daff148387840b90e9603760e525b514342651fe5",
+    "manifest.json": "cb522e0014a323540e7bb58ad42fc7e1c4b569c00848247fd5f4df8d131d9414"
+   }
+  }
+ ],
+ "extension": {
+  "id": "edge",
+  "version": "2.6.0",
+  "files": {
+   "background.js": "96ef2c1ca6f91fd92ebe6058f6d81536781ca4421d556c9e8a4e4cda6ffabd4c",
+   "blocked.html": "b98ff746a385d1f405ed9ae8c771fff14eebfdae44e063b40b7eee7abca65f98",
+   "blocked.js": "7306b0e08246059adff0ebed8db9282a1c72d21dd20c4c948aea58daa44c9a7a",
+   "icon128.png": "7c06a8b58b5c64c87cdbb67be119297c7bd4cebc98eda58678996e706222ab42",
+   "icon48.png": "7a4cb9bb1e7df35ba8630918c2791a440f3e7595415b068762383d0ac836a00d",
+   "manifest.json": "def880c0a485e0bef79e08a29e0bf67d805bb4e8e943dcbfd1af3127d9f1094f",
+   "popup.html": "5e61714f40d3019900b3a6e1f06700a6263dbd541153533081dbf0a39843d979",
+   "popup.js": "153e24fd7ead0d52e733baff0410c2be1696952818d45245a9638fbc6c86f004",
+   "rules.json": "56cae1449275e187fa8cd6747fd5799cef864e08f8a33e2d75b0a3763870c082",
+   "youtube.css": "e3143afa809bc219ec620eb8a633d0bdb70a04f8f4b002a975b83a09c7feeb64",
+   "youtube.js": "926653ad46b3f87461c1c52e9588a7a87d17ee53c7d7f478c070fa13d62cedee"
+  }
+ }
+}
