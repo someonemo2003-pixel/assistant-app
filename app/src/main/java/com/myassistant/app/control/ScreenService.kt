@@ -234,7 +234,8 @@ class ScreenService : AccessibilityService() {
         val url = texts.firstNotNullOfOrNull { Regex("https?://[^\\s]+").find(it)?.value }
             ?: texts.firstNotNullOfOrNull { t -> Regex("^(?:www\\.)?(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:/\\S*)?$", RegexOption.IGNORE_CASE).find(t.trim())?.value?.let { "https://$it" } }
         val isTelegram = pkg.startsWith("org.telegram") || pkg.contains("challegram")
-        // Elsewhere, only when it looks like a browser (it shows the page's address); Telegram: any page or mini app.
+        // Elsewhere (AI apps included: ChatGPT, Claude, Gemini, Copilot, Perplexity, DeepSeek, Grok …), only when it looks
+        // like a browser (it shows the page's address); Telegram: any page or mini app.
         if (!isTelegram && url == null) return
         lastInAppAt = now
         performGlobalAction(GLOBAL_ACTION_BACK)
@@ -245,8 +246,48 @@ class ScreenService : AccessibilityService() {
         toast("صفحات الويب بتتفتح في Edge Canary بس")
     }
 
+    private var lastCustomTabAt = 0L
+
+    /**
+     * Links from apps (ChatGPT, Claude, Gemini and the rest) often open as a "custom tab": a small Edge page inside
+     * that app, without Nova's extension. Close it and open the same link in Edge Canary itself.
+     */
+    private fun customTabGuard(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        if (pkg != "com.microsoft.emmx.canary") return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
+        val now = SystemClock.uptimeMillis()
+        if (now - lastCustomTabAt < 2500) return
+        val root = rootInActiveWindow ?: return
+        val texts = ArrayList<String>()
+        val descs = ArrayList<String>()
+        fun walk(n: AccessibilityNodeInfo?, depth: Int) {
+            if (n == null || depth > 25) return
+            if (n.className?.toString() == "android.webkit.WebView") return
+            n.text?.toString()?.trim()?.takeIf { it.isNotEmpty() && it.length < 300 }?.let { texts += it }
+            n.contentDescription?.toString()?.trim()?.takeIf { it.isNotEmpty() }?.let { descs += it.lowercase() }
+            n.viewIdResourceName?.let { descs += it.lowercase() }
+            for (i in 0 until n.childCount) walk(n.getChild(i), depth + 1)
+        }
+        walk(root, 0)
+        // A custom tab: a "close tab" button and no tab switcher / address bar of the full browser.
+        // (Chromium ids: a custom tab's bar has "close_button"; the full browser has the tab switcher.)
+        val closeBtn = descs.any { it.endsWith(":id/close_button") || it == "close tab" || it.contains("إغلاق علامة التبويب") }
+        val fullBrowser = descs.any { it.contains("tab_switcher") || it.contains("switch or close tabs") || it.contains("علامات التبويب المفتوحة") }
+        if (!closeBtn || fullBrowser) return
+        val url = texts.firstNotNullOfOrNull { Regex("https?://[^\\s]+").find(it)?.value }
+            ?: texts.firstNotNullOfOrNull { t -> Regex("^(?:www\\.)?(?:[a-z0-9-]+\\.)+[a-z]{2,}(?:/\\S*)?$", RegexOption.IGNORE_CASE).find(t.trim())?.value?.let { "https://$it" } }
+            ?: return
+        lastCustomTabAt = now
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage("com.microsoft.emmx.canary")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+        if (runCatching { startActivity(i) }.isSuccess) toast("اللينك اتفتح في Edge Canary")
+    }
+
     private fun guard(event: AccessibilityEvent) {
         runCatching { privateGuard(event) }
+        runCatching { customTabGuard(event) }
         runCatching { inAppBrowserGuard(event) }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
