@@ -114,8 +114,7 @@ class AppGraph(context: Context) {
         com.myassistant.app.admin.BlockAppTool(), com.myassistant.app.admin.AllowAppForTool(), com.myassistant.app.admin.LockAllowancesTool(), com.myassistant.app.admin.LockProtectionTool(), com.myassistant.app.control.EdgeUpdateExtensionTool(), com.myassistant.app.control.EdgeInstallCrxTool(),
         com.myassistant.app.tools.RoutineSaveTool(), com.myassistant.app.tools.RoutineListTool(), com.myassistant.app.tools.RoutineDeleteTool(),
         com.myassistant.app.tools.NovaDiagnosisTool(), com.myassistant.app.tools.TimeReportTool(),
-        com.myassistant.app.tools.MakeFileTool(), com.myassistant.app.tools.ReadAttachmentTool(),
-        com.myassistant.app.focus.StrictModeTool(), com.myassistant.app.admin.ListBlockedTool(),
+        com.myassistant.app.tools.MakeFileTool(), com.myassistant.app.tools.ReadAttachmentTool(), com.myassistant.app.admin.ListBlockedTool(),
         com.myassistant.app.admin.SuspendAppTool(), com.myassistant.app.admin.LockPhoneTool(), com.myassistant.app.admin.MuteNotificationsTool(),
         com.myassistant.app.terminal.TerminalTool(), com.myassistant.app.terminal.OpenCodePlanTool(), com.myassistant.app.terminal.OpenCodeDoTool(), com.myassistant.app.terminal.OpenCodeModelsTool(),
         com.myassistant.app.settings.AppStatusTool(), com.myassistant.app.settings.ChangeSettingTool(),
@@ -186,6 +185,7 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.focus.Focus.apply(appContext) }
         runCatching { com.myassistant.app.places.PlaceTracker.start(appContext) }
         runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(appContext) }
+        runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(appContext) }
         runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
         runCatching { modules.reload() }
         runCatching { com.myassistant.app.modules.ModuleUpdater.schedule(appContext) }

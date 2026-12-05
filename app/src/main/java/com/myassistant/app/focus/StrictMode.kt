@@ -68,12 +68,88 @@ object StrictMode {
 
     fun dialer(ctx: Context): String? = runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()
 
+    fun allowWhatsApp(ctx: Context) = prefs(ctx).getBoolean("whatsapp", true)
+    fun allowTelegram(ctx: Context) = prefs(ctx).getBoolean("telegram", true)
+    fun extraApps(ctx: Context): List<String> = prefs(ctx).getStringSet("extra", emptySet()).orEmpty().toList()
+
+    /** From the module's settings: which chat apps, plus other apps by name (e.g. "القرآن"). Unknown names are returned. */
+    fun configure(ctx: Context, whatsapp: Boolean, telegram: Boolean, extraNames: List<String>): List<String> {
+        val pm = ctx.packageManager
+        val launchable = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+        val found = mutableSetOf<String>()
+        val unknown = mutableListOf<String>()
+        extraNames.map { it.trim() }.filter { it.isNotBlank() }.forEach { name ->
+            val n = name.lowercase()
+            val hit = launchable.firstOrNull { it.loadLabel(pm).toString().lowercase() == n || it.activityInfo.packageName == name }
+                ?: launchable.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(n) }
+            if (hit != null) found += hit.activityInfo.packageName else unknown += name
+        }
+        // Never: browsers, YouTube, social apps — the point is focus.
+        val banned = Regex("(chrome|browser|emmx|firefox|opera|youtube|facebook|instagram|tiktok|musically|twitter|snapchat|reddit)")
+        prefs(ctx).edit().putBoolean("whatsapp", whatsapp).putBoolean("telegram", telegram)
+            .putStringSet("extra", found.filterNot { banned.containsMatchIn(it) }.toSet()).apply()
+        return unknown + found.filter { banned.containsMatchIn(it) }.map { "$it (مش مسموح في الوضع الحازم)" }
+    }
+
     /** What may be used during the strict mode (installed ones only). */
     fun allowed(ctx: Context): List<String> {
         val pm = ctx.packageManager
         fun installed(p: String) = runCatching { pm.getPackageInfo(p, 0); true }.getOrDefault(false)
-        return (listOf(ctx.packageName) + listOfNotNull(dialer(ctx)) + CALL_PKGS + CHAT_PKGS).distinct().filter { it == ctx.packageName || installed(it) }
+        val chats = CHAT_PKGS.filter { (it.startsWith("com.whatsapp") && allowWhatsApp(ctx)) || (!it.startsWith("com.whatsapp") && allowTelegram(ctx)) }
+        return (listOf(ctx.packageName) + listOfNotNull(dialer(ctx)) + CALL_PKGS + chats + extraApps(ctx)).distinct()
+            .filter { it == ctx.packageName || installed(it) }
     }
+
+    // ---- daily sessions (from the module's settings), on exact alarms ----
+
+    fun setSessions(ctx: Context, list: org.json.JSONArray) {
+        prefs(ctx).edit().putString("sessions", list.toString()).apply()
+        scheduleNext(ctx)
+    }
+
+    private fun sessions(ctx: Context): List<Triple<Int, Int, Set<Int>>> = runCatching {
+        val a = org.json.JSONArray(prefs(ctx).getString("sessions", "[]"))
+        (0 until a.length()).mapNotNull { i ->
+            val o = a.optJSONObject(i) ?: return@mapNotNull null
+            val m = Regex("^(\\d{1,2})[:.](\\d{2})").find(o.optString("at"))?.groupValues ?: return@mapNotNull null
+            val days = o.optJSONArray("days")?.let { d -> (0 until d.length()).map { d.optInt(it) }.toSet() }.orEmpty()
+            Triple(m[1].toInt() * 60 + m[2].toInt(), o.optInt("minutes", 60).coerceIn(1, MAX_MINUTES), days)
+        }
+    }.getOrDefault(emptyList())
+
+    /** The next warning (5 minutes before) or start, as an exact alarm. */
+    fun scheduleNext(ctx: Context) {
+        val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+        val now = System.currentTimeMillis()
+        var best: Triple<Long, String, Int>? = null
+        for ((at, minutes, days) in sessions(ctx)) for (d in 0..7) {
+            val c = java.util.Calendar.getInstance().apply {
+                add(java.util.Calendar.DAY_OF_YEAR, d)
+                set(java.util.Calendar.HOUR_OF_DAY, at / 60); set(java.util.Calendar.MINUTE, at % 60)
+                set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            }
+            if (days.isNotEmpty() && (c.get(java.util.Calendar.DAY_OF_WEEK) - 1) !in days) continue
+            val start = c.timeInMillis
+            val warn = start - 5 * 60_000L
+            val next = when { warn > now + 1000 -> Triple(warn, "warn", minutes); start > now + 1000 -> Triple(start, "start", minutes); else -> null }
+            val cur = best
+            if (next != null && (cur == null || next.first < cur.first)) best = next
+            if (next != null) break
+        }
+        val b = best
+        val pi = android.app.PendingIntent.getBroadcast(ctx, 7070,
+            Intent(ctx, StrictReceiver::class.java).putExtra("kind", b?.second).putExtra("minutes", b?.third ?: 0).putExtra("at", b?.first ?: 0L),
+            android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+        if (b == null) { am.cancel(pi); return }
+        runCatching {
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, b.first, pi)
+            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, b.first, pi)
+        }
+    }
+
+    fun statusJson(ctx: Context): JSONObject = JSONObject().put("active", active(ctx)).put("until", until(ctx))
+        .put("left_minutes", if (active(ctx)) leftMs(ctx) / 60000 + 1 else 0)
+        .put("whatsapp", allowWhatsApp(ctx)).put("telegram", allowTelegram(ctx)).put("extra", org.json.JSONArray(extraApps(ctx)))
 
     /** Starts it (or makes it longer: the new end is never earlier than the current one). */
     fun start(ctx: Context, minutes: Int): Long {
@@ -109,6 +185,20 @@ object StrictMode {
     }
 }
 
+class StrictReceiver : android.content.BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val minutes = intent.getIntExtra("minutes", 60)
+        val late = System.currentTimeMillis() - intent.getLongExtra("at", 0L) > 3 * 60_000L
+        when (intent.getStringExtra("kind")) {
+            "warn" -> if (!late) runCatching {
+                com.myassistant.app.terminal.Termux.notifyDone(ctx, "الوضع الحازم بعد 5 دقايق", "هيبدأ لمدة ${StrictMode.label(minutes)}. خلّص اللي في إيدك.")
+            }
+            "start" -> if (!late) StrictMode.start(ctx, minutes)
+        }
+        StrictMode.scheduleNext(ctx)
+    }
+}
+
 class StrictLockActivity : ComponentActivity() {
     private var finished = false
 
@@ -138,7 +228,7 @@ class StrictLockActivity : ComponentActivity() {
             ) {
                 Text("الوضع الحازم", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(8.dp))
-                Text("ركّز. المكالمات والواتساب والتليجرام بس.", color = Color(0xFFC9C6EA), fontSize = 16.sp, textAlign = TextAlign.Center)
+                Text("ركّز. المسموح بس هو اللي تحت.", color = Color(0xFFC9C6EA), fontSize = 16.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(28.dp))
                 Text(
                     if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left % 3600 / 60, left % 60) else "%02d:%02d".format(left / 60, left % 60),
@@ -154,6 +244,17 @@ class StrictLockActivity : ComponentActivity() {
                     if (apps.any { "telegram" in it || "challegram" in it }) Button(onClick = {
                         open(listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"))
                     }, colors = colors, modifier = Modifier.weight(1f).height(56.dp)) { Text("تليجرام", fontSize = 16.sp) }
+                }
+                val extra = StrictMode.extraApps(ctx).mapNotNull { p ->
+                    runCatching { p to packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull()
+                }
+                if (extra.isNotEmpty()) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        extra.take(3).forEach { (p, label) ->
+                            Button(onClick = { open(listOf(p)) }, colors = colors, modifier = Modifier.weight(1f).height(50.dp)) { Text(label, fontSize = 14.sp, maxLines = 1) }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(20.dp))
                 Text("مينفعش يتلغي قبل ما الوقت يخلص.", color = Color(0xFF6F6AA8), fontSize = 13.sp)
@@ -207,29 +308,5 @@ class StrictLockActivity : ComponentActivity() {
         if (!finished && !DeviceOwner.isOwner(this) && StrictMode.active(this)) {
             window.decorView.postDelayed({ if (!isFinishing) StrictMode.show(this) }, 1200)
         }
-    }
-}
-
-/** Nova starts the strict mode for a chosen time (it can't stop it). */
-class StrictModeTool : Tool {
-    override val name = "strict_mode"
-    override val title = "الوضع الحازم"
-    override val description =
-        "Start the strict mode: a lock screen like the prayer lock for N minutes where only calls, WhatsApp and Telegram can be used. " +
-            "It CANNOT be ended early by anyone (not even you) — never offer or try to stop it. Ready lengths: 15, 30, 60, 90, 120, 180, 240 minutes. " +
-            "If the user didn't say how long, ask. Calling it again during the mode makes it longer, never shorter. Without minutes it reports what's left."
-    override val parameters = Schema.obj("minutes" to Schema.integer("How long, in minutes (1-480)"))
-    override val requiresConfirmation = true
-    override fun describe(args: JSONObject) = args.int("minutes")?.let { "الوضع الحازم ${StrictMode.label(it)} — مفيش خروج قبل ما يخلص" } ?: "الوضع الحازم"
-    override fun needsConfirmation(args: JSONObject, ctx: ToolContext) = args.int("minutes") != null
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val m = args.int("minutes")
-        if (m == null) {
-            return if (StrictMode.active(ctx.app)) "Strict mode is on: ${StrictMode.leftMs(ctx.app) / 60000} minutes left." else "Strict mode is off."
-        }
-        val end = StrictMode.start(ctx.app, m)
-        val left = ((end - System.currentTimeMillis()) / 60000).toInt()
-        return "Strict mode on for ${StrictMode.label(left)} (until ${java.text.SimpleDateFormat("h:mm a", java.util.Locale("ar")).format(java.util.Date(end))}). Only calls, WhatsApp, Telegram."
     }
 }

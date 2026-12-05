@@ -1,0 +1,112 @@
+{
+  "id": "strict",
+  "name": "الوضع الحازم",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "يقفل الموبايل زي قفل الصلاة لمدة تختارها، ومفيش غير المكالمات والواتساب والتليجرام (واللي تسمح بيه). مينفعش يتلغي قبل ما الوقت يخلص. وتقدر تعمل له مواعيد ثابتة كل يوم.",
+  "permissions": [
+    "strict",
+    "notify",
+    "storage"
+  ],
+  "status_function": "statusText",
+  "sections": [
+    {
+      "id": "allowed",
+      "title": "المسموح وانت في الوضع الحازم",
+      "help": "المكالمات مسموحة دايمًا"
+    },
+    {
+      "id": "sessions",
+      "title": "مواعيد ثابتة",
+      "help": "يبدأ لوحده في الميعاد (وبيبعتلك تنبيه قبلها بـ5 دقايق)"
+    }
+  ],
+  "settings": [
+    {
+      "key": "whatsapp",
+      "type": "toggle",
+      "label": "واتساب",
+      "default": true,
+      "section": "allowed"
+    },
+    {
+      "key": "telegram",
+      "type": "toggle",
+      "label": "تليجرام",
+      "default": true,
+      "section": "allowed"
+    },
+    {
+      "key": "extra",
+      "type": "list",
+      "label": "تطبيقات تانية مسموحة",
+      "help": "اكتب اسم التطبيق زي ما هو على الموبايل، زي: القرآن، الساعة، الآلة الحاسبة. المتصفحات واليوتيوب والسوشيال مش مسموحين.",
+      "section": "allowed",
+      "advanced": true
+    },
+    {
+      "key": "sessions",
+      "type": "items",
+      "label": "المواعيد",
+      "section": "sessions",
+      "item_title": "at",
+      "fields": [
+        {
+          "key": "at",
+          "type": "time",
+          "label": "الساعة"
+        },
+        {
+          "key": "minutes",
+          "type": "choice",
+          "label": "المدة",
+          "options": [
+            "15:ربع ساعة",
+            "30:نص ساعة",
+            "60:ساعة",
+            "90:ساعة ونص",
+            "120:ساعتين",
+            "180:3 ساعات",
+            "240:4 ساعات"
+          ],
+          "default": "60"
+        },
+        {
+          "key": "days",
+          "type": "days",
+          "label": "الأيام (لو مختارتش = كل يوم)"
+        }
+      ]
+    }
+  ],
+  "schedules": [
+    {
+      "function": "tick",
+      "every_minutes": 15
+    }
+  ],
+  "prompt": "The strict mode (strict_mode) locks the phone like the prayer lock for N minutes; only calls, WhatsApp, Telegram (and apps the user allowed) work. Nobody can end it early — never offer or try to stop it. If the user didn't say how long, ask (ready lengths: 15, 30, 60, 90, 120, 180, 240 minutes). Calling it again during the mode makes it longer.",
+  "tools": [
+    {
+      "name": "strict_mode",
+      "title": "الوضع الحازم",
+      "description": "Start the strict mode for N minutes (1-480). Can't be stopped early; again during it = longer.",
+      "params": {
+        "minutes": "How long, in minutes"
+      },
+      "required": [
+        "minutes"
+      ],
+      "function": "startTool",
+      "confirm": true
+    },
+    {
+      "name": "strict_status",
+      "title": "الوضع الحازم شغال؟",
+      "description": "Is the strict mode on, how much is left, what's allowed, and the daily sessions.",
+      "params": {},
+      "function": "statusTool"
+    }
+  ]
+}

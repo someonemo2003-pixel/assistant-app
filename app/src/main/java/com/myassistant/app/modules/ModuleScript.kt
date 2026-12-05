@@ -162,6 +162,11 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
                 recent: function (chat, n) { return __j('messages', { chat: String(chat), limit: n || 12 }); },
                 inbox: function (hours, app) { return __j('messages.inbox', { hours: hours || 24, app: app === undefined ? 'whatsapp' : app }); }
               },
+              strict: {
+                status: function () { return __j('strict.status', {}); },
+                start: function (minutes) { return __j('strict.start', { minutes: Math.round(+minutes || 0) }); },
+                configure: function (o) { o = o || {}; return __j('strict.configure', { whatsapp: o.whatsapp !== false, telegram: o.telegram !== false, extra: o.extra || [], sessions: o.sessions || [] }); }
+              },
               notify: function (title, text) { return __j('notify', { title: String(title), text: String(text || '') }); },
               log: function (m) { __call('log', JSON.stringify({ text: String(m) })); },
               now: function () { return Date.now(); },

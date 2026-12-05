@@ -195,6 +195,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".focus.StrictReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".control.AutoReplyCancelReceiver"
             android:exported="false" />
 
