@@ -315,7 +315,32 @@ object DeviceOwner {
     private const val ACTION_REMOVED = "com.myassistant.app.APP_REMOVED"
 
     /** Checks every blocked package and removes any that is installed. */
+    /**
+     * Every web link opens in Edge Canary, and the default browser can't be changed (device owner: a "persistent
+     * preferred activity" for http/https, plus the no-default-apps restriction on Android 14+).
+     */
+    fun lockDefaultBrowser(ctx: Context): Boolean {
+        if (!isOwner(ctx)) return false
+        val canary = "com.microsoft.emmx.canary"
+        val target = runCatching {
+            ctx.packageManager.queryIntentActivities(
+                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(canary), 0,
+            ).firstOrNull()?.activityInfo?.let { android.content.ComponentName(it.packageName, it.name) }
+        }.getOrNull() ?: return false
+        val dpm = dpm(ctx)
+        val admin = admin(ctx)
+        for (scheme in listOf("http", "https")) runCatching {
+            val f = IntentFilter(Intent.ACTION_VIEW).apply {
+                addCategory(Intent.CATEGORY_DEFAULT); addCategory(Intent.CATEGORY_BROWSABLE); addDataScheme(scheme)
+            }
+            dpm.addPersistentPreferredActivity(admin, f, target)
+        }
+        if (android.os.Build.VERSION.SDK_INT >= 34) runCatching { dpm.addUserRestriction(admin, "no_config_default_apps") }
+        return true
+    }
+
     fun enforce(ctx: Context) {
+        runCatching { lockDefaultBrowser(ctx) }
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
         if (browsersOnly(ctx)) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
             .forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, true) } } // hidden, not deleted: their data stays
