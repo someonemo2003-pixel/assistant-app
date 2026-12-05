@@ -120,6 +120,11 @@ object BrowserBridge {
             "POST" to "/result" -> result(json)
             "POST" to "/visits" -> visits(json)
             "POST" to "/update" -> updateRequest(json)
+            "POST" to "/alert" -> {
+                // The extension saw a porn site or search: strict mode (the user asked for it).
+                if (json.optString("why") == "adult") com.myassistant.app.focus.AdultTrigger.fire(app, "edge")
+                JSONObject().put("ok", true)
+            }
             else -> JSONObject().put("error", "unknown")
         }
         respond(c, 200, out)

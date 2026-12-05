@@ -285,6 +285,20 @@ class ScreenService : AccessibilityService() {
         if (runCatching { startActivity(i) }.isSuccess) toast("اللينك اتفتح في Edge Canary")
     }
 
+    /** Typing a porn search (an address bar, a search box, a browser or search app) → strict mode for half an hour. */
+    private fun searchWatch(event: AccessibilityEvent) {
+        val pkg = event.packageName?.toString() ?: return
+        val typed = event.text.joinToString(" ").take(200)
+        if (typed.length < 2 || !com.myassistant.app.focus.AdultTrigger.matches(typed)) return
+        val src = event.source
+        val id = src?.viewIdResourceName.orEmpty().lowercase()
+        val hint = (if (android.os.Build.VERSION.SDK_INT >= 26) src?.hintText?.toString() else null).orEmpty().lowercase()
+        val searchApp = pkg.startsWith("com.microsoft.emmx") || pkg == "com.google.android.googlequicksearchbox" || pkg.contains("youtube") ||
+            pkg.contains("browser") || pkg.contains("chrome")
+        val searchBox = Regex("search|url|query|omnibox|location_bar|بحث|ابحث|دور|عنوان").containsMatchIn("$id $hint")
+        if (searchApp || searchBox) com.myassistant.app.focus.AdultTrigger.fire(applicationContext, "typed:$pkg")
+    }
+
     private var lastSelfGuardAt = 0L
 
     /**
@@ -522,6 +536,7 @@ class ScreenService : AccessibilityService() {
         if (event == null) return
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
             if (event.packageName?.toString() != packageName) lastTypedAt = SystemClock.uptimeMillis()
+            runCatching { searchWatch(event) }
             return
         }
         runCatching { guard(event) }

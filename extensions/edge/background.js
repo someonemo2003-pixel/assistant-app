@@ -417,7 +417,11 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
     return true;
   }
   if (m && m.type === 'restart') { running = false; loop(); reply({ ok: true }); }
-  if (m && m.type === 'blocked') { bump(m.why || 'other'); }
+  if (m && m.type === 'blocked') {
+    bump(m.why || 'other');
+    // A porn site was stopped: tell Nova (it starts the strict mode for half an hour — the user asked for that).
+    if (m.why === 'adult') api('/alert', { why: 'adult' }).catch(() => {});
+  }
   if (m && m.type === 'watched' && m.video && m.video.id) { saveWatched(m.video).then(() => reply({ ok: true })); return true; }
   if (m && m.type === 'leave' && _s.tab) {
     bump(m.why || 'other');
@@ -429,3 +433,38 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
   return false;
 });
 loop();
+
+
+// ----- porn searches: Google / Bing / DuckDuckGo / YouTube … with porn words → blocked page (+ Nova's strict mode) -----
+const ADULT_WORDS = new Set(['porn', 'porno', 'pornos', 'xxx', 'nsfw', 'hentai', 'nude', 'nudes', 'naked', 'milf', 'boobs', 'tits', 'pussy',
+  'blowjob', 'camgirl', 'camgirls', 'rule34', 'sex', 'sexy', 'سكس', 'نيك', 'نياكه', 'بورن', 'اباحي', 'اباحيه', 'اباحيات',
+  'عاري', 'عاريه', 'عاريات', 'زب', 'كس', 'شرموطه', 'سحاق', 'لحس']);
+const ADULT_PIECES = ['pornhub', 'xvideo', 'xnxx', 'xhamster', 'onlyfans', 'brazzers', 'spankbang', 'redtube', 'youporn', 'chaturbate',
+  'stripchat', 'sexvid', 'sex video', 'سكس', 'افلام سكس', 'فيديو سكس', 'اباحي', 'بورنو'];
+
+function adultText(s) {
+  const t = String(s || '').toLowerCase().replace(/[أإآ]/g, 'ا').replace(/ى/g, 'ي').replace(/ة/g, 'ه').replace(/[\u064B-\u0652\u0640]/g, '');
+  if (!t.trim()) return false;
+  if (ADULT_PIECES.some(p => t.includes(p))) return true;
+  return t.split(/[^\p{L}\p{N}]+/u).some(w => ADULT_WORDS.has(w));
+}
+
+function searchQuery(url) {
+  try {
+    const u = new URL(url);
+    if (!/^https?:$/.test(u.protocol)) return '';
+    for (const k of ['q', 'p', 'text', 'search_query', 'query', 'k', 'wd']) { const v = u.searchParams.get(k); if (v) return v; }
+    return '';
+  } catch (e) { return ''; }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, info) => {
+  const url = info.url;
+  if (!url || url.startsWith('chrome-extension:')) return;
+  const q = searchQuery(url);
+  if (q && adultText(q)) {
+    chrome.tabs.update(tabId, { url: chrome.runtime.getURL('blocked.html#adult') }).catch(() => {});
+    bump('adult');
+    api('/alert', { why: 'adult' }).catch(() => {});
+  }
+});
