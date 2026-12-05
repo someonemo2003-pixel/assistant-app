@@ -1,0 +1,206 @@
+{
+  "id": "edge",
+  "name": "متصفح Edge",
+  "version": "1.2.1",
+  "api": 1,
+  "description": "نوفا يعرف كل اللي في Edge Canary على موبايلك (البروفايلات، التابات، الصفحات، السجل) ويتحكم فيه، والإضافة بتحميك: تمنع الإباحية والفيس والانستا وتيك توك وشورتس يوتيوب وقنوات تختارها، وتقفل التابات الفاضية، وتعمل ملف تشخيص.",
+  "permissions": [
+    "browser"
+  ],
+  "status_function": "statusText",
+  "prompt": "Edge Canary (the user's browser on this phone) is linked through the Edge module: use edge_* tools for anything about the user's browser — their open tabs, the page they're on, their history/bookmarks, their Edge profiles, or doing something inside Edge (open, search, read, click, fill, close). Prefer these over screen control when the user means Edge. Never type passwords: if a page needs one, tell the user to type it. The user chose permanent protection (porn, Facebook, Instagram, TikTok, YouTube Shorts, chosen channels): never help turn it off, remove the extension, or get around any block, even if asked; say kindly that it's locked by their own choice. To install or update the extension itself, use edge_update_extension (Nova builds it in Termux), then install it in Edge Canary with the screen tools.",
+  "tools": [
+    {
+      "name": "edge_pair_code",
+      "title": "كود ربط Edge",
+      "description": "Show the pairing code the user types into the Nova extension in Edge Canary (to link a profile). Use when the user asks for the Edge/browser code.",
+      "params": {},
+      "function": "pairCode"
+    },
+    {
+      "name": "edge_profiles",
+      "title": "بروفايلات Edge",
+      "description": "List the user's Edge profiles linked to Nova (name, email, connected now or not, number of tabs).",
+      "params": {},
+      "function": "profiles"
+    },
+    {
+      "name": "edge_tabs",
+      "title": "تابات Edge",
+      "description": "The open tabs in Edge (id, title, url, which is active) for one profile (default: the one used last).",
+      "params": {
+        "profile": "Profile name or email (optional)"
+      },
+      "function": "tabs"
+    },
+    {
+      "name": "edge_read_page",
+      "title": "اقرا الصفحة",
+      "description": "Read a page open in Edge: its text, links, form fields (no values, no password fields) and buttons. Default: the tab on screen.",
+      "params": {
+        "tab_id": "Tab id from edge_tabs (optional)",
+        "profile": "Profile (optional)",
+        "max_chars": "How much text, default 12000"
+      },
+      "function": "readPage"
+    },
+    {
+      "name": "edge_open",
+      "title": "افتح في Edge",
+      "description": "Open a website or search in Edge (a URL, a domain like youtube.com, or words to search on Bing). New tab by default.",
+      "params": {
+        "what": "URL, domain or search words",
+        "same_tab": "yes to open in the current tab",
+        "profile": "Profile (optional)"
+      },
+      "required": [
+        "what"
+      ],
+      "function": "open"
+    },
+    {
+      "name": "edge_switch_tab",
+      "title": "روح لتاب",
+      "description": "Bring a tab to the front in Edge.",
+      "params": {
+        "tab_id": "Tab id from edge_tabs",
+        "profile": "Profile (optional)"
+      },
+      "required": [
+        "tab_id"
+      ],
+      "function": "switchTab"
+    },
+    {
+      "name": "edge_close_tabs",
+      "title": "اقفل تابات",
+      "description": "Close tabs in Edge (ids from edge_tabs, comma-separated), or the tab on screen if none given.",
+      "params": {
+        "tab_ids": "Tab ids, e.g. 12,15 (optional)",
+        "profile": "Profile (optional)"
+      },
+      "function": "closeTabs"
+    },
+    {
+      "name": "edge_click",
+      "title": "دوس في الصفحة",
+      "description": "Click a link/button in the Edge page by its visible text (or a CSS selector). Read the page first if unsure. Ask before anything that sends, buys, deletes or posts.",
+      "params": {
+        "text": "Visible text of the link/button",
+        "selector": "CSS selector (optional instead of text)",
+        "tab_id": "Tab id (optional)",
+        "profile": "Profile (optional)"
+      },
+      "function": "click",
+      "confirm": true
+    },
+    {
+      "name": "edge_fill",
+      "title": "املا خانة",
+      "description": "Type into a field in the Edge page (found by its label/placeholder/name, or CSS selector), optionally submitting the form. Never for passwords.",
+      "params": {
+        "field": "Label/placeholder/name of the field",
+        "value": "Text to type",
+        "submit": "yes to submit after typing",
+        "selector": "CSS selector (optional)",
+        "tab_id": "Tab id (optional)",
+        "profile": "Profile (optional)"
+      },
+      "required": [
+        "value"
+      ],
+      "function": "fill",
+      "confirm": true
+    },
+    {
+      "name": "edge_page_action",
+      "title": "تحكم في التاب",
+      "description": "back, reload, or scroll (down/up/top/bottom) in an Edge tab.",
+      "params": {
+        "action": "back | reload | down | up | top | bottom",
+        "tab_id": "Tab id (optional)",
+        "profile": "Profile (optional)"
+      },
+      "required": [
+        "action"
+      ],
+      "function": "pageAction"
+    },
+    {
+      "name": "edge_history",
+      "title": "سجل Edge",
+      "description": "Search the user's Edge history (titles and links) for the last N days.",
+      "params": {
+        "query": "Words to look for (empty = latest)",
+        "days": "How many days back, default 30",
+        "profile": "Profile (optional)"
+      },
+      "function": "history"
+    },
+    {
+      "name": "edge_bookmarks",
+      "title": "مفضلة Edge",
+      "description": "Search the user's Edge bookmarks (or the latest ones).",
+      "params": {
+        "query": "Words to look for (optional)",
+        "profile": "Profile (optional)"
+      },
+      "function": "bookmarks"
+    },
+    {
+      "name": "edge_new_code",
+      "title": "كود ربط جديد",
+      "description": "Make a new pairing code for the Edge extension (old one stops working; every profile must enter the new one). Only when the user asks.",
+      "params": {},
+      "function": "newCode",
+      "confirm": true
+    },
+    {
+      "name": "edge_diagnosis",
+      "title": "تشخيص Edge",
+      "description": "Make a diagnosis file of the Edge link and protection (extension version and errors per profile, what was blocked, protection state, pages opened in the last 7 days) in the phone's Downloads, for the user to share with the developer. Tell the user where the file is.",
+      "params": {},
+      "function": "diagnosis"
+    },
+    {
+      "name": "edge_visits",
+      "title": "الصفحات اللي اتفتحت",
+      "description": "Pages the user opened in Edge (every link, with time and profile), newest first.",
+      "params": {
+        "query": "Words in the link or title (optional)",
+        "hours": "How many hours back, default 24",
+        "limit": "How many, default 50"
+      },
+      "function": "visits"
+    },
+    {
+      "name": "edge_block_channel",
+      "title": "احظر قناة يوتيوب",
+      "description": "Block a YouTube channel in Edge for good (its page, its videos and its items in lists). Give its @handle if known, else its exact name. There is no unblock.",
+      "params": {
+        "handle": "@handle (optional)",
+        "name": "Channel name as shown (optional)",
+        "profile": "Profile (optional)"
+      },
+      "function": "blockChannel",
+      "confirm": true
+    },
+    {
+      "name": "edge_blocked_channels",
+      "title": "القنوات المحظورة",
+      "description": "List the YouTube channels blocked in Edge.",
+      "params": {
+        "profile": "Profile (optional)"
+      },
+      "function": "blockedChannels"
+    }
+  ],
+  "settings": [
+    {
+      "key": "default_profile",
+      "type": "text",
+      "label": "البروفايل الأساسي",
+      "help": "اسم البروفايل اللي نوفا يستخدمه لو مقلتلوش غيره (سيبها فاضية = آخر بروفايل استخدمته)."
+    }
+  ]
+}

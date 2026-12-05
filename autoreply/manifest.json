@@ -1,0 +1,407 @@
+{
+  "id": "autoreply",
+  "name": "الرد التلقائي على الواتساب",
+  "version": "2.2.0",
+  "api": 1,
+  "description": "نوفا يرد بنفسه بأسلوبك على الناس اللي انت تختارهم، ويتعلم من ردودك الحقيقية. بيعرف حالتك من الموبايل (التقويم، الصلاة، المكان، السواقة)، وبيديك ثواني تلغي قبل ما يبعت، ويفكرك بالرسايل اللي سابهالك، ويبعتلك ملخص بالليل.",
+  "permissions": [
+    "ai",
+    "memory",
+    "storage",
+    "notify",
+    "reply",
+    "messages",
+    "status"
+  ],
+  "events": [
+    {
+      "on": "message",
+      "function": "onMessage",
+      "settle_seconds": 2
+    }
+  ],
+  "tools": [
+    {
+      "name": "autoreply_style",
+      "title": "أسلوب الرد التلقائي",
+      "description": "Save how the user wants auto replies to sound, overall or for one person (e.g. 'with my mom: respectful and warm', 'short, no emojis'). Use when the user describes their style. 'show' reads it back.",
+      "params": {
+        "person": "Optional: whose chat this applies to; empty = everyone",
+        "style": "The style in the user's words, or 'show'"
+      },
+      "required": [
+        "style"
+      ],
+      "function": "setStyle"
+    },
+    {
+      "name": "autoreply_person",
+      "title": "اللي نوفا عارفه عن شخص في الرد التلقائي",
+      "description": "Show, add a note to, or forget what the WhatsApp auto-reply knows about one person (relation, tone, topics). Use when the user says e.g. 'Ahmed is my manager, be formal' or 'what do you know about Sara for replies'.",
+      "params": {
+        "person": "The person's name as in WhatsApp",
+        "action": "show | note | forget",
+        "note": "For note: what to remember, in the user's words"
+      },
+      "required": [
+        "person"
+      ],
+      "function": "personTool"
+    },
+    {
+      "name": "autoreply_rules",
+      "title": "قواعد الرد التلقائي",
+      "description": "The user's rules for WhatsApp auto replies, in their own words: who not to answer, at what times, topics to leave to them, a fixed reply, a 'I'll reply soon' message, how to talk to someone, what replies may say, a CHARACTER that replies instead of the user (name, age, personality, a mark at the end), 'only reply if I haven't answered within N seconds', and a message to send every day at a set time. add = turn the user's instruction into rules (pass their exact words) and repeat back what was saved; list = explain everything that decides the replies in plain words; remove = delete rule numbers; clear = delete all. Use list whenever the user asks how the auto reply works or what it will do.",
+      "params": {
+        "action": "add | list | remove | clear",
+        "instruction": "For add: the user's instruction, in their exact words",
+        "ids": "For remove: rule numbers, e.g. 2 or 2,3"
+      },
+      "required": [
+        "action"
+      ],
+      "function": "rulesTool"
+    },
+    {
+      "name": "autoreply_persona_sleep",
+      "title": "نيّم الشخصية",
+      "description": "Pause or resume a WhatsApp auto-reply character (e.g. 'نيّم عمر ساعتين', 'نيّم عمر', 'صحّي عمر'). sleep without hours = until 8 AM.",
+      "params": {
+        "person": "The character's name or the person they talk to (optional)",
+        "action": "sleep | wake",
+        "hours": "For sleep: how many hours (optional)"
+      },
+      "function": "personaPause"
+    }
+  ],
+  "prompt": "WhatsApp auto replies: turn on/off and choose people with the auto_reply tool (only people the user names). Any instruction about HOW or WHEN to reply (times, topics, people to skip, fixed replies, tone) goes to autoreply_rules add with the user's exact words; then tell them in plain Arabic exactly what was saved. To explain how it works, use autoreply_rules list.",
+  "settings": [
+    {
+      "key": "on",
+      "type": "toggle",
+      "label": "شغّال",
+      "bind": "auto_reply.on",
+      "section": "basic",
+      "help": "لو مقفول، نوفا مش هيرد على حد خالص."
+    },
+    {
+      "key": "people",
+      "type": "list",
+      "label": "بيرد على مين",
+      "help": "اكتب الاسم زي ما هو في الواتساب. الجروب لازم اسمه بالظبط.",
+      "bind": "auto_reply.people",
+      "section": "basic"
+    },
+    {
+      "key": "model",
+      "type": "model",
+      "label": "العقل اللي بيكتب الرد",
+      "help": "لو وقع، نوفا يجرب اللي بعده لوحده.",
+      "default": "groq",
+      "section": "basic"
+    },
+    {
+      "key": "personas",
+      "type": "items",
+      "label": "الشخصيات",
+      "help": "كل شخصية بترد على حد واحد بدالك (زي عمر لفطوم).",
+      "fields": [
+        {
+          "key": "person",
+          "type": "text",
+          "label": "بترد على مين (الاسم زي الواتساب)"
+        },
+        {
+          "key": "description",
+          "type": "textarea",
+          "label": "الشخصية (مين، بيتكلم إزاي، بيعمل إيه وما بيعملش إيه)"
+        },
+        {
+          "key": "sign",
+          "type": "text",
+          "label": "علامة في آخر كل رسالة (مثلًا 👶)"
+        },
+        {
+          "key": "wait",
+          "type": "choice",
+          "label": "يرد إمتى",
+          "options": [
+            "0:على طول",
+            "30:لو مارديتش في 30 ثانية",
+            "60:لو مارديتش في دقيقة",
+            "120:لو مارديتش في دقيقتين",
+            "300:لو مارديتش في 5 دقايق"
+          ],
+          "default": "60"
+        },
+        {
+          "key": "quiet_minutes",
+          "type": "choice",
+          "label": "مايدخلش لو انت كنت بتكلمها من",
+          "options": [
+            "0:مش مهم",
+            "5:5 دقايق",
+            "10:10 دقايق",
+            "20:20 دقيقة",
+            "30:نص ساعة"
+          ],
+          "default": "10"
+        },
+        {
+          "key": "max_per_day",
+          "type": "choice",
+          "label": "أقصى عدد ردود في اليوم",
+          "options": [
+            "3:3",
+            "5:5",
+            "10:10",
+            "20:20",
+            "0:من غير حد"
+          ],
+          "default": "10"
+        },
+        {
+          "key": "daily_at",
+          "type": "time",
+          "label": "رسالة كل يوم الساعة (اختياري)"
+        },
+        {
+          "key": "daily_text",
+          "type": "textarea",
+          "label": "الرسالة اليومية تقول إيه"
+        }
+      ],
+      "section": "personas",
+      "item_title": "person"
+    },
+    {
+      "key": "style",
+      "type": "textarea",
+      "label": "أسلوبك في الكلام",
+      "help": "مثلًا: ردودي قصيرة، بهزر مع صحابي، من غير إيموجي.",
+      "default": "",
+      "section": "style"
+    },
+    {
+      "key": "examples",
+      "type": "textarea",
+      "label": "أمثلة من رسايلك",
+      "help": "الصق كام رسالة انت كاتبها بنفسك، كل واحدة في سطر.",
+      "default": "",
+      "section": "style"
+    },
+    {
+      "key": "profiles",
+      "type": "items",
+      "label": "الناس اللي بترد عليهم",
+      "help": "مين الشخص ده بالنسبالك وبتكلمه إزاي.",
+      "fields": [
+        {
+          "key": "person",
+          "type": "text",
+          "label": "الاسم زي الواتساب"
+        },
+        {
+          "key": "relation",
+          "type": "text",
+          "label": "مين بالنسبالك (أمي، مديري، صاحبي…)"
+        },
+        {
+          "key": "nickname",
+          "type": "text",
+          "label": "بتناديه بإيه"
+        },
+        {
+          "key": "notes",
+          "type": "textarea",
+          "label": "ملاحظات (بكلمه رسمي، بهزر معاه…)"
+        }
+      ],
+      "section": "style",
+      "item_title": "person"
+    },
+    {
+      "key": "away",
+      "type": "items",
+      "label": "الردود الجاهزة",
+      "help": "رد بيتبعت زي ما هو. يا إمّا في وقت معيّن، يا إمّا «وانا نايم» ونوفا بيعرف لوحده إنك نمت.",
+      "bind": "auto_reply.away",
+      "fields": [
+        {
+          "key": "when",
+          "type": "choice",
+          "label": "إمتى",
+          "options": [
+            "time:في الوقت ده",
+            "sleep:وانا نايم (نوفا بيعرف لوحده)"
+          ],
+          "default": "time"
+        },
+        {
+          "key": "from",
+          "type": "time",
+          "label": "من الساعة (لو اخترت وقت)"
+        },
+        {
+          "key": "to",
+          "type": "time",
+          "label": "لحد الساعة (لو اخترت وقت)"
+        },
+        {
+          "key": "days",
+          "type": "days",
+          "label": "الأيام (لو مختارتش = كل يوم)"
+        },
+        {
+          "key": "text",
+          "type": "textarea",
+          "label": "الرد"
+        },
+        {
+          "key": "scope",
+          "type": "choice",
+          "label": "يتبعت لمين",
+          "options": [
+            "list:الناس اللي في القايمة بس",
+            "all:أي حد يكلمني (مش جروبات)"
+          ],
+          "default": "list"
+        }
+      ],
+      "section": "away",
+      "item_title": "text"
+    },
+    {
+      "key": "notify_skips",
+      "type": "toggle",
+      "label": "بلّغني بالرسايل اللي محتاجاني",
+      "default": true,
+      "section": "alerts",
+      "help": ""
+    },
+    {
+      "key": "followup_minutes",
+      "type": "choice",
+      "label": "فكّرني لو مارديتش",
+      "help": "",
+      "options": [
+        "0:لا",
+        "30:بعد نص ساعة",
+        "60:بعد ساعة",
+        "120:بعد ساعتين"
+      ],
+      "default": "60",
+      "section": "alerts"
+    },
+    {
+      "key": "summary",
+      "type": "toggle",
+      "label": "ملخص كل يوم بالليل",
+      "default": true,
+      "section": "alerts",
+      "help": ""
+    },
+    {
+      "key": "summary_time",
+      "type": "time",
+      "label": "ساعة الملخص",
+      "default": "22:00",
+      "section": "alerts",
+      "help": ""
+    },
+    {
+      "key": "mode",
+      "type": "choice",
+      "label": "طريقة الرد",
+      "options": [
+        "fast:سريع (رد في ثواني)",
+        "think:يفكر قبل ما يرد (أدق، أبطأ)"
+      ],
+      "default": "fast",
+      "section": "basic",
+      "advanced": true,
+      "help": ""
+    },
+    {
+      "key": "wait_seconds",
+      "type": "choice",
+      "label": "يستنى قد إيه قبل ما يرد",
+      "help": "لو الشخص بيبعت كذا رسالة ورا بعض، الاستنا بيخليه يرد عليهم مرة واحدة.",
+      "options": [
+        "0:فوري",
+        "2:ثانيتين",
+        "8:8 ثواني",
+        "20:20 ثانية"
+      ],
+      "default": "2",
+      "section": "basic",
+      "advanced": true
+    },
+    {
+      "key": "cancel_seconds",
+      "type": "choice",
+      "label": "ثواني تقدر تلغي فيها الرد",
+      "help": "بيظهرلك إشعار فيه الرد وزرار إلغاء.",
+      "options": [
+        "0:من غير استنا",
+        "5:5 ثواني",
+        "10:10 ثواني",
+        "20:20 ثانية"
+      ],
+      "default": "10",
+      "section": "basic",
+      "advanced": true
+    },
+    {
+      "key": "memory_instant",
+      "type": "toggle",
+      "label": "يرد فورًا بكلامك انت في الحاجات المتكررة",
+      "help": "زي السلام والشكر و«تمام»: لو انت رديت قبل كده بنفس الشكل، يبعت ردك انت من غير ما يسأل العقل.",
+      "default": true,
+      "section": "style",
+      "advanced": true
+    },
+    {
+      "key": "split",
+      "type": "toggle",
+      "label": "يقسم الرد لكذا رسالة قصيرة زيك",
+      "default": true,
+      "section": "style",
+      "advanced": true
+    }
+  ],
+  "schedules": [
+    {
+      "function": "every15",
+      "every_minutes": 15
+    }
+  ],
+  "status_function": "statusText",
+  "sections": [
+    {
+      "id": "basic",
+      "title": "الأساسي",
+      "help": "تشغيل، وبيرد على مين، وبأنهي عقل"
+    },
+    {
+      "id": "personas",
+      "title": "عمر والشخصيات",
+      "help": "شخصية بترد بدالك على حد معيّن"
+    },
+    {
+      "id": "style",
+      "title": "أسلوبك",
+      "help": "عشان الرد يطلع شبه كلامك"
+    },
+    {
+      "id": "away",
+      "title": "ردود جاهزة في أوقات معينة",
+      "help": "نوم، شغل، صلاة…"
+    },
+    {
+      "id": "alerts",
+      "title": "التنبيهات والملخص",
+      "help": "يبلغك بإيه وإمتى"
+    }
+  ]
+}
