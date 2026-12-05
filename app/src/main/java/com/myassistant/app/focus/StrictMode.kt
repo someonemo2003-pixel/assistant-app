@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
@@ -300,6 +301,22 @@ class StrictLockActivity : ComponentActivity() {
                     Text(if (QuranPlayer.playing) "⏸ وقّف" else "▶ شغّل", fontSize = 16.sp)
                 }
                 Button(onClick = { QuranPlayer.next(ctx) }, colors = colors, modifier = Modifier.height(48.dp)) { Text("⏭", fontSize = 18.sp) }
+            }
+            // 🎧 Bluetooth: where the sound goes, and a button to turn Bluetooth on (Quick Settings is off in the lock).
+            var btTick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+            LaunchedEffect(btTick) {
+                while (true) { QuranPlayer.refreshHeadset(ctx); kotlinx.coroutines.delay(3000) }
+            }
+            Spacer(Modifier.height(8.dp))
+            val hs = QuranPlayer.headset
+            if (hs != null) Text("🎧 شغال على $hs", color = Color(0xFF8FE3B0), fontSize = 13.sp)
+            else Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("🔊 من سماعة الموبايل", color = Color(0xFFA9A5D9), fontSize = 13.sp)
+                Spacer(Modifier.width(8.dp))
+                androidx.compose.material3.TextButton(onClick = {
+                    val ok = QuranPlayer.turnOnBluetooth(ctx); btTick++
+                    android.widget.Toast.makeText(ctx, if (ok) "البلوتوث اشتغل — شغّل السماعة وهتتوصل لوحدها" else "مقدرتش أشغّل البلوتوث", android.widget.Toast.LENGTH_SHORT).show()
+                }) { Text(if (QuranPlayer.bluetoothOn(ctx)) "مستني السماعة…" else "شغّل البلوتوث", color = Color(0xFFE9E6FF), fontSize = 13.sp) }
             }
         }
     }

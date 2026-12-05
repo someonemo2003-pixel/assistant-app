@@ -76,6 +76,33 @@ object QuranPlayer {
         }
     }
 
+    // ---- Bluetooth headset (Quick Settings is off inside the lock, so Nova turns Bluetooth on itself) ----
+
+    var headset by mutableStateOf<String?>(null)
+        private set
+
+    /** The Bluetooth headset audio goes to now, or null. */
+    fun refreshHeadset(ctx: Context): String? {
+        val am = ctx.getSystemService(android.media.AudioManager::class.java)
+        val bt = am.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+            it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP || it.type == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO
+        }
+        headset = bt?.productName?.toString()?.ifBlank { "سماعة بلوتوث" }
+        return headset
+    }
+
+    fun bluetoothOn(ctx: Context): Boolean = runCatching {
+        ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter?.isEnabled == true
+    }.getOrDefault(false)
+
+    /** Turns Bluetooth on (allowed for Nova as device owner); paired headsets connect by themselves. */
+    @Suppress("DEPRECATION")
+    fun turnOnBluetooth(ctx: Context): Boolean = runCatching {
+        val a = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter ?: return false
+        a.isEnabled || a.enable()
+    }.getOrDefault(false)
+
     fun next(ctx: Context) { if (tracks.isNotEmpty()) play(ctx, (index + 1) % tracks.size) }
     fun prev(ctx: Context) { if (tracks.isNotEmpty()) play(ctx, if (index <= 0) tracks.size - 1 else index - 1) }
 
