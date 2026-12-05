@@ -128,6 +128,17 @@ class EdgeUpdateExtensionTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = EdgeUpdater.run(ctx.app)
 }
 
+/** The user shows Nova the way to Edge's crx installer once (by hand); Nova saves the taps and uses them every time. */
+class EdgeTeachUpdateTool : Tool {
+    override val name = "edge_teach_update"
+    override val title = "علّم نوفا طريق تحديث Edge"
+    override val description = "When the extension update can't find its way in Edge: builds the file, opens Edge and records the user's own taps " +
+        "to 'Extension install by crx', then installs. Use when the user wants to show/teach Nova the way."
+    override val parameters = Schema.obj()
+    override val background = false
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = EdgeUpdater.teach(ctx.app)
+}
+
 /** Finishes an install once Edge asked for the .crx: the "open with" chooser, the file picker, and Edge's confirm button. */
 class EdgeInstallCrxTool : Tool {
     override val name = "edge_install_crx"
@@ -254,7 +265,7 @@ object EdgeUpdater {
             val s = ScreenService.current ?: return "اتبنت (التنزيلات ← ${EdgeExtension.crxName(v)}) بس التحكم في الشاشة مقفول، فركّبها من Edge بإيدك."
             onStep("بفتح Edge…")
             if (!openCrxInstaller(ctx, s)) return "اتبنت (${EdgeExtension.crxName(v)}) بس موصلتش لـ «Extension install by crx» في Edge. " +
-                "افتح Edge ← الإعدادات ← خيارات المطور ← Extension install by crx، وبعدين قول لنوفا «كمّل تركيب الإضافة»."
+                "علّمني الطريق مرة: ⚡ ← «🎓 علّم نوفا طريق تحديث Edge»، واعمل الخطوات بإيدك وأنا هحفظها."
             onStep("بختار الملف وبركّب…")
             val r = EdgeInstallCrxTool().pickAndAdd(ctx)
             return if (r.startsWith("Installed")) "✅ الإضافة اتحدّثت لنسخة $v. هتتربط بنوفا لوحدها خلال دقيقة."
@@ -297,8 +308,74 @@ object EdgeUpdater {
         return true
     }
 
+    // ---- learning the way from the user: they do it once by hand, Nova saves their taps ----
+
+    @Volatile var learning = false
+        private set
+    private val learned = ArrayList<JSONObject>()
+
+    /** Builds the file, opens Edge and watches the user's taps until they tap "Extension install by crx". */
+    suspend fun teach(ctx: Context): String {
+        if (running) return "التحديث شغال بالفعل، استنى يخلص."
+        com.myassistant.app.agent.AgentStatus.set("ببني الإضافة الأول…")
+        EdgeExtension.build(ctx)?.let { return "مقدرتش أبني الإضافة: $it" }
+        val open = ctx.packageManager.getLaunchIntentForPackage(EDGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return "Edge Canary مش موجود."
+        synchronized(learned) { learned.clear() }
+        learning = true
+        ctx.startActivity(open)
+        android.os.Handler(android.os.Looper.getMainLooper()).post {
+            android.widget.Toast.makeText(ctx, "اعمل الخطوات بإيدك: ⋯ ← الإعدادات ← خيارات المطور ← Extension install by crx — وأنا بتفرج وبحفظ", android.widget.Toast.LENGTH_LONG).show()
+        }
+        return "فتحتلك Edge. اعمل الخطوات بإيدك مرة واحدة (⋯ ← الإعدادات ← خيارات المطور ← Extension install by crx). " +
+            "أول ما تدوس «Extension install by crx» هحفظ الطريق وأكمّل أنا اختيار الملف والتركيب. المرات الجاية هعمله لوحدي بنفس خطواتك."
+    }
+
+    /** From the screen watcher: a tap in Edge while learning. */
+    fun onEdgeTap(ctx: Context, id: String?, label: String) {
+        if (!learning) return
+        val step = JSONObject().put("id", id.orEmpty()).put("label", label.take(80))
+        synchronized(learned) { if (learned.size < 20) learned += step }
+        if (label.contains("crx", true)) {
+            learning = false
+            val path = synchronized(learned) { org.json.JSONArray(learned.toList()) }
+            prefs(ctx).edit().putString("path", path.toString()).apply()
+            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                kotlinx.coroutines.delay(1200)
+                val r = EdgeInstallCrxTool().pickAndAdd(ctx)
+                val msg = if (r.startsWith("Installed")) "✅ اتعلمت الطريق (${path.length()} خطوات) والإضافة اتحدّثت." else "اتعلمت الطريق، بس التركيب: ${r.removePrefix("Error: ")}"
+                runCatching { com.myassistant.app.terminal.Termux.notifyDone(ctx, "إضافة Edge", msg) }
+            }
+        }
+    }
+
+    /** Replays the user's own taps (by view id, else exact label). */
+    private suspend fun replayLearned(ctx: Context, s: ScreenService): Boolean {
+        val path = runCatching { org.json.JSONArray(prefs(ctx).getString("path", "[]")) }.getOrNull() ?: return false
+        if (path.length() == 0) return false
+        val open = ctx.packageManager.getLaunchIntentForPackage(EDGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
+        ctx.startActivity(open)
+        kotlinx.coroutines.delay(1800); s.waitIdle(300, 400, 3000)
+        for (i in 0 until path.length()) {
+            val st = path.getJSONObject(i)
+            val id = st.optString("id"); val label = st.optString("label")
+            var done = false
+            repeat(4) {
+                if (done) return@repeat
+                val all = nodes(s)
+                val n = all.firstOrNull { id.isNotBlank() && it.viewIdResourceName == id && (label.isBlank() || s.label(it).equals(label, true)) }
+                    ?: all.firstOrNull { label.isNotBlank() && s.label(it).equals(label, true) }
+                    ?: all.firstOrNull { id.isNotBlank() && it.viewIdResourceName == id && all.count { o -> o.viewIdResourceName == id } == 1 }
+                if (n != null && s.tap(n)) { s.waitIdle(250, 300, 2500); done = true } else { s.scroll(true); s.waitIdle() }
+            }
+            if (!done) return false
+        }
+        return true
+    }
+
     /** Edge Canary → Settings → Developer options → "Extension install by crx" (tapped). */
     private suspend fun openCrxInstaller(ctx: Context, s: ScreenService): Boolean {
+        // The way the user showed Nova, if they did.
+        if (runCatching { replayLearned(ctx, s) }.getOrDefault(false)) return true
         val open = ctx.packageManager.getLaunchIntentForPackage(EDGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         // Straight to Edge's settings when it allows it; else through its menu.
         val direct = runCatching {

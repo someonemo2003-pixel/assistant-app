@@ -376,6 +376,7 @@ data class QuickAction(val id: String, val emoji: String, val label: String, val
 
 val QUICK_ACTIONS = listOf(
     QuickAction("edge", "🧩", "حدّث إضافة Edge", tool = "edge_update_extension"),
+    QuickAction("teach_edge", "🎓", "علّم نوفا طريق تحديث Edge", tool = "edge_teach_update"),
     QuickAction("strict", "🔒", "الوضع الحازم"),
     QuickAction("watch", "🎬", "أتفرج على إيه", tool = "watch_suggestions"),
     QuickAction("week", "📊", "تقرير وقتي الأسبوع ده", ask = "اعملي تقرير وقتي الأسبوع ده في ملف"),

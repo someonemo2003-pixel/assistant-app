@@ -332,6 +332,13 @@ class ScreenService : AccessibilityService() {
     }
 
     private fun guard(event: AccessibilityEvent) {
+        // Learning the Edge path from the user's own taps.
+        if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && EdgeUpdater.learning &&
+            event.packageName?.toString() == "com.microsoft.emmx.canary") runCatching {
+            val src = event.source
+            val label = (src?.let { label(it) }?.ifBlank { null } ?: event.text.joinToString(" ").ifBlank { event.contentDescription?.toString().orEmpty() }).trim()
+            EdgeUpdater.onEdgeTap(applicationContext, src?.viewIdResourceName, label)
+        }
         runCatching { selfGuard(event) }
         runCatching { privateGuard(event) }
         runCatching { customTabGuard(event) }
