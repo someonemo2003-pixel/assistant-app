@@ -128,11 +128,6 @@ fun ModulesScreen(vm: AppViewModel) {
                     if ((m.manifest.settings.isNotEmpty() || m.manifest.statusFunction != null) && m.enabled) {
                         TextButton(onClick = { vm.moduleSettingsId = m.manifest.id; vm.screen = Screen.ModuleSettings }) { Text("الإعدادات") }
                     }
-                    if (m.canRollBack) {
-                        TextButton(onClick = {
-                            status = if (vm.moduleUpdater.rollback(m.manifest.id)) "رجعت ${m.manifest.name} للنسخة اللي قبلها" else "مفيش نسخة قديمة"
-                        }) { Text("رجّعها للنسخة القديمة") }
-                    }
                 }
                 }
             }

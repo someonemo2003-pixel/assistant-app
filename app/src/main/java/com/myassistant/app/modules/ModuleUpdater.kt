@@ -58,6 +58,8 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
                     val version = e.getString("version")
                     val files = e.getJSONObject("files")
                     val installed = installedVersion(id)
+                    // No more rolling back (the user asked): a version once rolled back isn't skipped any more.
+                    if (prefs.contains("bad_$id")) prefs.edit().remove("bad_$id").apply()
                     val pinnedBad = prefs.getString("bad_$id", null)
                     if (installed == version) continue
                     if (pinnedBad != null && !ModuleManifest.newer(version, pinnedBad)) continue
