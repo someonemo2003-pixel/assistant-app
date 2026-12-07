@@ -8,10 +8,10 @@ class SlashCommandsTest {
     @Test fun suggestsWhileTyping() {
         assertEquals(SlashCommands.all.size, SlashCommands.matching("/").size)
         assertEquals("/modules", SlashCommands.matching("/mod").first().command)
-        assertEquals("/extension", SlashCommands.matching("/ext").first().command)
-        assertEquals("/blockapps", SlashCommands.matching("/blo").first().command)
+        assertEquals("/setup", SlashCommands.matching("/set").first().command)
+        assertTrue(SlashCommands.matching("/blo").isEmpty())
         assertTrue(SlashCommands.matching("/xyz").isEmpty())
         assertTrue(SlashCommands.matching("ازيك").isEmpty())
-        assertTrue(SlashCommands.matching("/blockapps tiktok").isEmpty())
+        assertTrue(SlashCommands.matching("/modules x").isEmpty())
     }
 }
