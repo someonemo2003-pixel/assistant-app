@@ -24,9 +24,9 @@ android {
         versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.ifBlank { null } ?: "0.1.$buildNumber"
         // Honor 400 and almost all modern phones are 64-bit ARM; keeps the APK small.
         ndk { abiFilters += listOf("arm64-v8a") }
-        // Nova's own Telegram app id (my.telegram.org), from the repo's secrets; empty → the user types their own.
-        buildConfigField("int", "TG_API_ID", (System.getenv("TG_API_ID")?.toIntOrNull() ?: 0).toString())
-        buildConfigField("String", "TG_API_HASH", "\"" + (System.getenv("TG_API_HASH") ?: "") + "\"")
+        // Nova's own Telegram app id (my.telegram.org, Mohamed's), or the repo's secrets if set; 0 → the user types their own.
+        buildConfigField("int", "TG_API_ID", (System.getenv("TG_API_ID")?.toIntOrNull() ?: 31484296).toString())
+        buildConfigField("String", "TG_API_HASH", "\"" + (System.getenv("TG_API_HASH")?.ifBlank { null } ?: "ac31ba4b844c5ea1e6b02c047344ef12") + "\"")
     }
 
     // One fixed key so every new APK installs as an update (your memory and settings are kept).
