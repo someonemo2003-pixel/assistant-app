@@ -39,6 +39,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 Screen.Chats -> ChatsScreen(vm)
                 Screen.Learned -> LearnedScreen(vm)
                 Screen.Permissions -> PermissionsScreen(vm)
+                Screen.TelegramShield -> TelegramShieldScreen(vm)
                 Screen.BlockApps -> BlockAppsScreen(vm)
                 Screen.Browser -> BrowserScreen(vm)
                 // Nova's browser was removed: anything for it opens in Edge Canary.

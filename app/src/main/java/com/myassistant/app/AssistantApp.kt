@@ -118,6 +118,7 @@ class AppGraph(context: Context) {
         com.myassistant.app.tools.ToolsReportTool(), com.myassistant.app.tools.ToolsPutAwayTool(),
         com.myassistant.app.admin.RemoveExtraUsersTool(), com.myassistant.app.admin.ListBlockedTool(),
         com.myassistant.app.admin.TelegramAllowTool(), com.myassistant.app.admin.TelegramAllowedTool(),
+        com.myassistant.app.admin.TelegramShieldTool(),
         com.myassistant.app.admin.SuspendAppTool(), com.myassistant.app.admin.LockPhoneTool(), com.myassistant.app.admin.MuteNotificationsTool(),
         com.myassistant.app.terminal.TerminalTool(), com.myassistant.app.terminal.OpenCodePlanTool(), com.myassistant.app.terminal.OpenCodeDoTool(), com.myassistant.app.terminal.OpenCodeModelsTool(),
         com.myassistant.app.settings.AppStatusTool(), com.myassistant.app.settings.ChangeSettingTool(),
@@ -182,6 +183,10 @@ class AppGraph(context: Context) {
     fun startBackground() {
         runCatching { com.myassistant.app.setup.Setup.migrate(appContext) }
         runCatching { com.myassistant.app.update.Reporter.sendPending(appContext) }
+        if (com.myassistant.app.telegram.TgShield.linked(appContext)) runCatching {
+            com.myassistant.app.telegram.TgShield.start(appContext)
+            com.myassistant.app.telegram.TgShieldWorker.schedule(appContext)
+        }
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
         runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
         runCatching { com.myassistant.app.mail.DailyReport.schedule(appContext) }

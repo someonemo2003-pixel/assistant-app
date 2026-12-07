@@ -9,6 +9,9 @@ android {
     namespace = "com.myassistant.app"
     // The Edge extension ships inside Nova (assets/edge/...), so Nova can build and install new versions by itself.
     sourceSets.getByName("main").assets.srcDir("../extensions")
+    // Telegram's library (TDLib): downloaded by CI from the "tdlib-…" release that tdlib.yml builds from Telegram's source.
+    sourceSets.getByName("main").java.srcDir("tdlib/java")
+    sourceSets.getByName("main").jniLibs.srcDir("tdlib/libs")
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }
@@ -21,6 +24,9 @@ android {
         versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.ifBlank { null } ?: "0.1.$buildNumber"
         // Honor 400 and almost all modern phones are 64-bit ARM; keeps the APK small.
         ndk { abiFilters += listOf("arm64-v8a") }
+        // Nova's own Telegram app id (my.telegram.org), from the repo's secrets; empty → the user types their own.
+        buildConfigField("int", "TG_API_ID", (System.getenv("TG_API_ID")?.toIntOrNull() ?: 0).toString())
+        buildConfigField("String", "TG_API_HASH", "\"" + (System.getenv("TG_API_HASH") ?: "") + "\"")
     }
 
     // One fixed key so every new APK installs as an update (your memory and settings are kept).
@@ -51,6 +57,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         // Keep native libraries compressed in the APK (Firefox's engine is big): smaller download.

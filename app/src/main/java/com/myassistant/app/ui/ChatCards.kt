@@ -387,4 +387,5 @@ val QUICK_ACTIONS = listOf(
     QuickAction("backup", "💾", "نسخة احتياطية", command = "/backup"),
     QuickAction("update", "⬇️", "شوف فيه تحديث لنوفا", command = "/update"),
     QuickAction("setup", "🧭", "إعداد نوفا (مفاتيح وصلاحيات)", command = "/setup"),
+    QuickAction("telegram", "🛡️", "حماية تليجرام", command = "/telegram"),
 )

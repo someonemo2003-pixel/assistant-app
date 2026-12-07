@@ -254,6 +254,21 @@ object DeviceOwner {
         return added
     }
 
+    /**
+     * The Telegram shield's session was ended from Telegram: Telegram is paused until Nova is linked again (otherwise
+     * ending the session would be a one-tap way around the shield).
+     */
+    private fun telegramPause(ctx: Context) {
+        val p = prefs(ctx)
+        val want = com.myassistant.app.telegram.TgShield.revoked(ctx)
+        val did = p.getBoolean("tg_paused", false)
+        if (want == did || !isOwner(ctx)) return
+        val pkgs = com.myassistant.app.control.TelegramGuard.PKGS.filter { installed(ctx, it) }.toTypedArray()
+        if (pkgs.isEmpty()) return
+        runCatching { dpm(ctx).setPackagesSuspended(admin(ctx), pkgs, want) }
+        p.edit().putBoolean("tg_paused", want).apply()
+    }
+
     // ---------- a blocked app's website is blocked too (in Edge), always ----------
 
     private val SITE_OF = mapOf(
@@ -481,6 +496,7 @@ object DeviceOwner {
 
     fun enforce(ctx: Context) {
         runCatching { lockDefaultBrowser(ctx) }
+        runCatching { telegramPause(ctx) }
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
         // A new phone without Edge Canary yet keeps its browser until Canary is in (else no browser at all). Once Canary
         // is installed it can't be uninstalled, so this can't be used to get the other browsers back.

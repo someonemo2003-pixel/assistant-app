@@ -7,7 +7,7 @@ on:
     branches: [main]
     tags: ['v*']
     # Module changes don't need an APK: they're signed and published by modules.yml.
-    paths-ignore: ['modules/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml']
+    paths-ignore: ['modules/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml', '.github/workflows/tdlib.yml']
   workflow_dispatch:
 
 permissions:
@@ -49,6 +49,14 @@ jobs:
           pip install -q huggingface_hub tokenizers onnxruntime numpy
           python tools/ci/gemma_ref.py
 
+      - name: Telegram library (TDLib, built by tdlib.yml)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          c=$(grep -oE 'TDLIB_COMMIT: [0-9a-f]+' .github/workflows/tdlib.yml | awk '{print $2}')
+          gh release download "tdlib-${c:0:7}" -p tdlib.zip -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP"
+          unzip -q "$RUNNER_TEMP/tdlib.zip" -d app/
+
       - name: Detect release
         id: rel
         env:
@@ -64,6 +72,8 @@ jobs:
         env:
           BUILD_NUMBER: ${{ github.run_number }}
           VERSION_NAME: ${{ steps.rel.outputs.version }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
           GEMMA_TEST_DIR: ${{ runner.temp }}/gemma
         run: |
           set -o pipefail

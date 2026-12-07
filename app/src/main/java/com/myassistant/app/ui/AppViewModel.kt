@@ -25,7 +25,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings }
+enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -338,6 +338,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/memory" -> screen = Screen.Memory
             "/learned" -> screen = Screen.Learned
             "/permissions" -> screen = Screen.Permissions
+            "/telegram" -> screen = Screen.TelegramShield
             "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat }
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings }
             "/update" -> {

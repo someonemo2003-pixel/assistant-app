@@ -95,6 +95,10 @@ object TelegramGuard {
         val now = SystemClock.uptimeMillis()
         if (now - lastAt < 700) return
         firstRun(svc)
+        // The account-level sweep too, when Telegram is in use (at most every 10 minutes).
+        if (com.myassistant.app.telegram.TgShield.linked(svc)) runCatching {
+            com.myassistant.app.telegram.TgShieldWorker.runNow(svc, 10 * 60_000L)
+        }
         val h = svc.resources.displayMetrics.heightPixels
         val header = ArrayList<String>()
         val all = ArrayList<String>()

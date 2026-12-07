@@ -148,3 +148,20 @@ class TelegramAllowedTool : Tool {
         return com.myassistant.app.control.TelegramGuard.listText(ctx.app)
     }
 }
+
+class TelegramShieldTool : Tool {
+    override val name = "telegram_shield"
+    override val title = "حماية تليجرام"
+    override val description =
+        "Nova's Telegram shield (signed in to the user's Telegram account): keeps Telegram's 18+ filter on account-wide, leaves " +
+            "18+ channels/groups, blocks 18+ bots, removes adult sticker packs, every hour. action=status shows it; action=run " +
+            "sweeps now. If it isn't linked, tell the user to open ⚡ → 🛡️ حماية تليجرام (they type their own phone and code " +
+            "there; never ask for the code or password in chat)."
+    override val parameters = Schema.obj("action" to Schema.string("status or run"))
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val app = ctx.app
+        if (!com.myassistant.app.telegram.TgShield.linked(app)) return "Not linked. The user opens ⚡ → 🛡️ حماية تليجرام to link it."
+        if (args.str("action") == "run") return com.myassistant.app.telegram.TgShield.sweep(app) ?: "Telegram didn't come up; try again in a minute."
+        return com.myassistant.app.telegram.TgShield.statusJson(app).toString()
+    }
+}
