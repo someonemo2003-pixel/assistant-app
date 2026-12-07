@@ -547,11 +547,40 @@ class ScreenService : AccessibilityService() {
             runCatching { searchWatch(event) }
             return
         }
+        // "Content changed" comes dozens of times a second while anything scrolls or plays. Reading the screen on each one
+        // made the phone stutter (every read asks the app on screen for its views). Now: at most once per 600 ms,
+        // after the screen settles; window changes and taps are still handled at once.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            pendingContent = runCatching { copyOf(event) }.getOrNull()
+            if (!contentScheduled) {
+                contentScheduled = true
+                main.postDelayed(contentRunner, 600)
+            }
+            return
+        }
         runCatching { guard(event) }
-        if (event.packageName?.toString()?.startsWith("com.whatsapp") == true) {
+        if (event.packageName?.toString()?.startsWith("com.whatsapp") == true && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             runCatching { WhatsAppWatcher.onScreen(applicationContext, rootInActiveWindow) }
         }
     }
+
+    private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    @Volatile private var pendingContent: AccessibilityEvent? = null
+    @Volatile private var contentScheduled = false
+    private val contentRunner = Runnable {
+        contentScheduled = false
+        val e = pendingContent ?: return@Runnable
+        pendingContent = null
+        // Still changing (scrolling, a video)? Wait for it to settle a bit more.
+        if (SystemClock.uptimeMillis() - lastEventAt < 250) { pendingContent = e; contentScheduled = true; reschedule(); return@Runnable }
+        runCatching { guard(e) }
+        if (e.packageName?.toString()?.startsWith("com.whatsapp") == true) runCatching { WhatsAppWatcher.onScreen(applicationContext, rootInActiveWindow) }
+    }
+    private fun reschedule() { main.postDelayed(contentRunner, 400) }
+
+    @Suppress("DEPRECATION")
+    private fun copyOf(e: AccessibilityEvent): AccessibilityEvent =
+        if (android.os.Build.VERSION.SDK_INT >= 30) AccessibilityEvent(e) else AccessibilityEvent.obtain(e)
 
     /** Waits until the screen stops changing (much faster than a fixed delay). */
     suspend fun waitIdle(minMs: Long = 120, quietMs: Long = 220, maxMs: Long = 1500) {
