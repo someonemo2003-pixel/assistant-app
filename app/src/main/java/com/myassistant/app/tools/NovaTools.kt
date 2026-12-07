@@ -81,6 +81,8 @@ class NovaDiagnosisTool : Tool {
             .put("termux", com.myassistant.app.terminal.Termux.problem(app) ?: "ok")
             .put("deviceOwner", com.myassistant.app.admin.DeviceOwner.isOwner(app))
             .put("protection", com.myassistant.app.admin.ProtectionLock.status(app))
+            .put("weekly", runCatching { com.myassistant.app.focus.WeeklyReport.json(app) }.getOrDefault(org.json.JSONObject()))
+            .put("telegramShield", runCatching { com.myassistant.app.telegram.TgShield.statusJson(app) }.getOrDefault(org.json.JSONObject()))
             .put("blockedApps", org.json.JSONArray().also { a ->
                 runCatching { com.myassistant.app.admin.DeviceOwner.blocked(app) }.getOrDefault(emptyList())
                     .forEach { b -> a.put(b.name + (b.pkg?.let { " | $it" } ?: "")) }

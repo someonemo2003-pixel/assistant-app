@@ -166,32 +166,3 @@ class TelegramShieldTool : Tool {
     }
 }
 
-class AccountabilityPartnerTool : Tool {
-    override val name = "weekly_report_partner"
-    override val title = "الشخص اللي يوصله التقرير الأسبوعي"
-    override val description =
-        "A trusted person (the user's choice) gets a short weekly WhatsApp report about the phone's protection: on or not, " +
-            "how many times strict mode started by itself, Telegram removals, Telegram shield unlinked — no details. " +
-            "action=set with the contact's name as saved (they get a first message explaining it; a previous person is told), " +
-            "action=remove (the person is told it stopped), action=status, action=preview (the text as it would go now). " +
-            "Only when the user asks for it themselves."
-    override val parameters = Schema.obj(
-        "action" to Schema.string("set | remove | status | preview"),
-        "name" to Schema.string("For set: the contact's name as saved in WhatsApp"),
-    )
-    override val requiresConfirmation = true
-    override fun describe(args: JSONObject) = when (args.optString("action")) {
-        "set" -> "تقرير الحماية الأسبوعي يروح لـ ${args.optString("name")} (هيوصله رسالة تعريف دلوقتي)"
-        "remove" -> "وقف التقرير الأسبوعي (الشخص هيتبلغ)"
-        else -> "التقرير الأسبوعي"
-    }
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val app = ctx.app
-        return when (args.str("action")) {
-            "set" -> com.myassistant.app.focus.WeeklyReport.setPartner(app, args.str("name"))
-            "remove" -> com.myassistant.app.focus.WeeklyReport.removePartner(app)
-            "preview" -> com.myassistant.app.focus.WeeklyReport.text(app)
-            else -> com.myassistant.app.focus.WeeklyReport.partner(app).ifBlank { "No partner set." }.let { "Partner: $it" }
-        }
-    }
-}
