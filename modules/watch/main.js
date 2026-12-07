@@ -83,6 +83,10 @@ function pick(minutes, topic) {
   freshStart();
   var interests = topic ? [String(topic)] : interestsSetting().concat(likes());
   interests = interests.filter(function (x, i, a) { return a.indexOf(x) === i && (topic || !disliked(x)); });
+  if (!interests.length && !topic) {
+    // Nothing in the settings: learn now from what they told Nova and what they watch.
+    if (!safe(function () { return nova.storage.get('taste'); }, null)) { nova.storage.set('taste_day', null); safe(function () { learnTaste(); return 1; }, 0); }
+  }
   if (!interests.length) {
     // Nothing said yet: what they watch (learned) is enough to start.
     var tl = safe(function () { return nova.storage.get('taste'); }, null);
@@ -94,6 +98,7 @@ function pick(minutes, topic) {
   var learned = taste && taste.topics ? taste.topics.filter(function (x) { return !disliked(x); }).sort(function () { return Math.random() - 0.5; }) : [];
   var shuffled = interests.slice().sort(function () { return Math.random() - 0.5; }).slice(0, topic ? 1 : (learned.length ? 1 : 2));
   if (learned.length) shuffled.push(learned[0]);
+  if (learned.length > 1 && !interestsSetting().length && !likes().length) shuffled.push(learned[1]);
   var seen = safe(function () { return nova.storage.get('seen'); }, []) || [];
   var watchedHist = safe(function () { return nova.storage.get('history'); }, []) || [];
   seen = seen.concat(watchedHist.map(function (v) { return v.id; }));
@@ -304,17 +309,30 @@ function channelStats(days) {
   return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return b.mins - a.mins; });
 }
 
+/** What the user told Nova about their watching taste in the chat (saved as memories: channels, programs, kinds). */
+function memoryTaste() {
+  var out = [];
+  ['قنوات يوتيوب بحب أتفرج عليها', 'برامج وبودكاست بحبها', 'بيحب يتفرج على', 'مش مهتم بـ'].forEach(function (q) {
+    (safe(function () { return nova.memory.search(q, 10); }, []) || []).forEach(function (t) {
+      if (/(قناة|برنامج|بودكاست|يتفرج|اتفرج|يوتيوب|youtube|channel|podcast|مهتم|بيحب|ذوق)/i.test(t) && out.indexOf(t) < 0) out.push(String(t).slice(0, 200));
+    });
+  });
+  return out.slice(0, 25);
+}
+
 /** Once a day: what their watching says about their taste (topics to search, in Arabic or English). */
 function learnTaste() {
   if (setting('learn', true) === false || nova.storage.get('taste_day') === today()) return;
   var hist = (safe(function () { return nova.storage.get('history'); }, []) || []).filter(function (v) { return v.at > nova.now() - 21 * 86400000 && v.watched >= 120; });
   var subsN = (safe(function () { return nova.storage.get('subs'); }, []) || []).length;
-  if (hist.length < 5 && subsN < 5) return;
+  var told = memoryTaste();
+  if (hist.length < 5 && subsN < 5 && !told.length) return;
   nova.storage.set('taste_day', today());
   var lines = hist.slice(-80).map(function (v) { return '- ' + v.title + ' — ' + v.channel + ' (' + Math.round(v.watched / 60) + ' of ' + Math.round(v.duration / 60) + ' min)'; }).join('\n');
   var ans = String(nova.ai.ask('From what this person actually watched on YouTube (mostly finished ones matter most), list 6 short YouTube search topics ' +
     'that would bring them more GOOD, worthwhile videos of the kinds they enjoy (skip gossip, pranks, brain-rot even if they watched some). One topic per line, no numbering.\n' + lines +
-    (function () { var subs = safe(function () { return nova.storage.get('subs'); }, []) || []; return subs.length ? '\nChannels they subscribe to: ' + subs.slice(0, 40).map(function (c) { return c.name; }).join(', ') : ''; })(),
+    (function () { var subs = safe(function () { return nova.storage.get('subs'); }, []) || []; return subs.length ? '\nChannels they subscribe to: ' + subs.slice(0, 40).map(function (c) { return c.name; }).join(', ') : ''; })() +
+    (told.length ? '\nWhat THEY TOLD Nova about their taste (most important; include the channels/programs they named as topics): \n- ' + told.join('\n- ') : ''),
     { fast: true }) || '');
   var topics = ans.split('\n').map(function (l) { return l.replace(/^[\s\-•*\d.)]+/, '').trim(); }).filter(function (l) { return l && l.length < 60; }).slice(0, 6);
   if (topics.length) nova.storage.set('taste', { at: nova.now(), topics: topics });

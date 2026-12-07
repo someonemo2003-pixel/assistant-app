@@ -134,3 +134,11 @@ function blockChannel(a) {
 }
 
 function blockedChannels(a) { return out(run('channels', {}, a)); }
+
+function blockSite(a) {
+  var site = String(a.site || '').trim();
+  if (!site) return 'Error: which site? (chess.com, or a word like chess)';
+  return out(run('block_site', { site: site }, a));
+}
+
+function blockedSites(a) { return out(run('sites', {}, a)); }

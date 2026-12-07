@@ -281,6 +281,37 @@ async function closeEmptyTabs() {
   }
 }
 
+/** All of the user's own blocks as network rules: YouTube channels and whole websites (or any site with a word in its name). */
+async function rebuildDynamicRules() {
+  const st = await chrome.storage.local.get(['channels', 'sites']);
+  const channels = st.channels || [], sites = st.sites || [];
+  const rules = channels.map((b, i) => ({
+    id: 1000 + i, priority: 3,
+    action: { type: 'redirect', redirect: { extensionPath: '/blocked.html#channel' } },
+    condition: { regexFilter: '^https?://(www\\.|m\\.)?youtube\\.com/' + (b.handle ? '@' + b.handle.replace(/[^\w.-]/g, '') : 'channel/' + String(b.id).replace(/[^\w-]/g, '')) + '([/?#]|$)', resourceTypes: ['main_frame'] }
+  })).filter(r => !/\/(@|channel\/)\(/.test(r.condition.regexFilter));
+  sites.forEach((x, i) => {
+    const cond = x.word
+      ? { regexFilter: '^https?://[^/]*' + x.word.replace(/[^a-z0-9-]/g, '') + '[^/]*(/|$)', isUrlFilterCaseSensitive: false, resourceTypes: ['main_frame', 'sub_frame'] }
+      : { requestDomains: [x.domain], resourceTypes: ['main_frame', 'sub_frame'] };
+    rules.push({ id: 5000 + i, priority: 3, action: { type: 'redirect', redirect: { extensionPath: '/blocked.html#site' } }, condition: cond });
+  });
+  const old = (await chrome.declarativeNetRequest.getDynamicRules()).map(r => r.id);
+  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: rules }).catch(e => logError('dynamicRules', e));
+}
+
+/** "احظر chess.com" or "احظر أي موقع فيه chess": for good (there's no unblock). */
+async function addSite(input) {
+  let t = String(input || '').trim().toLowerCase().replace(/^https?:\/\//, '').replace(/^www\./, '').split(/[/?#\s]/)[0];
+  if (!t || t.length < 3) return { error: 'اكتب الموقع (زي chess.com) أو كلمة في اسمه (زي chess)' };
+  const entry = /\./.test(t) ? { domain: t.replace(/[^a-z0-9.-]/g, '') } : { word: t.replace(/[^a-z0-9-]/g, '') };
+  const list = (await chrome.storage.local.get(['sites'])).sites || [];
+  if (!list.some(x => (entry.domain && x.domain === entry.domain) || (entry.word && x.word === entry.word))) list.push({ ...entry, at: Date.now() });
+  await chrome.storage.local.set({ sites: list.slice(0, 900) });
+  await rebuildDynamicRules();
+  return { blocked: entry.domain || ('any site with "' + entry.word + '"'), total: list.length };
+}
+
 async function addChannel(ch, why) {
   if (!ch || !(ch.handle || ch.id || ch.name)) return { error: 'مش عارف القناة' };
   const list = (await chrome.storage.local.get(['channels'])).channels || [];
@@ -288,14 +319,7 @@ async function addChannel(ch, why) {
     (!ch.handle && !ch.id && ch.name && b.name === ch.name);
   if (!list.some(same)) list.push({ handle: ch.handle || '', id: ch.id || '', name: ch.name || '', at: Date.now(), why: why || 'user' });
   await chrome.storage.local.set({ channels: list });
-  // Its pages are blocked at the network level too.
-  const rules = list.map((b, i) => ({
-    id: 1000 + i, priority: 3,
-    action: { type: 'redirect', redirect: { extensionPath: '/blocked.html#channel' } },
-    condition: { regexFilter: '^https?://(www\\.|m\\.)?youtube\\.com/' + (b.handle ? '@' + b.handle.replace(/[^\w.-]/g, '') : 'channel/' + b.id.replace(/[^\w-]/g, '')) + '([/?#]|$)', resourceTypes: ['main_frame'] }
-  })).filter(r => !/\/(@|channel\/)\(/.test(r.condition.regexFilter));
-  const old = (await chrome.declarativeNetRequest.getDynamicRules()).map(r => r.id);
-  await chrome.declarativeNetRequest.updateDynamicRules({ removeRuleIds: old, addRules: rules }).catch(e => logError('channelRules', e));
+  await rebuildDynamicRules();
   return { blocked: ch.name || ch.handle || ch.id, total: list.length };
 }
 
@@ -359,6 +383,8 @@ async function exec(cmd, a) {
     case 'diag': return await diagnosis();
     case 'block_channel': return await addChannel({ handle: String(a.handle || '').replace(/^@/, ''), id: String(a.id || ''), name: String(a.name || '') });
     case 'channels': return { channels: (await chrome.storage.local.get(['channels'])).channels || [] };
+    case 'block_site': return await addSite(a.site);
+    case 'sites': return { sites: (await chrome.storage.local.get(['sites'])).sites || [] };
     case 'subscriptions': return await ytSubscriptions();
     case 'sub_feed': return await ytSubFeed();
     case 'watched': {

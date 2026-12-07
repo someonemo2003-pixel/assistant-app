@@ -42,13 +42,20 @@ object ProtectionLock {
         runCatching { dpm.addUserRestriction(admin, "disallow_config_private_dns") }
         runCatching { dpm.addUserRestriction(admin, "no_config_vpn") }
         OTHER_BROWSERS.forEach { pk -> runCatching { dpm.setApplicationHidden(admin, pk, true) } }
-        // Setting DNS checks the server over the network: never on the main thread.
-        val current = Settings.Global.getString(ctx.contentResolver, "private_dns_specifier")
-        val mode = Settings.Global.getString(ctx.contentResolver, "private_dns_mode")
-        if (mode != "hostname" || current != DNS_HOST) {
+        // Setting DNS checks the server over the network: never on the main thread. The diagnosis showed it never took
+        // (result -1 = it threw), so: read the real state from the device-owner API, lift the "no DNS changes" rule for
+        // a moment while Nova sets it (the rule can block Nova too on some phones), keep the error, and retry later.
+        val mode = runCatching { dpm.getGlobalPrivateDnsMode(admin) }.getOrDefault(-1)
+        val host = runCatching { dpm.getGlobalPrivateDnsHost(admin) }.getOrNull()
+        if (mode != android.app.admin.DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME || host != DNS_HOST) {
             Thread {
-                val r = runCatching { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, DNS_HOST) }.getOrDefault(-1)
-                prefs(ctx).edit().putInt("dns_result", r).putLong("dns_at", System.currentTimeMillis()).apply()
+                var err = ""
+                val r = runCatching {
+                    runCatching { dpm.clearUserRestriction(admin, "disallow_config_private_dns") }
+                    try { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, DNS_HOST) }
+                    finally { runCatching { dpm.addUserRestriction(admin, "disallow_config_private_dns") } }
+                }.getOrElse { e -> err = "${e.javaClass.simpleName}: ${e.message}"; -1 }
+                prefs(ctx).edit().putInt("dns_result", r).putString("dns_error", err.take(300)).putLong("dns_at", System.currentTimeMillis()).apply()
             }.start()
         }
     }
@@ -57,9 +64,16 @@ object ProtectionLock {
         .put("on", isOn(ctx))
         .put("since", prefs(ctx).getLong("since", 0))
         .put("deviceOwner", DeviceOwner.isOwner(ctx))
-        .put("privateDnsMode", Settings.Global.getString(ctx.contentResolver, "private_dns_mode") ?: "")
-        .put("privateDnsHost", Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") ?: "")
+        .put("privateDnsMode", runCatching {
+            val d = ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+            when (d.getGlobalPrivateDnsMode(DeviceOwner.admin(ctx))) { 3 -> "hostname"; 2 -> "automatic"; 1 -> "off"; else -> "unknown" }
+        }.getOrDefault(Settings.Global.getString(ctx.contentResolver, "private_dns_mode") ?: ""))
+        .put("privateDnsHost", runCatching {
+            ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java).getGlobalPrivateDnsHost(DeviceOwner.admin(ctx))
+        }.getOrNull() ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") ?: ""))
         .put("lastDnsResult", prefs(ctx).getInt("dns_result", -99))
+        .put("dnsError", prefs(ctx).getString("dns_error", "") ?: "")
+        .put("dnsTriedAt", prefs(ctx).getLong("dns_at", 0))
 }
 
 class LockProtectionTool : com.myassistant.app.tools.Tool {

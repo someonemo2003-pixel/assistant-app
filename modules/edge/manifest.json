@@ -1,7 +1,7 @@
 {
   "id": "edge",
   "name": "متصفح Edge",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "api": 1,
   "description": "نوفا يعرف كل اللي في Edge Canary على موبايلك (البروفايلات، التابات، الصفحات، السجل) ويتحكم فيه، والإضافة بتحميك: تمنع الإباحية والفيس والانستا وتيك توك وشورتس يوتيوب وقنوات تختارها، وتقفل التابات الفاضية، وتعمل ملف تشخيص.",
   "permissions": [
@@ -193,6 +193,26 @@
         "profile": "Profile (optional)"
       },
       "function": "blockedChannels"
+    },
+    {
+      "name": "edge_block_site",
+      "title": "احظر موقع",
+      "description": "Block a website in Edge for good: a domain (chess.com) blocks it and its subdomains; a single word (chess) blocks every site with that word in its address (chess.com, lichess.org …). Call once per site/word. There is no unblock.",
+      "params": {
+        "site": "A domain like chess.com, or a word like chess"
+      },
+      "required": [
+        "site"
+      ],
+      "function": "blockSite",
+      "confirm": true
+    },
+    {
+      "name": "edge_blocked_sites",
+      "title": "المواقع المحظورة",
+      "description": "List the websites/words the user blocked in Edge.",
+      "params": {},
+      "function": "blockedSites"
     }
   ],
   "settings": [
