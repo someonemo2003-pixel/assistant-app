@@ -93,3 +93,42 @@ class LockProtectionTool : com.myassistant.app.tools.Tool {
     override suspend fun execute(args: org.json.JSONObject, ctx: com.myassistant.app.tools.ToolContext): String =
         ProtectionLock.lock(ctx.app)
 }
+
+/**
+ * Removes the phone's other users (Honor Parallel Space, App Twin's copies user): device owner may delete secondary
+ * users even where adb is refused. Their data is deleted. With no other users left, Android also accepts the
+ * phone-wide family DNS.
+ */
+class RemoveExtraUsersTool : com.myassistant.app.tools.Tool {
+    override val name = "remove_extra_users"
+    override val title = "امسح المساحات التانية"
+    override val description = "Delete the phone's other users/spaces (Parallel Space, App Twin copies) and all their data, for good. " +
+        "Use only when the user asks to remove Parallel Space / App Twin / the second space."
+    override val parameters = com.myassistant.app.tools.Schema.obj()
+    override val requiresConfirmation = true
+    override fun describe(args: org.json.JSONObject) =
+        "امسح المساحة الموازية ونسخ التطبيقات (App Twin) وكل بياناتها نهائي — مفيش رجوع"
+
+    override suspend fun execute(args: org.json.JSONObject, ctx: com.myassistant.app.tools.ToolContext): String {
+        val app = ctx.app
+        if (!DeviceOwner.isOwner(app)) return "Error: Nova isn't the device owner."
+        val dpm = app.getSystemService(android.app.admin.DevicePolicyManager::class.java)
+        val admin = DeviceOwner.admin(app)
+        if (android.os.Build.VERSION.SDK_INT < 28) return "Error: needs Android 9+."
+        val users = runCatching { dpm.getSecondaryUsers(admin) }.getOrElse { return "Error: ${it.message}" }
+        if (users.isEmpty()) return "مفيش مساحات تانية على الموبايل خلاص ✅"
+        val um = app.getSystemService(android.os.UserManager::class.java)
+        val done = mutableListOf<String>()
+        val failed = mutableListOf<String>()
+        for (u in users) {
+            val id = runCatching { um.getSerialNumberForUser(u) }.getOrDefault(-1L)
+            val ok = runCatching { dpm.removeUser(admin, u) }.getOrElse { e -> failed += "#$id (${e.message})"; null }
+            if (ok == true) done += "#$id" else if (ok == false) failed += "#$id (الموبايل رفض)"
+        }
+        if (done.isNotEmpty()) runCatching { ProtectionLock.apply(app) } // the phone-wide DNS may be allowed now
+        return buildString {
+            if (done.isNotEmpty()) append("اتمسح: ${done.size} مساحة ✅. ")
+            if (failed.isNotEmpty()) append("ماتمسحتش: ${failed.joinToString()} — Honor بيمنع ده، وفلتر الـVPN شغال بداله.")
+        }
+    }
+}

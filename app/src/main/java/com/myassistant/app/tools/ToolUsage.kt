@@ -16,7 +16,7 @@ object ToolUsage {
     val KEEP = setOf(
         "remember", "search_memory", "search_chats", "web_search", "open_app", "change_setting", "app_settings", "make_file", "read_attachment",
         "tools_report", "tools_put_away", "lock_full_protection", "block_app", "lock_app_allowances", "strict_mode", "nova_diagnosis",
-        "edge_update_extension", "edge_install_crx", "edge_teach_update", "open_setup", "check_update",
+        "edge_update_extension", "edge_install_crx", "edge_teach_update", "open_setup", "check_update", "remove_extra_users",
     )
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("tool_usage", Context.MODE_PRIVATE)
