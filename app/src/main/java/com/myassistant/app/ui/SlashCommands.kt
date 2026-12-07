@@ -5,10 +5,7 @@ object SlashCommands {
     data class Command(val command: String, val title: String)
 
     val all = listOf(
-        Command("/blockapps", "البرامج المحظورة"),
-        Command("/extension", "المتصفح والمواقع"),
         Command("/tasks", "Google Tasks"),
-        Command("/web", "متصفح Nova"),
         Command("/modules", "القطع"),
         Command("/providers", "المزوّدين والموديلات"),
         Command("/backup", "نسخة احتياطية"),

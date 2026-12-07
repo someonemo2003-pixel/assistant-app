@@ -208,10 +208,6 @@ fun ChatScreen(vm: AppViewModel) {
                         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                             DropdownMenuItem(text = { Text("بياناتي") }, leadingIcon = { Icon(Icons.Filled.AccountCircle, null) },
                                 onClick = { menuOpen = false; vm.screen = Screen.Memory })
-                            DropdownMenuItem(text = { Text("البرامج المحظورة") }, leadingIcon = { Icon(Icons.Filled.Lock, null) },
-                                onClick = { menuOpen = false; vm.runCommand("/blockapps") })
-                            DropdownMenuItem(text = { Text("المتصفح والمواقع") }, leadingIcon = { Icon(Icons.Filled.Language, null) },
-                                onClick = { menuOpen = false; vm.runCommand("/extension") })
                         }
                     }
                 },

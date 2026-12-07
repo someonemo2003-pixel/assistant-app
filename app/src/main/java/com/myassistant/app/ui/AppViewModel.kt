@@ -332,9 +332,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/new" -> newChat()
             "/chats" -> screen = Screen.Chats
             "/models" -> modelPickerRequest = true
-            "/blockapps" -> { screen = Screen.BlockApps; loadApps() }
-            "/extension", "/sites" -> screen = Screen.Browser
-            "/web" -> screen = Screen.Web
             "/modules" -> screen = Screen.Modules
             "/tasks" -> { setupSection = "tasks"; screen = Screen.Settings }
             "/backup" -> { setupSection = "backup"; screen = Screen.Settings }
