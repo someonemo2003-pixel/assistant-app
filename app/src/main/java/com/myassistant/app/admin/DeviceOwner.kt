@@ -260,7 +260,7 @@ object DeviceOwner {
      */
     private fun telegramPause(ctx: Context) {
         val p = prefs(ctx)
-        val want = com.myassistant.app.telegram.TgShield.revoked(ctx)
+        val want = com.myassistant.app.telegram.TgShield.revoked(ctx) && !com.myassistant.app.telegram.TgShield.relinking(ctx)
         val did = p.getBoolean("tg_paused", false)
         if (want == did || !isOwner(ctx)) return
         val pkgs = com.myassistant.app.control.TelegramGuard.PKGS.filter { installed(ctx, it) }.toTypedArray()

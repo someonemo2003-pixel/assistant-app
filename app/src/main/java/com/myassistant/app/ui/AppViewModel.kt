@@ -92,6 +92,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "data" -> screen = Screen.Memory
                     "web" -> screen = Screen.Web
                     "modules" -> screen = Screen.Modules
+                    "telegram" -> screen = Screen.TelegramShield
                     else -> if (s.startsWith("web:")) { webUrl = s.removePrefix("web:"); screen = Screen.Web }
                         else { setupSection = s; screen = Screen.Settings }
                 }

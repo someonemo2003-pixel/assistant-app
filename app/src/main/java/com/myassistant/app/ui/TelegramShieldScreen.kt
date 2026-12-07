@@ -107,18 +107,26 @@ fun TelegramShieldScreen(vm: AppViewModel) {
                     )
                     FilledTonalButton(enabled = !busy, onClick = { run { TgShield.sweep(ctx).also { msg = it ?: "" }; null } }) { Text("راجع دلوقتي") }
                 }
-                "wait_phone" -> {
-                    if (linked) Text("⚠️ جلسة نوفا اتقفلت من تليجرام، فتليجرام واقف لحد ما تربطه تاني.", color = MaterialTheme.colorScheme.error)
-                    OutlinedTextField(input, { input = it }, label = { Text("رقم تليجرام (+20…)") }, singleLine = true,
-                        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr))
-                    Button(enabled = !busy && input.length >= 8, onClick = { run { TgShield.sendPhone(input) } }) { Text("ابعت الكود") }
-                }
-                "wait_code" -> {
+                "wait_phone", "wait_code" -> if (linked && TgShield.savedPhone(ctx).isNotBlank() && !TgShield.relinking(ctx) && state == "wait_phone") {
+                    Text("⚠️ جلسة نوفا اتقفلت من تليجرام، فتليجرام واقف لحد ما ترجّعها.", color = MaterialTheme.colorScheme.error)
+                    Button(onClick = { TgShield.relink(ctx); msg = "نوفا بيطلب الكود وهيكتبه لوحده أول ما يوصل…" }) { Text("رجّعها") }
+                } else if (TgShield.relinking(ctx) && state == "wait_code") {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(); Text("مستني كود تليجرام ونوفا هيكتبه لوحده…")
+                    }
+                    OutlinedTextField(input, { input = it }, label = { Text("أو اكتب الكود بنفسك") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                    Button(enabled = !busy && input.length >= 4, onClick = { run { TgShield.sendCode(input) } }) { Text("تأكيد") }
+                } else if (state == "wait_code") {
                     Text("تليجرام بعتلك كود (غالبًا جوه تليجرام نفسه). اكتبه هنا:")
                     OutlinedTextField(input, { input = it }, label = { Text("الكود") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
                     Button(enabled = !busy && input.length >= 4, onClick = { run { TgShield.sendCode(input) } }) { Text("تأكيد") }
+                } else {
+                    OutlinedTextField(input, { input = it }, label = { Text("رقم تليجرام (+20…)") }, singleLine = true,
+                        modifier = Modifier.fillMaxWidth(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(textDirection = TextDirection.Ltr))
+                    Button(enabled = !busy && input.length >= 8, onClick = { run { TgShield.sendPhone(input) } }) { Text("ابعت الكود") }
                 }
                 "wait_password" -> {
                     Text("حسابك عليه كلمة سر (التحقق بخطوتين). اكتبها إنت هنا" +

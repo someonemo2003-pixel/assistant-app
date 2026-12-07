@@ -95,6 +95,8 @@ object TelegramGuard {
         val now = SystemClock.uptimeMillis()
         if (now - lastAt < 700) return
         firstRun(svc)
+        // A relink of the shield is running: Telegram only runs so its login code can arrive; its screens stay closed.
+        if (com.myassistant.app.telegram.TgShield.relinking(svc)) { close(svc, "استنى، نوفا بيرجّع حماية تليجرام"); return }
         // The account-level sweep too, when Telegram is in use (at most every 10 minutes).
         if (com.myassistant.app.telegram.TgShield.linked(svc)) runCatching {
             com.myassistant.app.telegram.TgShieldWorker.runNow(svc, 10 * 60_000L)

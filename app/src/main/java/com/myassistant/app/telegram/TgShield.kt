@@ -42,6 +42,9 @@ object TgShield {
 
     fun linked(ctx: Context) = prefs(ctx).getBoolean("linked", false)
     fun revoked(ctx: Context) = prefs(ctx).getBoolean("revoked", false)
+    /** A one-tap relink is running: Telegram runs (closed on screen) for a few minutes so its login code can arrive. */
+    fun relinking(ctx: Context) = prefs(ctx).getLong("relink_until", 0L) > System.currentTimeMillis()
+    fun savedPhone(ctx: Context): String = prefs(ctx).getString("phone", "") ?: ""
 
     private fun apiId(ctx: Context): Int = BuildConfig.TG_API_ID.takeIf { it > 0 } ?: prefs(ctx).getInt("api_id", 0)
     private fun apiHash(ctx: Context): String = BuildConfig.TG_API_HASH.ifBlank { prefs(ctx).getString("api_hash", "") ?: "" }
@@ -97,8 +100,8 @@ object TgShield {
 
     private fun onReady() {
         val p = prefs(app)
-        val wasRevoked = p.getBoolean("revoked", false)
-        p.edit().putBoolean("linked", true).putBoolean("revoked", false).apply()
+        val wasRevoked = p.getBoolean("revoked", false) || p.getLong("relink_until", 0L) > 0
+        p.edit().putBoolean("linked", true).putBoolean("revoked", false).putLong("relink_until", 0L).apply()
         if (wasRevoked) runCatching { com.myassistant.app.admin.DeviceOwner.enforce(app) }
         TgShieldWorker.schedule(app)
         TgShieldWorker.runNow(app)
@@ -108,8 +111,20 @@ object TgShield {
     private fun onSignedOut() {
         val p = prefs(app)
         if (!p.getBoolean("linked", false)) return
+        if (relinking(app)) {
+            // Part of a relink: ask for the code at once with the saved number.
+            val phone = savedPhone(app)
+            if (phone.isNotBlank()) client?.send(TdApi.SetAuthenticationPhoneNumber(phone, null)) { }
+            return
+        }
         p.edit().putBoolean("revoked", true).apply()
         runCatching { com.myassistant.app.admin.DeviceOwner.enforce(app) }
+        runCatching {
+            val open = android.content.Intent(app, com.myassistant.app.MainActivity::class.java)
+                .putExtra("open_screen", "telegram").addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+            com.myassistant.app.update.Updater.notify(app, "🛡️ حماية تليجرام اتفصلت",
+                "تليجرام واقف لحد ما ترجّعها. دوس هنا وبعدين «رجّعها» — نوفا هيكمّل لوحده.", open)
+        }
         runCatching {
             com.myassistant.app.update.Reporter.report(app, "حماية تليجرام اتفصلت", "Nova's Telegram session ended; Telegram paused until relinked.")
         }
@@ -130,8 +145,43 @@ object TgShield {
 
     // ---------- sign-in, typed by the user ----------
 
-    suspend fun sendPhone(phone: String): String? =
-        err(call(TdApi.SetAuthenticationPhoneNumber(phone.filter { it.isDigit() || it == '+' }, null)))
+    suspend fun sendPhone(phone: String): String? {
+        val p = phone.filter { it.isDigit() || it == '+' }
+        val e = err(call(TdApi.SetAuthenticationPhoneNumber(p, null)))
+        if (e == null) prefs(app).edit().putString("phone", p).apply()
+        return e
+    }
+
+    /**
+     * One tap to bring the shield back after its session was ended: for 5 minutes Telegram runs again (but its screens
+     * close), the code is asked for with the saved number, and Nova types it itself when Telegram's login message comes
+     * in. Only a Telegram password (two-step verification), if the account has one, is left for the user to type.
+     */
+    fun relink(ctx: Context) {
+        val c = ctx.applicationContext
+        prefs(c).edit().putLong("relink_until", System.currentTimeMillis() + 5 * 60_000L).apply()
+        runCatching { com.myassistant.app.admin.DeviceOwner.enforce(c) }
+        start(c)
+        if (_state.value == "wait_phone" && savedPhone(c).isNotBlank()) {
+            client?.send(TdApi.SetAuthenticationPhoneNumber(savedPhone(c), null)) { }
+        }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            if (!linked(c) || revoked(c)) runCatching { com.myassistant.app.admin.DeviceOwner.enforce(c) }
+        }, 5 * 60_000L + 2_000L)
+    }
+
+    private val CODE = Regex("(?<!\\d)(\\d{5,6})(?!\\d)")
+
+    /** From the notification reader: Telegram's login message (or SMS) during a relink → the code goes in by itself. */
+    fun onNotification(ctx: Context, pkg: String, text: String) {
+        if (!relinking(ctx) || _state.value != "wait_code") return
+        val fromTelegram = pkg in com.myassistant.app.control.TelegramGuard.PKGS ||
+            Regex("telegram|تيليجرام|تليجرام", RegexOption.IGNORE_CASE).containsMatchIn(text)
+        if (!fromTelegram) return
+        if (!Regex("code|كود|رمز|login|الدخول", RegexOption.IGNORE_CASE).containsMatchIn(text)) return
+        val code = CODE.find(text)?.groupValues?.get(1) ?: return
+        client?.send(TdApi.CheckAuthenticationCode(code)) { r -> if (r is TdApi.Error) lastError = r.message }
+    }
 
     suspend fun sendCode(code: String): String? = err(call(TdApi.CheckAuthenticationCode(code.filter { it.isDigit() })))
 

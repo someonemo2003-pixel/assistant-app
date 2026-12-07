@@ -39,6 +39,14 @@ class NotificationReader : NotificationListenerService() {
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
+        sbn?.let { s ->
+            if (com.myassistant.app.telegram.TgShield.relinking(this)) runCatching {
+                val e = s.notification?.extras
+                val text = listOfNotNull(e?.getCharSequence(Notification.EXTRA_TITLE), e?.getCharSequence(Notification.EXTRA_TEXT),
+                    e?.getCharSequence(Notification.EXTRA_BIG_TEXT)).joinToString(" ")
+                com.myassistant.app.telegram.TgShield.onNotification(this, s.packageName, text)
+            }
+        }
         sbn?.let { runCatching { handle(it, alert = true) } }
     }
 
