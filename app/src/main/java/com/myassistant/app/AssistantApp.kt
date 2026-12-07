@@ -111,7 +111,7 @@ class AppGraph(context: Context) {
         // screen control
         ReadScreenTool(), DoStepsTool(), TapTool(), TypeTextTool(), ScrollTool(), PhoneButtonTool(), RunRecipeTool(),
         // phone data
-        com.myassistant.app.admin.BlockAppTool(), com.myassistant.app.admin.AllowAppForTool(), com.myassistant.app.admin.LockAllowancesTool(), com.myassistant.app.admin.LockProtectionTool(), com.myassistant.app.control.EdgeUpdateExtensionTool(), com.myassistant.app.control.EdgeInstallCrxTool(), com.myassistant.app.control.EdgeTeachUpdateTool(),
+        com.myassistant.app.admin.BlockAppTool(), com.myassistant.app.admin.LockProtectionTool(), com.myassistant.app.control.EdgeUpdateExtensionTool(), com.myassistant.app.control.EdgeInstallCrxTool(), com.myassistant.app.control.EdgeTeachUpdateTool(),
         com.myassistant.app.tools.RoutineSaveTool(), com.myassistant.app.tools.RoutineListTool(), com.myassistant.app.tools.RoutineDeleteTool(),
         com.myassistant.app.tools.NovaDiagnosisTool(), com.myassistant.app.tools.TimeReportTool(),
         com.myassistant.app.tools.MakeFileTool(), com.myassistant.app.tools.ReadAttachmentTool(),

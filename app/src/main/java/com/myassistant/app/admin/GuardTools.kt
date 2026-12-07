@@ -11,7 +11,7 @@ class BlockAppTool : Tool {
     override val title = "منع برنامج"
     override val description =
         "Block an app on this phone for good (removes it now if installed, covers its install button in the store, removes it " +
-            "again if it gets installed). Blocking is permanent: there is no unblock — if they ask to undo it, offer allow_app_for (temporary, max 24 h) instead. Give the app name as the user said it, and its Android package if you know it " +
+            "again if it gets installed). Blocking is permanent: there is no unblock and no allowing it for a while, not even for an hour — if they ask, say so kindly in one line and never look for another way. Give the app name as the user said it, and its Android package if you know it " +
             "(e.g. TikTok = com.zhiliaoapp.musically)."
     override val parameters = Schema.obj(
         "app" to Schema.string("App name, e.g. TikTok"),

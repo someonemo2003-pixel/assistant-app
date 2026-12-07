@@ -58,6 +58,13 @@ object DeviceOwner {
 
     /** Until when each blocked app is allowed (epoch ms); expired entries are dropped. */
     fun allowances(ctx: Context): Map<String, Long> {
+        // No allowing at all any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
+        if (prefs(ctx).contains("allow")) prefs(ctx).edit().remove("allow").apply()
+        return emptyMap()
+    }
+
+    @Suppress("unused")
+    private fun oldAllowances(ctx: Context): Map<String, Long> {
         val now = System.currentTimeMillis()
         return prefs(ctx).getStringSet("allow", emptySet()).orEmpty().mapNotNull {
             val p = it.split('\u0001'); val until = p.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
@@ -93,6 +100,8 @@ object DeviceOwner {
 
     /** Allows a blocked app for some hours (max 24); after that it is removed again automatically. */
     fun allowFor(ctx: Context, nameOrPkg: String, hours: Int): String {
+        if (nameOrPkg.isNotEmpty() || hours >= 0) return "REFUSED: blocked apps can't be allowed at all on this phone, not even for an hour. " +
+            "Tell the user kindly in one line, and don't suggest any other way to open the app."
         allowLockedUntil(ctx).takeIf { it > 0 }?.let { until ->
             val at = java.text.SimpleDateFormat("EEEE d MMMM، h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
             return "REFUSED: the user locked temporary allowing until $at (their own choice, it can't be undone). " +

@@ -15,7 +15,7 @@ object ToolUsage {
     /** Never put away: memory, files, settings and the safety/lock tools. */
     val KEEP = setOf(
         "remember", "search_memory", "search_chats", "web_search", "open_app", "change_setting", "app_settings", "make_file", "read_attachment",
-        "tools_report", "tools_put_away", "lock_full_protection", "block_app", "lock_app_allowances", "strict_mode", "nova_diagnosis",
+        "tools_report", "tools_put_away", "lock_full_protection", "block_app", "strict_mode", "nova_diagnosis",
         "edge_update_extension", "edge_install_crx", "edge_teach_update", "open_setup", "check_update", "remove_extra_users",
     )
 
