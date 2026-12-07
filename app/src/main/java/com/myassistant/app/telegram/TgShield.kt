@@ -77,12 +77,16 @@ object TgShield {
                 AdultTrigger.fire(app, "telegram-filter-off")
             }
             // (Not in the first minute after connecting: then Telegram lists every chat the account has; the sweep covers those.)
-            is TdApi.UpdateChatAddedToList -> if (settled()) live { checkChat(o.chatId, live = true) }
-            is TdApi.UpdateNewChat -> if (settled()) live { checkChat(o.chat.id, live = true) }
+            is TdApi.UpdateChatAddedToList -> if (settled() && !toModule(JSONObject().put("type", "chat").put("id", o.chatId)))
+                live { checkChat(o.chatId, live = true) }
+            is TdApi.UpdateNewChat -> if (settled() && !toModule(JSONObject().put("type", "chat").put("id", o.chat.id)))
+                live { checkChat(o.chat.id, live = true) }
             is TdApi.UpdateSupergroup -> if (restricted(o.supergroup.restrictionInfo)) {
-                live { checkChat(-1_000_000_000_000L - o.supergroup.id, live = true, force = true) }
+                val id = -1_000_000_000_000L - o.supergroup.id
+                if (!toModule(JSONObject().put("type", "marked").put("id", id))) live { checkChat(id, live = true, force = true) }
             }
-            is TdApi.UpdateInstalledStickerSets -> live { checkPacks(o.stickerType, o.stickerSetIds, live = true) }
+            is TdApi.UpdateInstalledStickerSets -> if (!toModule(JSONObject().put("type", "packs")))
+                live { checkPacks(o.stickerType, o.stickerSetIds, live = true) }
             else -> {}
         }
         if (o !is TdApi.UpdateAuthorizationState) return
@@ -319,6 +323,105 @@ object TgShield {
                 if (packs.isNotEmpty()) append("شلت ${packs.size} حزمة ستيكرات.")
             }
         }
+    }
+
+    // ---------- for the "tgshield" module (the rules live there, so they update without a new app) ----------
+
+    private fun modules() = runCatching { (app.applicationContext as com.myassistant.app.AssistantApp).graph.modules }.getOrNull()
+
+    /** True when the shield module is installed and handles events (then it decides, not the built-in rules). */
+    fun moduleOn(): Boolean = runCatching { modules()?.handles("telegram") == true }.getOrDefault(false)
+
+    private fun toModule(payload: JSONObject): Boolean {
+        val m = modules() ?: return false
+        if (!m.handles("telegram")) return false
+        m.dispatch("telegram", payload)
+        return true
+    }
+
+    /** The bridge calls (blocking; modules run on their own thread). */
+    fun api(ctx: Context, name: String, a: JSONObject): String = kotlinx.coroutines.runBlocking {
+        app = ctx.applicationContext
+        if (name != "status" && (!linked(app) || _state.value != "ready")) {
+            if (linked(app)) start(app)
+            repeat(20) { if (_state.value == "ready") return@repeat; kotlinx.coroutines.delay(500) }
+            if (_state.value != "ready") return@runBlocking JSONObject().put("error", "not_ready").toString()
+        }
+        when (name) {
+            "status" -> statusJson(app).toString()
+            "filter_on" -> { call(TdApi.SetOption("ignore_sensitive_content_restrictions", TdApi.OptionValueBoolean(false))); "{\"ok\":true}" }
+            "chats" -> {
+                val out = JSONArray()
+                val ids = LinkedHashSet<Long>()
+                for (list in listOf<TdApi.ChatList>(TdApi.ChatListMain(), TdApi.ChatListArchive())) {
+                    repeat(10) { if (call(TdApi.LoadChats(list, 200)) is TdApi.Error) return@repeat }
+                    (call(TdApi.GetChats(list, 2000)) as? TdApi.Chats)?.chatIds?.forEach { ids += it }
+                }
+                for (id in ids) describe(id, full = false)?.let { out.put(it) }
+                out.toString()
+            }
+            "chat" -> (describe(a.optLong("id"), full = true) ?: JSONObject().put("error", "not_found")).toString()
+            "leave" -> {
+                val id = a.optLong("id")
+                val r = call(TdApi.LeaveChat(id))
+                if (r !is TdApi.Error) { call(TdApi.DeleteChatHistory(id, true, false)); countRemoved(1) }
+                JSONObject().put("ok", r !is TdApi.Error).put("error", err(r)).toString()
+            }
+            "block_bot" -> {
+                val id = a.optLong("id")
+                val chat = call(TdApi.GetChat(id)) as? TdApi.Chat
+                val uid = (chat?.type as? TdApi.ChatTypePrivate)?.userId ?: return@runBlocking "{\"error\":\"not a bot chat\"}"
+                call(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(uid), TdApi.BlockListMain()))
+                call(TdApi.DeleteChatHistory(id, true, false)); countRemoved(1)
+                "{\"ok\":true}"
+            }
+            "packs" -> {
+                val out = JSONArray()
+                for ((type, label) in listOf<Pair<TdApi.StickerType, String>>(TdApi.StickerTypeRegular() to "stickers", TdApi.StickerTypeCustomEmoji() to "emoji")) {
+                    (call(TdApi.GetInstalledStickerSets(type)) as? TdApi.StickerSets)?.sets?.forEach {
+                        out.put(JSONObject().put("id", it.id.toString()).put("title", it.title).put("name", it.name).put("type", label))
+                    }
+                }
+                out.toString()
+            }
+            "remove_pack" -> {
+                val r = call(TdApi.ChangeStickerSet(a.optString("id").toLongOrNull() ?: 0L, false, false))
+                if (r !is TdApi.Error) countRemoved(1)
+                JSONObject().put("ok", r !is TdApi.Error).toString()
+            }
+            "report" -> {
+                prefs(app).edit().putString("last", a.toString()).apply()
+                "{\"ok\":true}"
+            }
+            else -> "{\"error\":\"unknown call\"}"
+        }
+    }
+
+    /** One chat as the module sees it (no messages). */
+    private suspend fun describe(id: Long, full: Boolean): JSONObject? {
+        val chat = call(TdApi.GetChat(id)) as? TdApi.Chat ?: return null
+        val o = JSONObject().put("id", id).put("title", chat.title)
+        when (val t = chat.type) {
+            is TdApi.ChatTypeSupergroup -> {
+                val sg = call(TdApi.GetSupergroup(t.supergroupId)) as? TdApi.Supergroup
+                o.put("kind", if (t.isChannel) "channel" else "group")
+                o.put("usernames", JSONArray(sg?.usernames?.activeUsernames?.toList().orEmpty()))
+                o.put("sensitive", sg?.restrictionInfo?.hasSensitiveContent == true)
+                o.put("restricted", sg?.restrictionInfo?.restrictionReason.orEmpty())
+                o.put("members", sg?.memberCount ?: 0)
+                if (full) (call(TdApi.GetSupergroupFullInfo(t.supergroupId)) as? TdApi.SupergroupFullInfo)?.let { o.put("description", it.description) }
+            }
+            is TdApi.ChatTypeBasicGroup -> o.put("kind", "group")
+            is TdApi.ChatTypePrivate -> {
+                val u = call(TdApi.GetUser(t.userId)) as? TdApi.User
+                o.put("kind", if (u?.type is TdApi.UserTypeBot) "bot" else "person")
+                o.put("usernames", JSONArray(u?.usernames?.activeUsernames?.toList().orEmpty()))
+                o.put("sensitive", u?.restrictionInfo?.hasSensitiveContent == true)
+                o.put("restricted", u?.restrictionInfo?.restrictionReason.orEmpty())
+            }
+            else -> o.put("kind", "other")
+        }
+        return o
     }
 
     fun statusJson(ctx: Context): JSONObject = JSONObject()

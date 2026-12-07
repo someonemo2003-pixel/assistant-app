@@ -69,7 +69,7 @@ class ModuleHost(
     val list: StateFlow<List<Info>> = _list.asStateFlow()
 
     /** Modules that can't be switched off (the shared block list is part of the protection). */
-    private val REQUIRED = setOf("blocklist")
+    private val REQUIRED = setOf("blocklist", "tgshield")
 
     fun enabled(id: String) = id in REQUIRED || prefs.getBoolean("on_$id", true)
 
@@ -293,6 +293,14 @@ class ModuleHost(
                     quran = a.optBoolean("quran", true), docs = a.optBoolean("docs", true))
                 a.optJSONArray("sessions")?.let { com.myassistant.app.focus.StrictMode.setSessions(context, it) }
                 com.myassistant.app.focus.StrictMode.statusJson(context).put("not_found", org.json.JSONArray(unknown)).toString()
+            }
+            "telegram.status", "telegram.filter_on", "telegram.chats", "telegram.chat", "telegram.leave", "telegram.block_bot",
+            "telegram.packs", "telegram.remove_pack", "telegram.report" ->
+                if (!m.may("telegram")) deny("the Telegram shield")
+                else com.myassistant.app.telegram.TgShield.api(context, name.removePrefix("telegram."), a)
+            "adult.matches" -> JSONObject().put("adult", com.myassistant.app.focus.AdultTrigger.matches(a.optString("text"))).toString()
+            "adult.strict" -> if (!m.may("telegram") && !m.may("strict")) deny("strict mode") else {
+                com.myassistant.app.focus.AdultTrigger.fire(context, a.optString("source", id).take(40)); "{\"ok\":true}"
             }
             "block.apps" -> if (!m.may("block")) deny("the block list") else {
                 val items = a.optJSONArray("items")?.let { x -> (0 until x.length()).map { x.optString(it) } }.orEmpty()

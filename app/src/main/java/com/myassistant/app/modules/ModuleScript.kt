@@ -167,6 +167,21 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
                 start: function (minutes) { return __j('strict.start', { minutes: Math.round(+minutes || 0) }); },
                 configure: function (o) { o = o || {}; return __j('strict.configure', { whatsapp: o.whatsapp !== false, telegram: o.telegram !== false, quran: o.quran !== false, docs: o.docs !== false, extra: o.extra || [], sessions: o.sessions || [] }); }
               },
+              telegram: {
+                status: function () { return __j('telegram.status', {}); },
+                filterOn: function () { return __j('telegram.filter_on', {}); },
+                chats: function () { return __j('telegram.chats', {}); },
+                chat: function (id) { return __j('telegram.chat', { id: id }); },
+                leave: function (id) { return __j('telegram.leave', { id: id }); },
+                blockBot: function (id) { return __j('telegram.block_bot', { id: id }); },
+                packs: function () { return __j('telegram.packs', {}); },
+                removePack: function (id) { return __j('telegram.remove_pack', { id: String(id) }); },
+                report: function (o) { return __j('telegram.report', o || {}); }
+              },
+              adult: {
+                matches: function (text) { return (__j('adult.matches', { text: String(text || '') }) || {}).adult === true; },
+                strict: function (source) { return __j('adult.strict', { source: String(source || '') }); }
+              },
               block: {
                 apps: function (list) { return __j('block.apps', { items: (list || []).map(String) }); },
                 sites: function () { return __j('block.sites', {}); }

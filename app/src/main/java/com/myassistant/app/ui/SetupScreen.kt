@@ -62,26 +62,28 @@ fun SetupScreen(vm: AppViewModel) {
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     val total = 6
 
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Text("إعداد نوفا", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-        LinearProgressIndicator(progress = { (step + 1f) / total }, modifier = Modifier.fillMaxWidth())
-        when (step) {
-            0 -> NameStep { go(1) }
-            1 -> KeyStep(tick, onBack = { go(0) }) { go(2) }
-            2 -> PermStep(vm, tick, onBack = { go(1) }) { go(3) }
-            3 -> ProtectionStep(tick, onBack = { go(2) }) { go(4) }
-            4 -> OwnerStep(tick, onBack = { go(3) }) { go(5) }
-            else -> DoneStep(onBack = { go(4) }) {
-                Setup.finish(ctx)
-                runCatching { DeviceOwner.seedDefaults(ctx) }
-                Thread {
-                    runCatching { DeviceOwner.protectSelf(ctx); DeviceOwner.enforce(ctx) }
-                    runCatching { com.myassistant.app.admin.BrowserPolicy.apply(ctx) }
-                }.start()
-                vm.setupDone = true
+    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Column(
+            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Text("إعداد نوفا", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+            LinearProgressIndicator(progress = { (step + 1f) / total }, modifier = Modifier.fillMaxWidth())
+            when (step) {
+                0 -> NameStep { go(1) }
+                1 -> KeyStep(tick, onBack = { go(0) }) { go(2) }
+                2 -> PermStep(vm, tick, onBack = { go(1) }) { go(3) }
+                3 -> ProtectionStep(tick, onBack = { go(2) }) { go(4) }
+                4 -> OwnerStep(tick, onBack = { go(3) }) { go(5) }
+                else -> DoneStep(onBack = { go(4) }) {
+                    Setup.finish(ctx)
+                    runCatching { DeviceOwner.seedDefaults(ctx) }
+                    Thread {
+                        runCatching { DeviceOwner.protectSelf(ctx); DeviceOwner.enforce(ctx) }
+                        runCatching { com.myassistant.app.admin.BrowserPolicy.apply(ctx) }
+                    }.start()
+                    vm.setupDone = true
+                }
             }
         }
     }

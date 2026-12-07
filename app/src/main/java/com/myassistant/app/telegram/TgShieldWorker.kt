@@ -17,6 +17,8 @@ class TgShieldWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(c
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         if (!TgShield.linked(ctx)) return Result.success()
+        // The module (tgshield) runs its own hourly sweep with its own rules; the built-in one is only the fallback.
+        if (TgShield.moduleOn()) { TgShield.start(ctx); return Result.success() }
         val report = runCatching { TgShield.sweep(ctx) }.getOrElse {
             com.myassistant.app.update.Reporter.report(ctx, "حماية تليجرام فشلت", it)
             null
