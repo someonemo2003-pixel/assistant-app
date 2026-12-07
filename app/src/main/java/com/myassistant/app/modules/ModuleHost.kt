@@ -68,9 +68,13 @@ class ModuleHost(
     /** Installed modules, for the /modules screen. */
     val list: StateFlow<List<Info>> = _list.asStateFlow()
 
-    fun enabled(id: String) = prefs.getBoolean("on_$id", true)
+    /** Modules that can't be switched off (the shared block list is part of the protection). */
+    private val REQUIRED = setOf("blocklist")
+
+    fun enabled(id: String) = id in REQUIRED || prefs.getBoolean("on_$id", true)
 
     fun setEnabled(id: String, on: Boolean) {
+        if (id in REQUIRED && !on) return
         prefs.edit().putBoolean("on_$id", on).apply()
         reload()
     }
@@ -289,6 +293,11 @@ class ModuleHost(
                     quran = a.optBoolean("quran", true), docs = a.optBoolean("docs", true))
                 a.optJSONArray("sessions")?.let { com.myassistant.app.focus.StrictMode.setSessions(context, it) }
                 com.myassistant.app.focus.StrictMode.statusJson(context).put("not_found", org.json.JSONArray(unknown)).toString()
+            }
+            "block.apps" -> if (!m.may("block")) deny("the block list") else {
+                val items = a.optJSONArray("items")?.let { x -> (0 until x.length()).map { x.optString(it) } }.orEmpty()
+                val added = com.myassistant.app.admin.DeviceOwner.forceBlock(context, items)
+                JSONObject().put("added", JSONArray(added)).put("total", com.myassistant.app.admin.DeviceOwner.blocked(context).size).toString()
             }
             "sleep" -> { Thread.sleep(a.optLong("ms", 0).coerceIn(0, 120_000)); "true" } // modules run on background threads
             "reply.answered" -> if (!m.may("reply")) deny("replying") else {

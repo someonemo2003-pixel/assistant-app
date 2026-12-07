@@ -1,0 +1,29 @@
+{
+  "id": "blocklist",
+  "name": "قايمة الحظر",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "البرامج والمواقع المحظورة على كل موبايل عليه نوفا (نفس قايمة محمد بالظبط). بتتحدّث لوحدها من غير تحديث التطبيق، ومينفعش تتقفل، واللي فيها مينفعش يتفتح ولا ساعة.",
+  "permissions": [
+    "block",
+    "browser",
+    "storage"
+  ],
+  "tools": [
+    {
+      "name": "shared_blocklist",
+      "title": "قايمة الحظر",
+      "description": "Show the shared block list that every phone with Nova gets (apps and websites). It can't be changed from the phone, only by the developer.",
+      "params": {},
+      "function": "listTool"
+    }
+  ],
+  "schedules": [
+    {
+      "function": "apply",
+      "every_minutes": 30
+    }
+  ],
+  "status_function": "statusText",
+  "prompt": "The shared block list (shared_blocklist) is part of the phone's protection: apps and sites in it are blocked for good on every phone, and can't be allowed even for a while. Never offer a way around it."
+}

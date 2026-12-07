@@ -69,7 +69,7 @@ object DeviceOwner {
 
     /** The block list minus apps that are allowed for now: what is actually enforced. */
     fun activeBlocked(ctx: Context): List<BlockedApp> =
-        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && !isMandatory(it) } }
+        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && !isMandatory(ctx, it) } }
 
     /** Until when temporary allowing is locked (the user locked themselves out of it); 0 = not locked. */
     fun allowLockedUntil(ctx: Context): Long =
@@ -106,7 +106,7 @@ object DeviceOwner {
                 (b.pkg != null && KNOWN[b.pkg]?.any { norm(it) == norm(q) } == true)
         }
         if (hits.isEmpty()) return "$q مش ممنوع أصلًا"
-        if (hits.any { isMandatory(it) }) return "REFUSED: social apps, reels, short videos and live streaming are blocked for good on this phone " +
+        if (hits.any { isMandatory(ctx, it) }) return "REFUSED: social apps, reels, short videos and live streaming are blocked for good on this phone " +
             "and can't be allowed even for a while. Tell the user kindly in one line, and don't suggest any other way to open it."
         val h = hours.coerceIn(1, MAX_ALLOW_HOURS)
         val until = System.currentTimeMillis() + h * 3_600_000L
@@ -220,10 +220,34 @@ object DeviceOwner {
         "Snapchat", "سناب شات", "Threads",
     )).map { it.lowercase() }.toSet()
 
-    /** A reels / short-video / live app: can't be allowed, not even for a while. */
-    fun isMandatory(b: BlockedApp) =
-        (b.pkg != null && b.pkg in MANDATORY_PKGS) || b.name.lowercase() in MANDATORY_NAMES ||
+    /** Apps the shared block list (the "blocklist" module) put on every phone: same rule as the built-in ones. */
+    fun forced(ctx: Context): Set<String> = prefs(ctx).getStringSet("forced", emptySet()).orEmpty()
+
+    /**
+     * From the shared block list: blocks each app (a package or a name) if it isn't blocked yet, and marks it as one that
+     * can never be allowed. Returns what was newly added.
+     */
+    fun forceBlock(ctx: Context, items: List<String>): List<String> {
+        val added = mutableListOf<String>()
+        val keep = forced(ctx).toMutableSet()
+        for (raw in items.map { it.trim() }.filter { it.length >= 2 }.distinct().take(500)) {
+            val key = raw.lowercase()
+            val have = blocked(ctx)
+            val already = have.any { (it.pkg != null && it.pkg.equals(raw, true)) || it.name.equals(raw, true) }
+            if (!already) { runCatching { block(ctx, raw, raw.takeIf { '.' in it && ' ' !in it }) }; added += raw }
+            keep += key
+        }
+        prefs(ctx).edit().putStringSet("forced", keep).apply()
+        return added
+    }
+
+    /** A reels / short-video / live / social app, or one from the shared list: can't be allowed, not even for a while. */
+    fun isMandatory(ctx: Context, b: BlockedApp): Boolean {
+        val f = forced(ctx)
+        return (b.pkg != null && (b.pkg in MANDATORY_PKGS || b.pkg.lowercase() in f)) ||
+            b.name.lowercase() in MANDATORY_NAMES || b.name.lowercase() in f ||
             (b.pkg != null && KNOWN[b.pkg]?.any { it.lowercase() in MANDATORY_NAMES } == true)
+    }
 
     /** Adds the default lists once each (keeps anything the user removed later removed). */
     fun seedDefaults(ctx: Context) {
