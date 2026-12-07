@@ -65,11 +65,18 @@
   function looksAi(text) { return AI_WORDS.test(String(text || '')); }
 
   let aiChecked = '';
+  // Each video is checked a few times while its page fills in (title, description, label), then never again —
+  // re-reading the description every half second during playback made videos stutter.
+  const aiTries = {};
+  let aiLastAt = 0;
   function checkAi() {
     if (!location.pathname.startsWith('/watch')) return;
     const id = new URLSearchParams(location.search).get('v') || location.href;
     const ch = currentChannel();
     if (!ch || aiChecked === id + '|ok' ) return;
+    if ((aiTries[id] || 0) >= 4 || Date.now() - aiLastAt < 2500) return;
+    aiTries[id] = (aiTries[id] || 0) + 1;
+    aiLastAt = Date.now();
     const label = Array.from(document.querySelectorAll('how-this-was-made-section-view-model, ytd-how-this-was-made-section-view-model, ' +
       'yt-how-this-was-made-section-view-model, ytm-how-this-was-made-section-view-model, #how-this-was-made, ytd-structured-description-content-renderer, ' +
       'ytm-structured-description-content-renderer, .ytp-paid-content-overlay, ytd-info-panel-content-renderer, ytm-info-panel-container-renderer'))
@@ -93,8 +100,13 @@
     const items = document.querySelectorAll('ytm-video-with-context-renderer, ytm-rich-item-renderer, ytm-compact-video-renderer, ' +
       'ytd-rich-item-renderer, ytd-video-renderer, ytd-compact-video-renderer, ytd-grid-video-renderer, ytm-compact-channel-renderer, ytd-channel-renderer, ' +
       'yt-lockup-view-model, ytm-media-item, ytm-video-card-renderer, ytd-playlist-renderer, ytm-compact-playlist-renderer');
+    const ver = String(channels.length) + ':' + (channels[channels.length - 1] || {}).handle;
     items.forEach(it => {
       if (it.classList.contains('nova-blocked-item')) return;
+      // Already looked at with this block list (and it had its title then): skip.
+      if (it.dataset.novaSeen === ver) return;
+      const hasTitle = !!it.querySelector('#video-title, h3, .media-item-headline, .yt-lockup-metadata-view-model__title, a[title]');
+      if (hasTitle) it.dataset.novaSeen = ver;
       const t = it.querySelector('#video-title, h3, .media-item-headline, .yt-lockup-metadata-view-model__title, a[title]');
       if (t && looksAi(t.textContent + ' ' + (t.getAttribute('title') || '') + ' ' + (t.getAttribute('aria-label') || ''))) { it.classList.add('nova-blocked-item'); return; }
       if (!channels.length) return;
@@ -151,10 +163,13 @@
   window.addEventListener('yt-navigate-finish', check, true);
   window.addEventListener('state-navigateend', check, true);
   let pending = false;
-  new MutationObserver(() => {
+  const idle = window.requestIdleCallback || (f => setTimeout(f, 1));
+  new MutationObserver(muts => {
     if (pending) return;
+    // The video player changes all the time while playing: those changes don't matter here.
+    if (muts.every(m => m.target && m.target.closest && m.target.closest('#movie_player, .html5-video-player, ytm-custom-control, .player-controls-content'))) return;
     pending = true;
-    setTimeout(() => { pending = false; check(); }, 500);
+    setTimeout(() => idle(() => { pending = false; check(); }, { timeout: 1500 }), 1200);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
   // The popup's "block this channel" asks the page whose channel it is.
