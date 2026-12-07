@@ -67,8 +67,10 @@ class ScreenService : AccessibilityService() {
     /** A whole second space where the blocks don't reach (app clones/dual apps are fine: the user needs them). */
     private val cloneTerms = listOf(
         "المساحة الثانية", "المساحه الثانيه", "second space", "private space", "المساحة الخاصة", "secure folder", "المجلد الآمن",
-        // Honor / Huawei: a whole second phone inside the phone (not App Twin, which the user needs for WhatsApp)
+        // Honor / Huawei: a whole second phone inside the phone
         "parallel space", "المساحة الموازية", "المساحه الموازيه", "privatespace", "المساحة الخاصة",
+        // App copies too now (the user dropped App Twin on 2026-12-07: a copy would sit outside Nova's protection)
+        "app twin", "توأم التطبيق", "توأم التطبيقات", "dual apps", "dual app", "clone apps", "app clone", "نسخ التطبيقات", "التطبيقات المزدوجة", "استنساخ التطبيقات",
     )
 
     /**

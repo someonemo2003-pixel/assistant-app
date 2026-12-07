@@ -240,8 +240,10 @@ object DeviceOwner {
         // Plain strings, so newer ones work on any SDK; unknown ones are ignored by Android.
         // App clones (dual apps) stay allowed — the user runs several WhatsApp/Telegram accounts that way, and a
         // blocked app can't be cloned anyway (it isn't installed). Only a whole second space / private space is off.
-        listOf("no_add_managed_profile", "no_add_clone_profile")
-            .forEach { r -> runCatching { d.clearUserRestriction(a, r) } }
+        // No app copies or second spaces any more (the user dropped App Twin on 2026-12-07): a copy runs as another user,
+        // outside Nova's DNS filter and screen guards.
+        listOf("no_add_managed_profile", "no_add_clone_profile", "no_add_user")
+            .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
         // no_safe_boot: safe mode would start the phone without Nova (and without all its locks).
         // The user asked to close these for good: USB debugging / developer options (adb could undo everything) and
         // factory reset from Settings (it would wipe Nova and every lock).
@@ -258,9 +260,7 @@ object DeviceOwner {
         }
         // A new user = a whole second space (Honor "Parallel Space", Xiaomi "Second space"). Block it once the app-clone
         // profile (Honor "Twin" / dual apps) already exists, so adding WhatsApp/Telegram copies there still works.
-        val um = ctx.getSystemService(android.os.UserManager::class.java)
-        val hasCloneProfile = runCatching { um.userProfiles.size > 1 }.getOrDefault(false)
-        runCatching { if (hasCloneProfile) d.addUserRestriction(a, "no_add_user") else d.clearUserRestriction(a, "no_add_user") }
+
         // The system apps behind a whole second space (Honor Parallel Space / PrivateSpace): hidden, and hidden again if
         // someone re-enables them. App Twin (the WhatsApp/Telegram copies) is a different app and stays.
         SPACE_PKGS.forEach { pk -> runCatching { d.setApplicationHidden(a, pk, true) } }
