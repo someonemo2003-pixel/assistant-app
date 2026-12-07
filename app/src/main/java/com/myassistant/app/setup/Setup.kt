@@ -26,10 +26,6 @@ object Setup {
         runCatching { g.memory.add("اسم المستخدم: $n", "personal") }
     }
 
-    /** Social media / short-video apps blocked from the start (the owner's defaults); the friend picks it in the wizard. */
-    fun blockSocial(ctx: Context) = prefs(ctx).getBoolean("block_social", true)
-    fun setBlockSocial(ctx: Context, on: Boolean) { prefs(ctx).edit().putBoolean("block_social", on).apply() }
-
     /** Called once at start: an install that is already in use is marked as set up. */
     fun migrate(ctx: Context) {
         val p = prefs(ctx)

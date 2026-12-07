@@ -211,8 +211,8 @@ object DeviceOwner {
         "com.snapchat.android", "com.instagram.android", "com.instagram.lite", "com.instagram.barcelona",
     )
 
-    /** Music apps: blocked if the phone's owner chose it in the setup wizard (on by default; the owner's own list). */
-    private val DEFAULT_BLOCKED = listOf("com.anghami", "com.spotify.music", "com.spotify.lite")
+    /** The rest of the owner's list (music, chess): on every phone too, so friends get an exact copy of his blocks. */
+    private val DEFAULT_BLOCKED = listOf("com.anghami", "com.spotify.music", "com.spotify.lite", "com.chess", "org.lichess.mobileapp")
 
     private val MANDATORY_PKGS = (SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS).toSet()
     private val MANDATORY_NAMES = (REELS_NAMES + LIVE_NAMES + listOf(
@@ -228,11 +228,10 @@ object DeviceOwner {
     /** Adds the default lists once each (keeps anything the user removed later removed). */
     fun seedDefaults(ctx: Context) {
         val p = prefs(ctx)
-        // A new phone gets the social/reels blocks only once its owner chose them in the setup wizard.
+        // A new phone gets the blocks once its owner went through the setup wizard (and agreed to the protection).
         val ready = com.myassistant.app.setup.Setup.done(ctx)
-        val social = com.myassistant.app.setup.Setup.blockSocial(ctx)
         if (ready && !p.getBoolean("seeded_v1", false)) {
-            if (social) seed(ctx, DEFAULT_BLOCKED, emptyList())
+            seed(ctx, DEFAULT_BLOCKED, emptyList())
             p.edit().putBoolean("seeded_v1", true).apply()
         }
         // Reels, short videos, live streaming and social: every phone, always (re-added if missing).

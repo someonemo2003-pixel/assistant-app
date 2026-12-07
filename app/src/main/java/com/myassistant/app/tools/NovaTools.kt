@@ -81,6 +81,10 @@ class NovaDiagnosisTool : Tool {
             .put("termux", com.myassistant.app.terminal.Termux.problem(app) ?: "ok")
             .put("deviceOwner", com.myassistant.app.admin.DeviceOwner.isOwner(app))
             .put("protection", com.myassistant.app.admin.ProtectionLock.status(app))
+            .put("blockedApps", org.json.JSONArray().also { a ->
+                runCatching { com.myassistant.app.admin.DeviceOwner.blocked(app) }.getOrDefault(emptyList())
+                    .forEach { b -> a.put(b.name + (b.pkg?.let { " | $it" } ?: "")) }
+            })
             .put("edgeProfiles", BrowserBridge.profilesJson())
             .put("autoReplyLog", JSONArray(runCatching { com.myassistant.app.control.AutoReply.log(app).takeLast(60) }.getOrDefault(emptyList())))
             .put("tasks", TaskLog.recent(app, 150))

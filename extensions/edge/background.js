@@ -281,10 +281,18 @@ async function closeEmptyTabs() {
   }
 }
 
+/**
+ * Sites blocked on every phone that has Nova (the owner's own list, copied exactly to his friends' phones).
+ * Add a line here and every phone gets it with the next extension update.
+ */
+const FORCED_SITES = [{ word: 'chess' }];
+
 /** All of the user's own blocks as network rules: YouTube channels and whole websites (or any site with a word in its name). */
 async function rebuildDynamicRules() {
   const st = await chrome.storage.local.get(['channels', 'sites']);
-  const channels = st.channels || [], sites = st.sites || [];
+  const own = st.sites || [];
+  const channels = st.channels || [];
+  const sites = FORCED_SITES.filter(f => !own.some(x => (f.word && x.word === f.word) || (f.domain && x.domain === f.domain))).concat(own);
   const rules = channels.map((b, i) => ({
     id: 1000 + i, priority: 3,
     action: { type: 'redirect', redirect: { extensionPath: '/blocked.html#channel' } },
@@ -384,7 +392,7 @@ async function exec(cmd, a) {
     case 'block_channel': return await addChannel({ handle: String(a.handle || '').replace(/^@/, ''), id: String(a.id || ''), name: String(a.name || '') });
     case 'channels': return { channels: (await chrome.storage.local.get(['channels'])).channels || [] };
     case 'block_site': return await addSite(a.site);
-    case 'sites': return { sites: (await chrome.storage.local.get(['sites'])).sites || [] };
+    case 'sites': return { sites: (await chrome.storage.local.get(['sites'])).sites || [], forced: FORCED_SITES };
     case 'subscriptions': return await ytSubscriptions();
     case 'sub_feed': return await ytSubFeed();
     case 'watched': {
@@ -421,8 +429,8 @@ async function loop() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); });
-chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); });
+chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); rebuildDynamicRules().catch(e => logError('rules', e)); });
+chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); rebuildDynamicRules().catch(e => logError('rules', e)); });
 chrome.alarms.onAlarm.addListener(() => { loop(); closeEmptyTabs().catch(e => logError('alarm', e)); sendVisits(); });
 chrome.tabs.onUpdated.addListener((id, info, tab) => {
   if (info.status === 'complete' || info.title) reportSoon();

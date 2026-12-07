@@ -192,7 +192,6 @@ private fun PermStep(vm: AppViewModel, tick: Int, onBack: () -> Unit, onNext: ()
 @Composable
 private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
     val ctx = LocalContext.current
-    var social by remember { mutableStateOf(Setup.blockSocial(ctx)) }
     var agree by remember { mutableStateOf(false) }
     Text("الحماية", style = MaterialTheme.typography.titleLarge)
     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
@@ -205,17 +204,11 @@ private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
                     "• مفيش إعادة ضبط مصنع، ولا وضع آمن، ولا خيارات المطور، ولا مساحة تانية أو نسخ تطبيقات.\n" +
                     "• السوشيال (فيسبوك، انستجرام، سناب، ثريدز) والريلز والفيديوهات القصيرة والبث المباشر (تيك توك، لايكي، بيجو، " +
                     "تطبيقات المسلسلات القصيرة) محظورين، ومينفعش يتفتحوا ولا ساعة.\n" +
+                    "• أنغامي وسبوتيفاي والشطرنج (التطبيق وأي موقع فيه chess) محظورين كمان.\n" +
                     "• نوفا نفسه مينفعش يتمسح ولا يتقفل.",
                 color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium,
             )
         }
-    }
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text("احظر تطبيقات الأغاني كمان", style = MaterialTheme.typography.titleSmall)
-            Hint("أنغامي وسبوتيفاي. تقدر تسيبهم مفتوحين.")
-        }
-        Switch(checked = social, onCheckedChange = { social = it; Setup.setBlockSocial(ctx, it) })
     }
     val canary = remember(tick) {
         runCatching { ctx.packageManager.getPackageInfo("com.microsoft.emmx.canary", 0); true }.getOrDefault(false)
