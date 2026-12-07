@@ -5,6 +5,7 @@ import android.os.Build
 import com.myassistant.app.BuildConfig
 import com.myassistant.app.focus.AdultTrigger
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
@@ -17,7 +18,8 @@ import kotlin.coroutines.resume
 
 /**
  * Nova's Telegram shield: Nova signs in to the user's own Telegram account (Telegram's official library, TDLib, like
- * Telegram Desktop does) and, every hour, on the account itself — so it holds on every device, the computer included:
+ * Telegram Desktop does) and works on the account itself — so it holds on every device, the computer included. Live
+ * (seconds after anything happens: a channel joined, a pack added, the filter switched off) and a full check every hour:
  *  - keeps Telegram's 18+ filter on (sensitive media hidden, porn-restricted chats closed);
  *  - leaves channels and groups Telegram marks as 18+ or restricted, or whose name/description is adult;
  *  - blocks and removes bots like that;
@@ -62,7 +64,27 @@ object TgShield {
         return true
     }
 
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+    /** chat id → when it was last checked (so the flood of updates at start doesn't re-check everything). */
+    private val checkedAt = java.util.concurrent.ConcurrentHashMap<Long, Long>()
+
     private fun onUpdate(o: TdApi.Object) {
+        // Live: the moment something happens on the account (any device), not on the next hourly sweep.
+        if (_state.value == "ready" && linked(app)) when (o) {
+            is TdApi.UpdateOption -> if (o.name == "ignore_sensitive_content_restrictions" &&
+                (o.value as? TdApi.OptionValueBoolean)?.value == true) {
+                client?.send(TdApi.SetOption("ignore_sensitive_content_restrictions", TdApi.OptionValueBoolean(false))) { }
+                AdultTrigger.fire(app, "telegram-filter-off")
+            }
+            // (Not in the first minute after connecting: then Telegram lists every chat the account has; the sweep covers those.)
+            is TdApi.UpdateChatAddedToList -> if (settled()) live { checkChat(o.chatId, live = true) }
+            is TdApi.UpdateNewChat -> if (settled()) live { checkChat(o.chat.id, live = true) }
+            is TdApi.UpdateSupergroup -> if (restricted(o.supergroup.restrictionInfo)) {
+                live { checkChat(-1_000_000_000_000L - o.supergroup.id, live = true, force = true) }
+            }
+            is TdApi.UpdateInstalledStickerSets -> live { checkPacks(o.stickerType, o.stickerSetIds, live = true) }
+            else -> {}
+        }
         if (o !is TdApi.UpdateAuthorizationState) return
         val s = o.authorizationState
         _state.value = when (s) {
@@ -99,6 +121,7 @@ object TgShield {
     }
 
     private fun onReady() {
+        readyAt = System.currentTimeMillis()
         val p = prefs(app)
         val wasRevoked = p.getBoolean("revoked", false) || p.getLong("relink_until", 0L) > 0
         p.edit().putBoolean("linked", true).putBoolean("revoked", false).putLong("relink_until", 0L).apply()
@@ -194,6 +217,69 @@ object TgShield {
     private fun restricted(r: TdApi.RestrictionInfo?): Boolean =
         r != null && (r.hasSensitiveContent || r.restrictionReason.orEmpty().isNotBlank())
 
+    @Volatile private var readyAt = 0L
+    private fun settled() = readyAt > 0 && System.currentTimeMillis() - readyAt > 60_000L
+
+    private fun live(block: suspend () -> Unit) { scope.launch { runCatching { block() } } }
+
+    /**
+     * Checks one chat; leaves it (or blocks the bot) if it's 18+. Returns its title when it acted. A live hit (just
+     * joined / just marked) also starts the strict mode: that's the weak moment.
+     */
+    private suspend fun checkChat(id: Long, live: Boolean, force: Boolean = false): String? {
+        val now = System.currentTimeMillis()
+        if (!force && (checkedAt[id] ?: 0L) > now - 6 * 3_600_000L) return null
+        checkedAt[id] = now
+        val chat = call(TdApi.GetChat(id)) as? TdApi.Chat ?: return null
+        val acted = when (val t = chat.type) {
+            is TdApi.ChatTypeSupergroup -> {
+                val sg = call(TdApi.GetSupergroup(t.supergroupId)) as? TdApi.Supergroup
+                var bad = restricted(sg?.restrictionInfo) || adult(chat.title) ||
+                    sg?.usernames?.activeUsernames?.any { adult(it) } == true
+                if (!bad) {
+                    val full = call(TdApi.GetSupergroupFullInfo(t.supergroupId)) as? TdApi.SupergroupFullInfo
+                    bad = adult(full?.description)
+                }
+                bad && call(TdApi.LeaveChat(id)) !is TdApi.Error
+            }
+            is TdApi.ChatTypeBasicGroup -> adult(chat.title) && call(TdApi.LeaveChat(id)) !is TdApi.Error
+            is TdApi.ChatTypePrivate -> {
+                val u = call(TdApi.GetUser(t.userId)) as? TdApi.User
+                if (u == null || u.type !is TdApi.UserTypeBot) false
+                else {
+                    val bad = restricted(u.restrictionInfo) || adult(chat.title, u.firstName, u.lastName) ||
+                        u.usernames?.activeUsernames?.any { adult(it) } == true
+                    if (bad) call(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(u.id), TdApi.BlockListMain()))
+                    bad
+                }
+            }
+            else -> false
+        }
+        if (!acted) return null
+        call(TdApi.DeleteChatHistory(id, true, false))
+        if (live) {
+            AdultTrigger.fire(app, "telegram-joined")
+            countRemoved(1)
+        }
+        return chat.title
+    }
+
+    /** Removes installed packs with adult names; returns their titles. */
+    private suspend fun checkPacks(type: TdApi.StickerType, ids: LongArray, live: Boolean): List<String> {
+        val out = ArrayList<String>()
+        for (sid in ids) {
+            val set = call(TdApi.GetStickerSet(sid)) as? TdApi.StickerSet ?: continue
+            if (adult(set.title, set.name) && call(TdApi.ChangeStickerSet(sid, false, false)) !is TdApi.Error) out += set.title
+        }
+        if (live && out.isNotEmpty()) { AdultTrigger.fire(app, "telegram-stickers"); countRemoved(out.size) }
+        return out
+    }
+
+    private fun countRemoved(n: Int) {
+        val p = prefs(app)
+        p.edit().putInt("removed_total", p.getInt("removed_total", 0) + n).apply()
+    }
+
     /** Runs the sweep. Returns a short report (Arabic), or null if not linked/ready. */
     suspend fun sweep(ctx: Context): String? {
         if (!linked(ctx)) return null
@@ -212,57 +298,19 @@ object TgShield {
             repeat(10) { if (call(TdApi.LoadChats(list, 200)) is TdApi.Error) return@repeat }
             (call(TdApi.GetChats(list, 2000)) as? TdApi.Chats)?.chatIds?.forEach { ids += it }
         }
-        for (id in ids) {
-            val chat = call(TdApi.GetChat(id)) as? TdApi.Chat ?: continue
-            when (val t = chat.type) {
-                is TdApi.ChatTypeSupergroup -> {
-                    val sg = call(TdApi.GetSupergroup(t.supergroupId)) as? TdApi.Supergroup
-                    var bad = restricted(sg?.restrictionInfo) || adult(chat.title) ||
-                        sg?.usernames?.activeUsernames?.any { adult(it) } == true
-                    if (!bad) {
-                        val full = call(TdApi.GetSupergroupFullInfo(t.supergroupId)) as? TdApi.SupergroupFullInfo
-                        bad = adult(full?.description)
-                    }
-                    if (bad && call(TdApi.LeaveChat(id)) !is TdApi.Error) {
-                        call(TdApi.DeleteChatHistory(id, true, false))
-                        left += chat.title
-                    }
-                }
-                is TdApi.ChatTypeBasicGroup -> if (adult(chat.title) && call(TdApi.LeaveChat(id)) !is TdApi.Error) {
-                    call(TdApi.DeleteChatHistory(id, true, false))
-                    left += chat.title
-                }
-                is TdApi.ChatTypePrivate -> {
-                    val u = call(TdApi.GetUser(t.userId)) as? TdApi.User ?: continue
-                    if (u.type !is TdApi.UserTypeBot) continue
-                    val bad = restricted(u.restrictionInfo) || adult(chat.title, u.firstName, u.lastName) ||
-                        u.usernames?.activeUsernames?.any { adult(it) } == true
-                    if (bad) {
-                        call(TdApi.SetMessageSenderBlockList(TdApi.MessageSenderUser(u.id), TdApi.BlockListMain()))
-                        call(TdApi.DeleteChatHistory(id, true, false))
-                        left += chat.title
-                    }
-                }
-                else -> {}
-            }
-        }
+        for (id in ids) checkChat(id, live = false)?.let { left += it }
 
         // 3. Sticker and emoji packs.
         val packs = ArrayList<String>()
         for (type in listOf<TdApi.StickerType>(TdApi.StickerTypeRegular(), TdApi.StickerTypeCustomEmoji())) {
             val sets = call(TdApi.GetInstalledStickerSets(type)) as? TdApi.StickerSets ?: continue
-            for (s in sets.sets) if (adult(s.title, s.name)) {
-                if (call(TdApi.ChangeStickerSet(s.id, false, false)) !is TdApi.Error) packs += s.title
-            }
+            packs += checkPacks(type, sets.sets.map { it.id }.toLongArray(), live = false)
         }
 
         val now = System.currentTimeMillis()
         val log = JSONObject().put("at", now).put("chats", ids.size).put("left", JSONArray(left)).put("packs", JSONArray(packs))
         prefs(ctx).edit().putString("last", log.toString()).apply()
-        if (left.isNotEmpty() || packs.isNotEmpty()) {
-            val total = prefs(ctx).getInt("removed_total", 0) + left.size + packs.size
-            prefs(ctx).edit().putInt("removed_total", total).apply()
-        }
+        if (left.isNotEmpty() || packs.isNotEmpty()) countRemoved(left.size + packs.size)
         return buildString {
             append("راجعت ${ids.size} شات في تليجرام. ")
             if (left.isEmpty() && packs.isEmpty()) append("مفيش حاجة +18.")
