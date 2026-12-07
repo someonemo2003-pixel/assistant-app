@@ -241,6 +241,63 @@ object DeviceOwner {
         return added
     }
 
+    // ---------- a blocked app's website is blocked too (in Edge), always ----------
+
+    private val SITE_OF = mapOf(
+        "com.facebook.katana" to listOf("facebook.com", "fb.com", "fb.watch"), "com.facebook.lite" to listOf("facebook.com", "fb.com"),
+        "com.facebook.orca" to listOf("messenger.com"),
+        "com.instagram.android" to listOf("instagram.com"), "com.instagram.lite" to listOf("instagram.com"),
+        "com.instagram.barcelona" to listOf("threads.net", "threads.com"),
+        "com.snapchat.android" to listOf("snapchat.com"),
+        "com.zhiliaoapp.musically" to listOf("tiktok.com"), "com.ss.android.ugc.trill" to listOf("tiktok.com"),
+        "com.zhiliaoapp.musically.go" to listOf("tiktok.com"), "com.ss.android.ugc.tiktok.lite" to listOf("tiktok.com"),
+        "video.like" to listOf("likee.video"), "video.like.lite" to listOf("likee.video"),
+        "sg.bigo.live" to listOf("bigo.tv"), "sg.bigo.live.lite" to listOf("bigo.tv"),
+        "com.kwai.video" to listOf("kwai.com"), "com.storymatrix.drama" to listOf("reelshort.com"),
+        "com.anghami" to listOf("anghami.com"), "com.spotify.music" to listOf("spotify.com"), "com.spotify.lite" to listOf("spotify.com"),
+        "com.chess" to listOf("chess.com"), "org.lichess.mobileapp" to listOf("lichess.org"),
+        "com.twitter.android" to listOf("x.com", "twitter.com"), "com.reddit.frontpage" to listOf("reddit.com"),
+        "com.pinterest" to listOf("pinterest.com"), "tv.twitch.android.app" to listOf("twitch.tv"),
+        "com.netflix.mediaclient" to listOf("netflix.com"), "com.discord" to listOf("discord.com"),
+    )
+
+    /** Owners whose domain is the whole internet's plumbing (google.com, microsoft.com…): never guessed from a package. */
+    private val NO_GUESS = setOf(
+        "google", "android", "microsoft", "samsung", "sec", "hihonor", "huawei", "honor", "xiaomi", "miui", "oppo", "coloros",
+        "heytap", "vivo", "oneplus", "motorola", "sony", "lge", "mediatek", "qualcomm", "whatsapp", "myassistant", "apple",
+        "transsion", "realme", "nothing", "asus", "lenovo", "zte", "tcl", "nokia", "hmd", "facebook",
+    )
+    private val TLDS = setOf("com", "org", "net", "io", "app", "tv", "co", "me", "video", "live", "gg", "ai", "fm")
+
+    /** The website(s) of an app: from the table, else from its package (com.chess → chess.com), else none. */
+    fun sitesOf(pkg: String): List<String> {
+        SITE_OF[pkg]?.let { return it }
+        val parts = pkg.lowercase().split('.')
+        if (parts.size < 2 || parts[0] !in TLDS) return emptyList()
+        val owner = parts[1].replace(Regex("[^a-z0-9-]"), "")
+        if (owner.length < 3 || owner in NO_GUESS) return emptyList()
+        return listOf("$owner.${parts[0]}")
+    }
+
+    /** Every blocked app's website (Edge blocks these for good). */
+    fun blockedSites(ctx: Context): List<String> =
+        blocked(ctx).flatMap { b -> (b.pkg ?: knownPkg(b.name))?.let { sitesOf(it) }.orEmpty() }.distinct()
+
+    /** Sends sites to the Nova extension in every Edge profile that is open now (the blocklist module repeats it later). */
+    fun pushSites(ctx: Context, sites: List<String>) {
+        if (sites.isEmpty()) return
+        Thread {
+            val profiles = runCatching { com.myassistant.app.control.BrowserBridge.profilesJson() }.getOrNull() ?: return@Thread
+            for (i in 0 until profiles.length()) {
+                val p = profiles.getJSONObject(i)
+                if (!p.optBoolean("online")) continue
+                for (s in sites) runCatching {
+                    com.myassistant.app.control.BrowserBridge.command(p.optString("id"), "block_site", org.json.JSONObject().put("site", s), 10_000)
+                }
+            }
+        }.start()
+    }
+
     /** A reels / short-video / live / social app, or one from the shared list: can't be allowed, not even for a while. */
     fun isMandatory(ctx: Context, b: BlockedApp): Boolean {
         val f = forced(ctx)
@@ -347,7 +404,11 @@ object DeviceOwner {
         val list = blocked(ctx).filterNot { if (pkg != null) it.pkg == pkg else it.name.equals(name, true) } + BlockedApp(name, pkg)
         save(ctx, list)
         val removed = if (pkg != null && installed(ctx, pkg)) remove(ctx, pkg) else null
-        return "$name اتمنع" + if (removed != null) " واتشال" else ""
+        // Its website goes too, always (the user's rule: a blocked app's page is blocked in the browser, no choice).
+        val sites = pkg?.let { sitesOf(it) }.orEmpty()
+        pushSites(ctx, sites)
+        return "$name اتمنع" + (if (removed != null) " واتشال" else "") +
+            (if (sites.isNotEmpty()) "، وموقعه (${sites.joinToString("، ")}) اتقفل في Edge" else "")
     }
 
     private fun installed(ctx: Context, pkg: String) = runCatching {

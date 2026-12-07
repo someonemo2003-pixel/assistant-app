@@ -299,6 +299,8 @@ class ModuleHost(
                 val added = com.myassistant.app.admin.DeviceOwner.forceBlock(context, items)
                 JSONObject().put("added", JSONArray(added)).put("total", com.myassistant.app.admin.DeviceOwner.blocked(context).size).toString()
             }
+            "block.sites" -> if (!m.may("block")) deny("the block list") else
+                JSONArray(com.myassistant.app.admin.DeviceOwner.blockedSites(context)).toString()
             "sleep" -> { Thread.sleep(a.optLong("ms", 0).coerceIn(0, 120_000)); "true" } // modules run on background threads
             "reply.answered" -> if (!m.may("reply")) deny("replying") else {
                 // Did the user answer this chat themselves since [since]? (a message from them, or they opened the chat)

@@ -17,12 +17,19 @@ var APPS = [
 
 /** Websites in Edge: a domain (chess.com) blocks that site; a word (chess) blocks any site with it in its name. */
 var SITES = [
+  'facebook.com', 'fb.com', 'fb.watch', 'instagram.com', 'threads.net', 'threads.com', 'snapchat.com',
+  'tiktok.com', 'likee.video', 'bigo.tv', 'kwai.com', 'reelshort.com',
+  'anghami.com', 'spotify.com',
   'chess'
 ];
 
 function apply() {
   var r = nova.block.apps(APPS) || {};
   if (r.error) nova.storage.set('last_error', { error: String(r.error) });
+  // Every blocked app's website too (the ones blocked on this phone by hand included).
+  var appSites = nova.block.sites() || [];
+  var all = SITES.slice();
+  (appSites.error ? [] : appSites).forEach(function (s) { if (all.indexOf(s) < 0) all.push(s); });
   var sent = 0, pending = 0;
   var profiles = (nova.browser.profiles() || []).filter(function (p) { return p.online; });
   profiles.forEach(function (p) {
@@ -30,7 +37,7 @@ function apply() {
     if (have.error) { pending++; return; }
     var own = (have.sites || []).map(function (x) { return x.domain || x.word; });
     (have.forced || []).forEach(function (x) { own.push(x.domain || x.word); });
-    SITES.forEach(function (s) {
+    all.forEach(function (s) {
       if (own.indexOf(s) >= 0) return;
       var x = nova.browser.run('block_site', { site: s }, p.id, 15000);
       if (x && !x.error) sent++; else pending++;
