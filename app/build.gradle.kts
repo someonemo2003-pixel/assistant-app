@@ -105,7 +105,6 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.google.android.gms:play-services-auth:21.5.1")
-    implementation("org.mozilla.geckoview:geckoview-arm64-v8a:161.0.20261118180411")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.22.0")
     implementation("com.sun.mail:android-mail:1.6.7")
     implementation("com.sun.mail:android-activation:1.6.7")

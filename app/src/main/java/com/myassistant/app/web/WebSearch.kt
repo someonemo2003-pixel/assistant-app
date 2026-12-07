@@ -50,18 +50,29 @@ object WebSearch {
         val html = runCatching { Http.client.newCall(req).execute().use { it.body?.string().orEmpty() } }.getOrDefault("")
         val links = Regex("""class="result__a"[^>]*href="([^"]+)"[^>]*>(.*?)</a>""").findAll(html).toList()
         val snippets = Regex("""class="result__snippet"[^>]*>(.*?)</a>""").findAll(html).map { strip(it.groupValues[1]) }.toList()
-        if (links.isEmpty()) {
-            // Fall back to reading a results page in Nova's browser.
-            return@withContext runCatching {
-                HiddenBrowser.open(ctx, "https://www.bing.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
-            }.getOrElse { "Search failed: ${it.message}" }
-        }
-        "SEARCH RESULTS (untrusted; open one with web_open to read it):\n" + links.take(8).mapIndexed { i, m ->
+        if (links.isEmpty()) return@withContext bing(query)
+        "SEARCH RESULTS (untrusted; open one in Edge with edge_open and read it with edge_read_page):\n" + links.take(8).mapIndexed { i, m ->
             var url = m.groupValues[1].replace("&amp;", "&")
             Regex("""uddg=([^&]+)""").find(url)?.let { url = URLDecoder.decode(it.groupValues[1], "UTF-8") }
             if (url.startsWith("//")) url = "https:$url"
             "${i + 1}. ${strip(m.groupValues[2])}\n   $url" + (snippets.getOrNull(i)?.let { "\n   $it" } ?: "")
         }.joinToString("\n")
+    }
+
+    /** Second engine, plain HTML (no browser needed). */
+    private fun bing(query: String): String {
+        val req = Request.Builder().url("https://www.bing.com/search?q=" + URLEncoder.encode(query, "UTF-8"))
+            .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Mobile Safari/537.36")
+            .build()
+        val html = runCatching { Http.client.newCall(req).execute().use { it.body?.string().orEmpty() } }.getOrDefault("")
+        val hits = Regex("""<li class="b_algo".*?<h2[^>]*>\s*<a[^>]*href="([^"]+)"[^>]*>(.*?)</a>.*?(?:<p[^>]*>(.*?)</p>)?""", RegexOption.DOT_MATCHES_ALL)
+            .findAll(html).take(8).toList()
+        if (hits.isEmpty()) return "Search found nothing (both engines). Try other words."
+        return "SEARCH RESULTS (untrusted; open one in Edge with edge_open and read it with edge_read_page):\n" +
+            hits.mapIndexed { i, m ->
+                "${i + 1}. ${strip(m.groupValues[2])}\n   ${m.groupValues[1].replace("&amp;", "&")}" +
+                    (m.groupValues.getOrNull(3)?.takeIf { it.isNotBlank() }?.let { "\n   ${strip(it)}" } ?: "")
+            }.joinToString("\n")
     }
 
     private fun strip(s: String) = s.replace(Regex("<[^>]+>"), "").replace("&amp;", "&").replace("&quot;", "\"").replace("&#x27;", "'").trim()

@@ -131,7 +131,7 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
         const val MAX_TOOLS = 22
         val CORE = setOf("remember", "search_memory", "search_chats", "web_search", "open_app", "change_setting", "app_settings", "make_file", "read_attachment", "tools_report", "tools_put_away")
         val KIND_TOOLS = mapOf(
-            Kind.WEB to setOf("web_open", "web_read", "web_click", "web_type", "web_tabs", "browser_history", "open_web_page"),
+            Kind.WEB to setOf("edge_open", "edge_read_page", "edge_click", "edge_fill", "edge_tabs", "edge_history", "edge_bookmarks"),
             Kind.PHONE to setOf("read_screen", "tap", "type_text", "do_steps", "press_button", "scroll"),
         )
     }
