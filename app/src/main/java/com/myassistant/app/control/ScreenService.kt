@@ -29,6 +29,7 @@ class ScreenService : AccessibilityService() {
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = WeakReference(this)
+        detailed(false)
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(applicationContext) } // app-wide, once
         runCatching { com.myassistant.app.admin.DeviceOwner.enforce(applicationContext) }
     }
@@ -205,6 +206,12 @@ class ScreenService : AccessibilityService() {
     }
 
     private var lastInAppAt = 0L
+    private val IN_APP_BROWSERS = listOf(
+        "org.telegram", "org.thunderdog.challegram", "com.google.android.googlequicksearchbox", "com.google.android.apps.bard",
+        "com.openai.chatgpt", "com.anthropic.claude", "com.microsoft.copilot", "ai.perplexity", "com.deepseek", "ai.x.grok",
+        "com.twitter.android", "com.reddit.frontpage", "com.linkedin.android", "com.snapchat", "com.discord", "com.facebook",
+        "com.instagram", "com.zhiliaoapp", "com.ss.android", "com.google.android.gm", "com.whatsapp", "com.whatsapp.w4b",
+    )
 
     /**
      * Web pages opened inside other apps (Telegram's in-app browser and mini apps, the Google app's pages, any app's
@@ -215,6 +222,8 @@ class ScreenService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return
         if (pkg == packageName || pkg.startsWith("com.microsoft.emmx") || pkg == "com.android.systemui" || pkg.startsWith("com.android.settings") ||
             pkg.contains("launcher") || pkg.contains("inputmethod")) return
+        // Only apps known to open web pages inside themselves (reading every app's screen cost frames everywhere).
+        if (!IN_APP_BROWSERS.any { pkg.startsWith(it) } && !pkg.contains("browser")) return
         val now = SystemClock.uptimeMillis()
         if (now - lastInAppAt < 1500) return
         val root = rootInActiveWindow ?: return
@@ -633,7 +642,25 @@ class ScreenService : AccessibilityService() {
 
     // ---------- reading ----------
 
+    // ---- lighter by default: the full view tree (every layout, even the ones that don't matter) only while Nova is
+    // actually working on the screen. Asking every app for its whole tree was making phones drop frames. ----
+    private var detailedOn = true
+    private val backToLight = Runnable { detailed(false) }
+
+    fun detailed(on: Boolean) {
+        if (on) { main.removeCallbacks(backToLight); main.postDelayed(backToLight, 45_000) }
+        if (detailedOn == on) return
+        detailedOn = on
+        runCatching {
+            val info = serviceInfo ?: return
+            val f = android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS
+            info.flags = if (on) info.flags or f else info.flags and f.inv()
+            serviceInfo = info
+        }
+    }
+
     fun readScreen(maxElements: Int = 90): String {
+        detailed(true)
         val roots = buildList {
             rootInActiveWindow?.let { add(it) }
             if (isEmpty()) windows.mapNotNullTo(this) { it.root }
