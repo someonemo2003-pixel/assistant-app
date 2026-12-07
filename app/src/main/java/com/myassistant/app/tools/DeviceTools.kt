@@ -276,6 +276,11 @@ class OpenUrlTool : Tool {
             args.str("query").isNotEmpty() -> Uri.parse("https://www.google.com/search?q=" + Uri.encode(args.str("query")))
             else -> return "Nothing to open"
         }
+        // Web links: Edge Canary (the only browser, with Nova's protection).
+        if (uri.scheme == "http" || uri.scheme == "https") {
+            val edge = Intent(Intent.ACTION_VIEW, uri).setPackage("com.microsoft.emmx.canary")
+            if (ctx.launch(edge)) return "Opened in Edge Canary"
+        }
         return if (ctx.launch(Intent(Intent.ACTION_VIEW, uri))) "Opened" else "No app can open it"
     }
 }

@@ -41,7 +41,15 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 Screen.Permissions -> PermissionsScreen(vm)
                 Screen.BlockApps -> BlockAppsScreen(vm)
                 Screen.Browser -> BrowserScreen(vm)
-                Screen.Web -> WebScreen(vm)
+                // Nova's browser was removed: anything for it opens in Edge Canary.
+                Screen.Web -> {
+                    val ctx = androidx.compose.ui.platform.LocalContext.current
+                    androidx.compose.runtime.LaunchedEffect(Unit) {
+                        com.myassistant.app.ui.FileActions.openLink(ctx, (vm.webUrl ?: "").ifBlank { "https://www.google.com" })
+                        vm.webUrl = null
+                        vm.screen = Screen.Chat
+                    }
+                }
                 Screen.Modules -> ModulesScreen(vm)
                 Screen.ModuleSettings -> ModuleSettingsScreen(vm)
             }

@@ -21,7 +21,7 @@ class WebSearchTool : Tool {
     override val title = "بحث على النت"
     override val description =
         "Search the web in the background (nothing opens on screen). Use for current facts, news, dates, prices, " +
-            "'دوّر على …'. Then web_open a result to read it if needed."
+            "'دوّر على …'. To read a result, open it in Edge Canary with edge_open and read it with edge_read_page (Nova has no browser of its own)."
     override val parameters = Schema.obj("query" to Schema.string("What to search for"), required = listOf("query"))
     override suspend fun execute(args: JSONObject, ctx: ToolContext) = safe { WebSearch.search(ctx.app, args.str("query")) }
 }
