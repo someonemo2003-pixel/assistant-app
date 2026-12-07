@@ -84,7 +84,7 @@ object TelegramGuard {
     /** Telegram's own marks on 18+ chats and media. */
     private val SENSITIVE = Regex("sensitive content|محتوى حساس|المحتوى الحساس|may contain sensitive|pornographic|إباحي|can.t be displayed because|لا يمكن عرض")
     /** Telegram's switch that shows 18+ content (Privacy and Security). */
-    private val FILTER_SWITCH = Regex("disable filtering|show sensitive content|show 18\+|إيقاف التصفية|تعطيل التصفية|عرض المحتوى الحساس|إظهار المحتوى الحساس")
+    private val FILTER_SWITCH = Regex("disable filtering|show sensitive content|show 18\\+|إيقاف التصفية|تعطيل التصفية|عرض المحتوى الحساس|إظهار المحتوى الحساس")
     private val PACK = Regex("stickers?|emoji pack|ملصق|ملصقات|حزمة")
 
     private var lastAt = 0L
