@@ -106,7 +106,7 @@ object DeviceOwner {
                 (b.pkg != null && KNOWN[b.pkg]?.any { norm(it) == norm(q) } == true)
         }
         if (hits.isEmpty()) return "$q مش ممنوع أصلًا"
-        if (hits.any { isMandatory(it) }) return "REFUSED: reels, short videos and live streaming are blocked for good on this phone " +
+        if (hits.any { isMandatory(it) }) return "REFUSED: social apps, reels, short videos and live streaming are blocked for good on this phone " +
             "and can't be allowed even for a while. Tell the user kindly in one line, and don't suggest any other way to open it."
         val h = hours.coerceIn(1, MAX_ALLOW_HOURS)
         val until = System.currentTimeMillis() + h * 3_600_000L
@@ -205,15 +205,20 @@ object DeviceOwner {
         "com.asiainno.uplive", "com.cmcm.live", "com.mico", "com.yy.hiyo",
     )
 
-    /** Social apps: blocked if the phone's owner chose it in the setup wizard (on by default; the owner's own list). */
-    private val DEFAULT_BLOCKED = listOf(
+    /** Social apps (Facebook, Instagram, Snapchat, Threads): every phone, no choice, never allowed (the owner's rule). */
+    private val SOCIAL_PKGS = listOf(
         "com.facebook.katana", "com.facebook.lite",
         "com.snapchat.android", "com.instagram.android", "com.instagram.lite", "com.instagram.barcelona",
-        "com.anghami", "com.spotify.music", "com.spotify.lite",
     )
 
-    private val MANDATORY_PKGS = (SHORT_VIDEO_PKGS + REELS_PKGS).toSet()
-    private val MANDATORY_NAMES = (REELS_NAMES + LIVE_NAMES + listOf("TikTok", "تيك توك", "Likee", "Bigo Live")).map { it.lowercase() }.toSet()
+    /** Music apps: blocked if the phone's owner chose it in the setup wizard (on by default; the owner's own list). */
+    private val DEFAULT_BLOCKED = listOf("com.anghami", "com.spotify.music", "com.spotify.lite")
+
+    private val MANDATORY_PKGS = (SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS).toSet()
+    private val MANDATORY_NAMES = (REELS_NAMES + LIVE_NAMES + listOf(
+        "TikTok", "تيك توك", "Likee", "Bigo Live", "Facebook", "فيسبوك", "فيس بوك", "Instagram", "انستجرام", "إنستجرام",
+        "Snapchat", "سناب شات", "Threads",
+    )).map { it.lowercase() }.toSet()
 
     /** A reels / short-video / live app: can't be allowed, not even for a while. */
     fun isMandatory(b: BlockedApp) =
@@ -230,12 +235,12 @@ object DeviceOwner {
             if (social) seed(ctx, DEFAULT_BLOCKED, emptyList())
             p.edit().putBoolean("seeded_v1", true).apply()
         }
-        // Reels, short videos and live streaming: every phone, always (re-added if missing).
+        // Reels, short videos, live streaming and social: every phone, always (re-added if missing).
         if (ready) {
             val have = blocked(ctx)
             val missing = MANDATORY_PKGS.any { pk -> have.none { it.pkg == pk } } ||
                 (REELS_NAMES + LIVE_NAMES).any { n -> have.none { it.name.equals(n, true) } }
-            if (missing) seed(ctx, SHORT_VIDEO_PKGS + REELS_PKGS, REELS_NAMES + LIVE_NAMES)
+            if (missing) seed(ctx, SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS, REELS_NAMES + LIVE_NAMES)
             p.edit().putBoolean("seeded_v2_reels", true).apply()
         }
         // v5.3 blocked app cloners — but the user keeps several WhatsApp/Telegram accounts with clones: undo that.

@@ -203,7 +203,8 @@ private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
                     "• Edge Canary بس هو المتصفح، وكل اللينكات بتفتح فيه. مفيش تصفح خفي ولا بروفايل جديد.\n" +
                     "• لو بحثت عن حاجة إباحية، الوضع الحازم يشتغل نص ساعة.\n" +
                     "• مفيش إعادة ضبط مصنع، ولا وضع آمن، ولا خيارات المطور، ولا مساحة تانية أو نسخ تطبيقات.\n" +
-                    "• الريلز والفيديوهات القصيرة والبث المباشر (تيك توك، لايكي، بيجو، تطبيقات المسلسلات القصيرة) محظورة، ومينفعش تتفتح ولا ساعة.\n" +
+                    "• السوشيال (فيسبوك، انستجرام، سناب، ثريدز) والريلز والفيديوهات القصيرة والبث المباشر (تيك توك، لايكي، بيجو، " +
+                    "تطبيقات المسلسلات القصيرة) محظورين، ومينفعش يتفتحوا ولا ساعة.\n" +
                     "• نوفا نفسه مينفعش يتمسح ولا يتقفل.",
                 color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium,
             )
@@ -211,8 +212,8 @@ private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("احظر السوشيال كمان", style = MaterialTheme.typography.titleSmall)
-            Hint("فيسبوك، انستجرام، سناب، ومعاهم أنغامي وسبوتيفاي. تقدر تسيبهم مفتوحين.")
+            Text("احظر تطبيقات الأغاني كمان", style = MaterialTheme.typography.titleSmall)
+            Hint("أنغامي وسبوتيفاي. تقدر تسيبهم مفتوحين.")
         }
         Switch(checked = social, onCheckedChange = { social = it; Setup.setBlockSocial(ctx, it) })
     }
