@@ -159,6 +159,8 @@ object BrowserPolicy {
                     b.putString("com.microsoft.intune.mam.managedbrowser.disableShareUsageData", "true")
                 }
             }
+            // The browser must ask the phone's (filtered) DNS, not its own "secure DNS" server.
+            if (ProtectionLock.isOn(ctx)) b.putString("DnsOverHttpsMode", "off")
             if (safeSearch(ctx)) putBool("ForceGoogleSafeSearch", true)
             if (youtubeRestricted(ctx)) putInt("ForceYouTubeRestrict", 1)
             ok = ok and runCatching { dpm.setApplicationRestrictions(admin, pkg, b) }.isSuccess

@@ -133,6 +133,17 @@
             </intent-filter>
         </service>
 
+        <!-- The family DNS filter (only DNS goes through it), always-on as device owner. -->
+        <service
+            android:name=".admin.DnsFilterVpn"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="true" />
+        </service>
+
         <service
             android:name=".control.ScreenService"
             android:exported="false"
