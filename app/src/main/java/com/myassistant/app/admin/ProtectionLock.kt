@@ -46,7 +46,7 @@ object ProtectionLock {
         // (result -1 = it threw), so: read the real state from the device-owner API, lift the "no DNS changes" rule for
         // a moment while Nova sets it (the rule can block Nova too on some phones), keep the error, and retry later.
         // With other users on the phone (the Twin space) Android refuses the phone-wide DNS: the local DNS-filter VPN
-        // does the same job then (and always, as a second lock).
+        // does the same job then. Never both at once (with both, every lookup failed — no internet).
         runCatching { DnsFilterVpn.ensure(ctx) }
         val mode = runCatching { dpm.getGlobalPrivateDnsMode(admin) }.getOrDefault(-1)
         val host = runCatching { dpm.getGlobalPrivateDnsHost(admin) }.getOrNull()
@@ -58,6 +58,8 @@ object ProtectionLock {
                     try { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, DNS_HOST) }
                     finally { runCatching { dpm.addUserRestriction(admin, "disallow_config_private_dns") } }
                 }.getOrElse { e -> err = "${e.javaClass.simpleName}: ${e.message}"; -1 }
+                // Phone-wide DNS took: the VPN steps aside (both together break every lookup).
+                if (r == android.app.admin.DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) runCatching { DnsFilterVpn.stop(ctx) }
                 prefs(ctx).edit().putInt("dns_result", r).putString("dns_error", err.take(300)).putLong("dns_at", System.currentTimeMillis()).apply()
             }.start()
         }

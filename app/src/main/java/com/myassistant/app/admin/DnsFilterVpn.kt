@@ -33,9 +33,27 @@ class DnsFilterVpn : VpnService() {
 
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("dns_vpn", Context.MODE_PRIVATE)
 
+        /** True when the phone-wide family DNS (Private DNS) is set: then this VPN must NOT run (with both, every lookup failed). */
+        fun phoneWideDnsOn(ctx: Context): Boolean = runCatching {
+            val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+            val a = DeviceOwner.admin(ctx)
+            dpm.getGlobalPrivateDnsMode(a) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME && dpm.getGlobalPrivateDnsHost(a) == ProtectionLock.DNS_HOST
+        }.getOrDefault(false)
+
+        /** Off for good (the phone-wide DNS does the job). */
+        fun stop(ctx: Context) {
+            runCatching {
+                val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+                if (dpm.getAlwaysOnVpnPackage(DeviceOwner.admin(ctx)) == ctx.packageName) dpm.setAlwaysOnVpnPackage(DeviceOwner.admin(ctx), null, false)
+            }
+            runCatching { ctx.startService(Intent(ctx, DnsFilterVpn::class.java).setAction("stop")) }
+            prefs(ctx).edit().putString("last", "off: phone-wide DNS is on").apply()
+        }
+
         /** Turns it on as the phone's always-on VPN (device owner), unless it's resting after a failure. */
         fun ensure(ctx: Context): String {
             if (!DeviceOwner.isOwner(ctx)) return "not device owner"
+            if (phoneWideDnsOn(ctx)) { stop(ctx); return "off: phone-wide DNS is on" }
             if (System.currentTimeMillis() < prefs(ctx).getLong("rest_until", 0)) return "resting after a failure"
             val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
             val admin = DeviceOwner.admin(ctx)
@@ -60,6 +78,7 @@ class DnsFilterVpn : VpnService() {
     private val writeLock = Any()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "stop" || phoneWideDnsOn(this)) { stopAll(); return START_NOT_STICKY }
         if (tun == null) start()
         return START_STICKY
     }
