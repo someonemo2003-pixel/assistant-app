@@ -427,7 +427,8 @@ object DeviceOwner {
 
     /** Any browser but Edge Canary — the phone's own built-in browser too (it gets hidden; system apps can't be removed). */
     fun isForbiddenBrowser(ctx: Context, pkg: String): Boolean =
-        pkg != ctx.packageName && pkg !in ALLOWED_BROWSERS && pkg != "android" && !pkg.startsWith("com.android.") &&
+        pkg != ctx.packageName && pkg !in ALLOWED_BROWSERS && pkg != "android" &&
+            (!pkg.startsWith("com.android.") || pkg == "com.android.browser") &&
             (pkg in browserPackages(ctx) || pkg in KNOWN_BROWSERS)
 
     /** Browsers that may not show up as "can open any link" (hidden, or the phone's own). */
@@ -438,6 +439,12 @@ object DeviceOwner {
         "org.mozilla.firefox", "org.mozilla.focus", "com.opera.browser", "com.opera.mini.native", "com.brave.browser",
         "com.duckduckgo.mobile.android", "com.UCMobile.intl", "com.kiwibrowser.browser", "com.vivaldi.browser",
         "com.yandex.browser", "mark.via.gp", "com.mi.globalbrowser", "com.ecosia.android",
+        "com.android.browser", "com.sec.android.app.sbrowser.beta", "org.mozilla.firefox_beta", "org.mozilla.fenix",
+        "com.opera.gx", "com.opera.browser.beta", "com.opera.mini.native.beta", "com.microsoft.bing", "com.cloudmosa.puffinFree",
+        "com.aloha.browser", "com.brave.browser_beta", "com.brave.browser_nightly", "org.torproject.torbrowser",
+        "com.ucmobile.lite", "com.qwant.liberty", "com.mycompany.app.soulbrowser", "com.stoutner.privacybrowser.standard",
+        "com.microsoft.emmx.local", "com.coloros.browser", "com.heytap.browser", "com.vivo.browser", "com.oppo.browser",
+        "com.transsion.phoenix", "com.android.chrome.beta",
     )
 
     fun forbiddenBrowsers(ctx: Context) = browserPackages(ctx).filter { isForbiddenBrowser(ctx, it) }
