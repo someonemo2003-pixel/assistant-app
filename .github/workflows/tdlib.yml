@@ -1,0 +1,61 @@
+name: Build TDLib
+
+# Telegram's official library (TDLib), built from Telegram's own source for Nova's Telegram shield (arm64 only).
+# Runs once (or when TDLIB_COMMIT changes) and publishes tdlib.zip as the release "tdlib-<commit>"; the APK build
+# downloads it from there, so the APK build itself stays fast.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/tdlib.yml']
+
+permissions:
+  contents: write
+
+env:
+  TDLIB_COMMIT: d18edaa2992e9caf2968d44b5fb8bec52ebd1e66
+
+jobs:
+  tdlib:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - name: Already built?
+        id: have
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="tdlib-${TDLIB_COMMIT:0:7}"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then echo "done=1" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/setup-java@v4
+        if: steps.have.outputs.done != '1'
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Tools
+        if: steps.have.outputs.done != '1'
+        run: sudo apt-get update -q && sudo apt-get install -y -q gperf php-cli ninja-build unzip
+
+      - name: Build
+        if: steps.have.outputs.done != '1'
+        run: |
+          git clone -q https://github.com/tdlib/td.git td
+          cd td && git checkout -q "$TDLIB_COMMIT"
+          cd example/android
+          ./fetch-sdk.sh
+          ./build-openssl.sh
+          ./build-tdlib.sh '' '' '' '' 'Java' 26 'arm64-v8a'
+          ls -la tdlib
+
+      - name: Publish
+        if: steps.have.outputs.done != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ steps.have.outputs.tag }}" td/example/android/tdlib/tdlib.zip -R "$GITHUB_REPOSITORY" \
+            --title "TDLib ${TDLIB_COMMIT:0:7} (for Nova's Telegram shield)" \
+            --notes "Built from https://github.com/tdlib/td/commit/$TDLIB_COMMIT by this workflow. Not an app release." \
+            --prerelease
