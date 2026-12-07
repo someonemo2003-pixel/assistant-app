@@ -122,14 +122,14 @@ class MuteNotificationsTool : Tool {
 
 class TelegramAllowTool : Tool {
     override val name = "telegram_allow_chat"
-    override val title = "سماح جروب أو قناة في تليجرام"
+    override val title = "سماح بوت في تليجرام"
     override val description =
-        "Telegram closes every channel, group and bot unless its name is on this list (chats with people always work). Add a " +
-            "group or channel the user needs (college group, work channel) by its exact name as Telegram shows it. New names " +
-            "count after 24 hours (only names added in the first 2 hours of this feature count at once) — say that plainly. " +
-            "Bots can't be allowed. Never suggest this as a way around the protection."
+        "In Telegram, chats, groups and channels work (18+ ones close by themselves); bots close unless their name is on " +
+            "this list. Add a bot the user needs (e.g. a college or delivery bot) by its exact name as Telegram shows it. New " +
+            "names count after 24 hours (only names added in the first 2 hours of this feature count at once) — say that " +
+            "plainly. Never suggest this as a way around the protection."
     override val parameters = Schema.obj(
-        "name" to Schema.string("The group or channel name exactly as it shows in Telegram"),
+        "name" to Schema.string("The bot's name exactly as it shows in Telegram"),
         required = listOf("name"),
     )
     override suspend fun execute(args: JSONObject, ctx: ToolContext) =
@@ -138,8 +138,8 @@ class TelegramAllowTool : Tool {
 
 class TelegramAllowedTool : Tool {
     override val name = "telegram_allowed_chats"
-    override val title = "المسموح في تليجرام"
-    override val description = "List the Telegram groups/channels that may be opened (everything else but chats with people closes). " +
+    override val title = "البوتات المسموحة في تليجرام"
+    override val description = "List the Telegram bots that may be opened (other bots close; chats, groups and channels work unless 18+). " +
         "With remove=<name>, takes one off the list (always allowed, at once)."
     override val parameters = Schema.obj("remove" to Schema.string("Optional: a name to take off the list"))
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
