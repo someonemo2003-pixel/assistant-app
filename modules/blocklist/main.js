@@ -12,7 +12,18 @@ var APPS = [
   // music
   'com.anghami', 'com.spotify.music', 'com.spotify.lite',
   // chess
-  'com.chess', 'org.lichess.mobileapp'
+  'com.chess', 'org.lichess.mobileapp',
+  // the rest of Mohamed's own list (copied from his phone, 8 Dec)
+  'com.amazon.mShop.android.shopping', 'com.igg.android.lordsmobile', 'com.twitter.android', 'com.yy.hiyo', 'com.cmcm.live',
+  'com.mico', 'com.sgiggle.production', 'com.asiainno.uplive', 'com.deepvision.shortdrama', 'com.storymatrix.drama',
+  'com.netshort.abroad',
+  'BuzzCast', 'Chamet', 'Chingari', 'DramaShorts', 'DramaWave', 'FlexTV', 'FreeReels', 'GoodShort', 'Josh', 'Kalos TV',
+  'Kumu', 'Kwai', 'Lemon8', 'Ligo', 'MeYo', 'MoboReels', 'Moj', 'My Drama', 'Playlet', 'Poppo Live', 'ReelShort',
+  'ShortMax', 'ShortTV', 'Snack Video', 'Soulchill', 'StardustTV', 'StreamKar', 'TopShort', 'Triller', 'Tumile',
+  'Vigo Video', 'Yalla Live', 'Zili', 'iDrama', 'Parallel Space',
+  // Telegram apps other than the official one (they skip Nova's Telegram guard)
+  'org.thunderdog.challegram', 'org.telegram.plus', 'nekox.messenger', 'tw.nekomimi.nekogram', 'com.exteragram.messenger',
+  'org.forkgram.messenger', 'app.nicegram', 'uz.unnarsx.cherrygram', 'org.telegram.mdgram', 'com.radolyn.ayugram'
 ];
 
 /** Websites in Edge: a domain (chess.com) blocks that site; a word (chess) blocks any site with it in its name. */
@@ -20,7 +31,9 @@ var SITES = [
   'facebook.com', 'fb.com', 'fb.watch', 'instagram.com', 'threads.net', 'threads.com', 'snapchat.com',
   'tiktok.com', 'likee.video', 'bigo.tv', 'kwai.com', 'reelshort.com',
   'anghami.com', 'spotify.com',
-  'chess'
+  'chess',
+  // Telegram in the browser (t.me/s/… shows channel posts with their media)
+  't.me', 'telegram.me', 'telegram.dog', 'web.telegram.org', 'tgstat.com', 'telemetr.io'
 ];
 
 function apply() {

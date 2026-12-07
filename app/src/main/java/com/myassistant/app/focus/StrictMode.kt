@@ -71,7 +71,9 @@ object StrictMode {
     fun dialer(ctx: Context): String? = runCatching { ctx.getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()
 
     fun allowWhatsApp(ctx: Context) = prefs(ctx).getBoolean("whatsapp", true)
-    fun allowTelegram(ctx: Context) = prefs(ctx).getBoolean("telegram", true)
+    /** Telegram is never part of a strict mode that a search for adult content started (that's where it leads). */
+    fun allowTelegram(ctx: Context) = prefs(ctx).getBoolean("telegram", true) && !punished(ctx)
+    fun punished(ctx: Context) = prefs(ctx).getLong("punish_until", 0L) > System.currentTimeMillis()
     fun extraApps(ctx: Context): List<String> = prefs(ctx).getStringSet("extra", emptySet()).orEmpty().toList()
 
     /** From the module's settings: which chat apps, plus other apps by name (e.g. "القرآن"). Unknown names are returned. */
@@ -162,12 +164,14 @@ object StrictMode {
         .put("whatsapp", allowWhatsApp(ctx)).put("telegram", allowTelegram(ctx)).put("extra", org.json.JSONArray(extraApps(ctx)))
 
     /** Starts it (or makes it longer: the new end is never earlier than the current one). */
-    fun start(ctx: Context, minutes: Int): Long {
+    fun start(ctx: Context, minutes: Int, punish: Boolean = false): Long {
         // First time (module never set it up): the defaults — WhatsApp, Telegram, the Quran app, Honor Docs.
         if (!prefs(ctx).getBoolean("configured", false)) runCatching { configure(ctx, true, true, emptyList()) }
         val m = minutes.coerceIn(1, MAX_MINUTES)
         val end = maxOf(until(ctx), System.currentTimeMillis() + m * 60_000L)
-        prefs(ctx).edit().putLong("until", end).putLong("started", System.currentTimeMillis()).commit()
+        val ed = prefs(ctx).edit().putLong("until", end).putLong("started", System.currentTimeMillis())
+        if (punish) ed.putLong("punish_until", end)
+        ed.commit()
         runCatching { DeviceOwner.lockProfiles(ctx) } // clock locked while it runs
         show(ctx)
         return end

@@ -360,6 +360,7 @@ class ScreenService : AccessibilityService() {
             event.packageName?.toString()?.let { p -> runCatching { com.myassistant.app.focus.StrictMode.guard(applicationContext, p) } }
             event.packageName?.toString()?.let { p -> runCatching { EdgeUpdater.maybeAuto(applicationContext, p) } }
         }
+        if (event.packageName?.toString() in TelegramGuard.PKGS) runCatching { TelegramGuard.check(this, rootInActiveWindow) }
         runCatching { focusGuard(event) }
         runCatching { cloneGuard(event) }
         runCatching { edgeGuard(event) }

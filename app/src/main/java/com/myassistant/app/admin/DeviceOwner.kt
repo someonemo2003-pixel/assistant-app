@@ -216,6 +216,10 @@ object DeviceOwner {
 
     /** Social apps (Facebook, Instagram, Snapchat, Threads): every phone, no choice, never allowed (the owner's rule). */
     private val SOCIAL_PKGS = listOf(
+        // Telegram apps other than the official one (they show what Telegram hides, and skip Nova's Telegram guard)
+        "org.thunderdog.challegram", "org.telegram.plus", "nekox.messenger", "tw.nekomimi.nekogram", "com.exteragram.messenger",
+        "org.forkgram.messenger", "app.nicegram", "uz.unnarsx.cherrygram", "org.telegram.mdgram", "ir.ilmili.telegraph",
+        "com.iMe.android", "org.telegram.bgram", "com.radolyn.ayugram", "com.xplus.messenger", "org.telegram.messenger.alpha",
         "com.facebook.katana", "com.facebook.lite",
         "com.snapchat.android", "com.instagram.android", "com.instagram.lite", "com.instagram.barcelona",
     )

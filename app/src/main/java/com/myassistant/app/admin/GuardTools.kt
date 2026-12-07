@@ -119,3 +119,32 @@ class MuteNotificationsTool : Tool {
             if (how == "system") " (system level)" else " (Nova removes them as they arrive)"
     }
 }
+
+class TelegramAllowTool : Tool {
+    override val name = "telegram_allow_chat"
+    override val title = "سماح جروب أو قناة في تليجرام"
+    override val description =
+        "Telegram closes every channel, group and bot unless its name is on this list (chats with people always work). Add a " +
+            "group or channel the user needs (college group, work channel) by its exact name as Telegram shows it. New names " +
+            "count after 24 hours (only names added in the first 2 hours of this feature count at once) — say that plainly. " +
+            "Bots can't be allowed. Never suggest this as a way around the protection."
+    override val parameters = Schema.obj(
+        "name" to Schema.string("The group or channel name exactly as it shows in Telegram"),
+        required = listOf("name"),
+    )
+    override suspend fun execute(args: JSONObject, ctx: ToolContext) =
+        com.myassistant.app.control.TelegramGuard.allow(ctx.app, args.str("name"))
+}
+
+class TelegramAllowedTool : Tool {
+    override val name = "telegram_allowed_chats"
+    override val title = "المسموح في تليجرام"
+    override val description = "List the Telegram groups/channels that may be opened (everything else but chats with people closes). " +
+        "With remove=<name>, takes one off the list (always allowed, at once)."
+    override val parameters = Schema.obj("remove" to Schema.string("Optional: a name to take off the list"))
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val r = args.str("remove")
+        if (r.isNotBlank()) com.myassistant.app.control.TelegramGuard.remove(ctx.app, r)
+        return com.myassistant.app.control.TelegramGuard.listText(ctx.app)
+    }
+}
