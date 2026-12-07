@@ -361,6 +361,7 @@ class ScreenService : AccessibilityService() {
             event.packageName?.toString()?.let { p -> runCatching { EdgeUpdater.maybeAuto(applicationContext, p) } }
         }
         if (event.packageName?.toString() in TelegramGuard.PKGS) runCatching { TelegramGuard.check(this, rootInActiveWindow) }
+        if (event.packageName?.toString() in WhatsAppChannelGuard.PKGS) runCatching { WhatsAppChannelGuard.check(this, rootInActiveWindow) }
         runCatching { focusGuard(event) }
         runCatching { cloneGuard(event) }
         runCatching { edgeGuard(event) }

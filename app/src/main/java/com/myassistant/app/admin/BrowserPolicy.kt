@@ -161,7 +161,11 @@ object BrowserPolicy {
             }
             // The browser must ask the phone's (filtered) DNS, not its own "secure DNS" server.
             if (ProtectionLock.isOn(ctx)) b.putString("DnsOverHttpsMode", "off")
-            if (safeSearch(ctx)) putBool("ForceGoogleSafeSearch", true)
+            // Safe search can't be turned off once the protection is on (image search shows adult pictures from ordinary sites).
+            if (safeSearch(ctx) || ProtectionLock.isOn(ctx)) {
+                putBool("ForceGoogleSafeSearch", true)
+                putInt("ForceBingSafeSearch", 2) // strict
+            }
             if (youtubeRestricted(ctx)) putInt("ForceYouTubeRestrict", 1)
             ok = ok and runCatching { dpm.setApplicationRestrictions(admin, pkg, b) }.isSuccess
         }

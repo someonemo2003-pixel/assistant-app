@@ -144,7 +144,7 @@ object TgShield {
             if (phone.isNotBlank()) client?.send(TdApi.SetAuthenticationPhoneNumber(phone, null)) { }
             return
         }
-        p.edit().putBoolean("revoked", true).apply()
+        p.edit().putBoolean("revoked", true).putInt("revoked_count", p.getInt("revoked_count", 0) + 1).apply()
         runCatching { com.myassistant.app.admin.DeviceOwner.enforce(app) }
         runCatching {
             val open = android.content.Intent(app, com.myassistant.app.MainActivity::class.java)

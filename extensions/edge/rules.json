@@ -303,5 +303,120 @@
    ]
   },
   "id": 8
+ },
+ {
+  "id": 20,
+  "priority": 4,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "safe",
+        "value": "active"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.)?google\\.[a-z.]+/(search|images|imgres)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame",
+    "xmlhttprequest"
+   ]
+  }
+ },
+ {
+  "id": 21,
+  "priority": 4,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "adlt",
+        "value": "strict"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.|cn\\.)?bing\\.com/(search|images|videos)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame",
+    "xmlhttprequest"
+   ]
+  }
+ },
+ {
+  "id": 22,
+  "priority": 4,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "kp",
+        "value": "1"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(html\\.|lite\\.)?duckduckgo\\.com/",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame",
+    "xmlhttprequest"
+   ]
+  }
+ },
+ {
+  "id": 23,
+  "priority": 5,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#adult"
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://([^/]*\\.)?yandex\\.[a-z.]+/(images|video)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame"
+   ]
+  }
+ },
+ {
+  "id": 24,
+  "priority": 5,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#adult"
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://([^/]*\\.)?(images\\.search\\.yahoo|search\\.brave|presearch|swisscows|startpage)\\.[a-z.]+/.*(image|img|video)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame"
+   ]
+  }
  }
 ]
