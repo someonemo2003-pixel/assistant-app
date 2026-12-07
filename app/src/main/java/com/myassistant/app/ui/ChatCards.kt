@@ -385,4 +385,6 @@ val QUICK_ACTIONS = listOf(
     QuickAction("diag", "🩺", "تشخيص نوفا (ملف)", ask = "اعمل تشخيص لنوفا"),
     QuickAction("tools", "🧰", "تقرير الأدوات", ask = "اعملي تقرير الأدوات"),
     QuickAction("backup", "💾", "نسخة احتياطية", command = "/backup"),
+    QuickAction("update", "⬇️", "شوف فيه تحديث لنوفا", command = "/update"),
+    QuickAction("setup", "🧭", "إعداد نوفا (مفاتيح وصلاحيات)", command = "/setup"),
 )

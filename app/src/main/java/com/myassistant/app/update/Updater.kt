@@ -19,6 +19,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.myassistant.app.ai.Http
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -48,10 +49,12 @@ object Updater {
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         if (!autoOn(ctx)) { wm.cancelUniqueWork(WORK); return }
+        // Checks on any connection (the check itself is a tiny request); the APK (~100 MB) downloads by itself only on
+        // Wi-Fi. On mobile data the user is asked once per version.
         val req = PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
-            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.UNMETERED).build())
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
-        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.KEEP, req)
+        wm.enqueueUniquePeriodicWork(WORK, ExistingPeriodicWorkPolicy.UPDATE, req)
     }
 
     /** "1.2.1" > "1.2"? */
@@ -75,9 +78,38 @@ object Updater {
         Release(j.optString("tag_name").removePrefix("v"), apk.getString("browser_download_url"), j.optString("body"))
     }
 
+    private fun onWifi(ctx: Context): Boolean = runCatching {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        !cm.isActiveNetworkMetered
+    }.getOrDefault(false)
+
+    /** Background check: installs on Wi-Fi; on mobile data asks once per version (notification with a button). */
+    suspend fun backgroundCheck(ctx: Context) {
+        val r = runCatching { latest() }.getOrNull() ?: return
+        if (!newer(r.version, current(ctx))) return
+        if (onWifi(ctx)) { checkAndInstall(ctx, r); return }
+        if (prefs(ctx).getString("asked", "") == r.version) return
+        prefs(ctx).edit().putString("asked", r.version).apply()
+        val now = PendingIntent.getBroadcast(
+            ctx, 79, Intent(ctx, UpdateReceiver::class.java).setAction(ACTION_NOW),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+        val nm = ctx.getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "التحديثات", NotificationManager.IMPORTANCE_DEFAULT))
+        }
+        val n = NotificationCompat.Builder(ctx, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setContentTitle("نسخة نوفا جديدة ${r.version}")
+            .setContentText("هتنزل لوحدها أول ما تفتح واي فاي (حوالي 100 ميجا).")
+            .addAction(0, "نزّلها دلوقتي على الداتا", now)
+            .setAutoCancel(true).build()
+        runCatching { NotificationManagerCompat.from(ctx).notify(7071, n) }
+    }
+
     /** Checks and installs if there's a newer version. Returns a short status for the UI. */
-    suspend fun checkAndInstall(ctx: Context): String {
-        val r = runCatching { latest() }.getOrElse { return "معرفتش أوصل لـ GitHub: ${it.message}" }
+    suspend fun checkAndInstall(ctx: Context, known: Release? = null): String {
+        val r = known ?: runCatching { latest() }.getOrElse { return "معرفتش أوصل لـ GitHub: ${it.message}" }
             ?: return "مفيش نسخ منشورة"
         val cur = current(ctx)
         if (!newer(r.version, cur)) return "عندك آخر نسخة ($cur)"
@@ -112,6 +144,7 @@ object Updater {
     }
 
     const val ACTION_STATUS = "com.myassistant.app.UPDATE_STATUS"
+    const val ACTION_NOW = "com.myassistant.app.UPDATE_NOW"
 
     fun notify(ctx: Context, title: String, text: String, intent: Intent? = null) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
@@ -131,7 +164,7 @@ object Updater {
 class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         if (!Updater.autoOn(applicationContext)) return Result.success()
-        runCatching { Updater.checkAndInstall(applicationContext) }
+        runCatching { Updater.backgroundCheck(applicationContext) }
         return Result.success()
     }
 }
@@ -149,7 +182,18 @@ class UpdateReceiver : BroadcastReceiver() {
                     Updater.notify(ctx, "تحديث Nova جاهز", "دوس عشان تسطّبه", confirm)
                 }
                 PackageInstaller.STATUS_SUCCESS -> Unit
-                else -> Updater.notify(ctx, "تحديث Nova فشل", intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: "")
+                else -> {
+                    val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
+                    Updater.notify(ctx, "تحديث Nova فشل", why)
+                    Reporter.report(ctx, "تحديث نوفا فشل", why)
+                }
+            }
+            Updater.ACTION_NOW -> {
+                NotificationManagerCompat.from(ctx).cancel(7071)
+                val done = goAsync()
+                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
+                    try { runCatching { Updater.checkAndInstall(ctx.applicationContext) } } finally { done.finish() }
+                }
             }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 val v = Updater.current(ctx)

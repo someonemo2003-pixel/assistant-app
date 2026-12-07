@@ -90,7 +90,10 @@ class ModuleHost(
                     val l = Loaded(m, File(cur, "main.js").readText())
                     l.script(bridge) // compile now so a broken module is reported, not used
                     loaded[m.id] = l
-                }.onFailure { err = it.message ?: "خطأ"; errors[m.id] = err!! }
+                }.onFailure {
+                    err = it.message ?: "خطأ"; errors[m.id] = err!!
+                    com.myassistant.app.update.Reporter.report(context, "قطعة ${m.id} ${m.version} مش شغالة", it)
+                }
             }
             infos += Info(m, on, File(d, "prev/manifest.json").exists(), err)
         }

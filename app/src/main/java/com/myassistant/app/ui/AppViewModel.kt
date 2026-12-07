@@ -72,6 +72,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var screen by mutableStateOf(Screen.Chat)
 
+    /** A new phone sees the setup wizard until it's finished (an install already in use never does). */
+    var setupDone by mutableStateOf(com.myassistant.app.setup.Setup.done(app))
+
     /** Which setup panel the Settings screen shows: providers | gmail | backup. */
     var setupSection by mutableStateOf("providers")
 
@@ -238,6 +241,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: Throwable) {
             // Never let a bug in one answer close the app.
             error = (e.message ?: e.javaClass.simpleName).ifBlank { "حصل خطأ" }
+            if (e !is com.myassistant.app.ai.NoProvidersException) com.myassistant.app.update.Reporter.report(getApplication(), "الرد فشل", e)
         } finally {
             busy = false
             streaming = ""
@@ -337,6 +341,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/memory" -> screen = Screen.Memory
             "/learned" -> screen = Screen.Learned
             "/permissions" -> screen = Screen.Permissions
+            "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat }
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings }
             "/update" -> {
                 notice = "بدوّر على تحديث…"

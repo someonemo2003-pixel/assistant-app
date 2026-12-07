@@ -53,6 +53,7 @@ object Focus {
     private fun protected(ctx: Context) = setOf(
         ctx.packageName, "com.android.settings", "com.android.phone", "com.android.dialer", "com.google.android.dialer",
         "com.hihonor.contacts", "com.android.contacts", "com.android.systemui",
+        "com.samsung.android.dialer", "com.samsung.android.app.contacts", "com.samsung.android.incallui",
     )
 
     fun minutes(t: String?): Int? = t?.let {

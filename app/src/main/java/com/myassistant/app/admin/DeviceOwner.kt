@@ -205,12 +205,15 @@ object DeviceOwner {
     /** Adds the default lists once each (keeps anything the user removed later removed). */
     fun seedDefaults(ctx: Context) {
         val p = prefs(ctx)
-        if (!p.getBoolean("seeded_v1", false)) {
-            seed(ctx, DEFAULT_BLOCKED, LIVE_NAMES)
+        // A new phone gets the social/reels blocks only once its owner chose them in the setup wizard.
+        val ready = com.myassistant.app.setup.Setup.done(ctx)
+        val social = com.myassistant.app.setup.Setup.blockSocial(ctx)
+        if (ready && !p.getBoolean("seeded_v1", false)) {
+            if (social) seed(ctx, DEFAULT_BLOCKED, LIVE_NAMES)
             p.edit().putBoolean("seeded_v1", true).apply()
         }
-        if (!p.getBoolean("seeded_v2_reels", false)) {
-            seed(ctx, REELS_PKGS, REELS_NAMES)
+        if (ready && !p.getBoolean("seeded_v2_reels", false)) {
+            if (social) seed(ctx, REELS_PKGS, REELS_NAMES)
             p.edit().putBoolean("seeded_v2_reels", true).apply()
         }
         // v5.3 blocked app cloners — but the user keeps several WhatsApp/Telegram accounts with clones: undo that.
@@ -224,6 +227,7 @@ object DeviceOwner {
 
     val SPACE_PKGS = listOf(
         "com.hihonor.parallelspace", "com.hihonor.privatespace", "com.huawei.parallelspace", "com.huawei.privatespace",
+        "com.samsung.knox.securefolder",
     )
 
     val CLONER_PKGS = listOf(
@@ -354,7 +358,11 @@ object DeviceOwner {
     fun enforce(ctx: Context) {
         runCatching { lockDefaultBrowser(ctx) }
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
-        if (browsersOnly(ctx)) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
+        // A new phone without Edge Canary yet keeps its browser until Canary is in (else no browser at all). Once Canary
+        // is installed it can't be uninstalled, so this can't be used to get the other browsers back.
+        val canaryIn = installed(ctx, "com.microsoft.emmx.canary")
+        if (canaryIn) runCatching { dpm(ctx).setUninstallBlocked(admin(ctx), "com.microsoft.emmx.canary", true) }
+        if (browsersOnly(ctx) && canaryIn) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
             .forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, true) } } // hidden, not deleted: their data stays
         runCatching { lockProfiles(ctx) }
     }
@@ -488,7 +496,7 @@ object DeviceOwner {
     val STORE_PKGS = setOf(
         "com.android.vending", "com.hihonor.appmarket", "com.huawei.appmarket", "com.google.android.packageinstaller",
         "com.android.packageinstaller", "com.hihonor.packageinstaller", "com.huawei.packageinstaller",
-        "com.apkpure.aegon", "com.uptodown", "com.aurora.store",
+        "com.apkpure.aegon", "com.uptodown", "com.aurora.store", "com.sec.android.app.samsungapps",
     )
 
     // ---------- device owner powers ----------

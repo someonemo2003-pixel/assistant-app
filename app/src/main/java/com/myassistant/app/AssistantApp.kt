@@ -179,6 +179,8 @@ class AppGraph(context: Context) {
     private val appContext = context.applicationContext
 
     fun startBackground() {
+        runCatching { com.myassistant.app.setup.Setup.migrate(appContext) }
+        runCatching { com.myassistant.app.update.Reporter.sendPending(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
         runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
         runCatching { com.myassistant.app.mail.DailyReport.schedule(appContext) }

@@ -14,6 +14,7 @@ object SlashCommands {
         Command("/backup", "نسخة احتياطية"),
         Command("/models", "اختار العقل اللي يرد"),
         Command("/update", "شوف فيه تحديث"),
+        Command("/setup", "إعداد نوفا من الأول"),
     )
 
     /** Commands that start with what the user typed (only while the message starts with "/"). */

@@ -72,6 +72,7 @@ class ScreenService : AccessibilityService() {
         "parallel space", "المساحة الموازية", "المساحه الموازيه", "privatespace", "المساحة الخاصة",
         // App copies too now (the user dropped App Twin on 2026-12-07: a copy would sit outside Nova's protection)
         "app twin", "توأم التطبيق", "توأم التطبيقات", "dual apps", "dual app", "clone apps", "app clone", "نسخ التطبيقات", "التطبيقات المزدوجة", "استنساخ التطبيقات",
+        "dual messenger", "الماسنجر المزدوج", "ماسنجر مزدوج",
     )
 
     /**

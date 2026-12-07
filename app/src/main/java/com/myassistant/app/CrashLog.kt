@@ -20,6 +20,7 @@ object CrashLog {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { write(app, thread, error) }
+            runCatching { com.myassistant.app.update.Reporter.saveCrash(app, thread, error) }
             previous?.uncaughtException(thread, error)
         }
     }

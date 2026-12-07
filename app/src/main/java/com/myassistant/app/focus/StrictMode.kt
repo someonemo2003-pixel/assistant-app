@@ -59,7 +59,8 @@ object StrictMode {
         "org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram",
     )
     private val CALL_PKGS = listOf("com.android.server.telecom", "com.android.incallui", "com.android.dialer", "com.google.android.dialer",
-        "com.hihonor.contacts", "com.huawei.contacts", "com.android.contacts")
+        "com.hihonor.contacts", "com.huawei.contacts", "com.android.contacts",
+        "com.samsung.android.dialer", "com.samsung.android.app.contacts", "com.samsung.android.incallui")
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("strict_mode", Context.MODE_PRIVATE)
 
