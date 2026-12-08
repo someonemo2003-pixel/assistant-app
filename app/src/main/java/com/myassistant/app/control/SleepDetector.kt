@@ -63,12 +63,28 @@ object SleepDetector {
 
     private fun onUnlock(ctx: Context) {
         val now = System.currentTimeMillis()
+        val p = prefs(ctx)
         val since = asleepSince(ctx, now)
-        val e = prefs(ctx).edit().putLong("off_at", 0)
-        if (since != null) e.putLong("last_start", since).putLong("last_end", now)
+        // The night is counted from the last unlock before it (the user's rule), not from when the screen went off.
+        val lastUnlock = p.getLong("unlock_at", 0L)
+        val start = if (since != null && lastUnlock in 1..since) lastUnlock else since
+        val e = p.edit().putLong("off_at", 0).putLong("unlock_at", now)
+        if (start != null) {
+            e.putLong("last_start", start).putLong("last_end", now)
+            if (now - start >= 2 * 3_600_000L) {
+                val h = runCatching { org.json.JSONArray(p.getString("nights", "[]")) }.getOrDefault(org.json.JSONArray())
+                h.put(org.json.JSONObject().put("start", start).put("end", now))
+                val keep = org.json.JSONArray()
+                for (i in maxOf(0, h.length() - 90) until h.length()) keep.put(h.get(i))
+                e.putString("nights", keep.toString())
+            }
+        }
         e.apply()
-        if (since != null && now - since >= 2 * 3_600_000L) runCatching { goodMorning(ctx, since, now) }
+        if (start != null && now - start >= 2 * 3_600_000L) runCatching { goodMorning(ctx, start, now) }
     }
+
+    /** The last nights (start = last unlock before sleeping, end = first unlock after), newest last. For modules. */
+    fun nights(ctx: Context): String = prefs(ctx).getString("nights", "[]") ?: "[]"
 
     private fun clock(t: Long) = SimpleDateFormat("h:mm a", Locale("ar")).format(t)
 

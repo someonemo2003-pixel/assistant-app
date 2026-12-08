@@ -316,6 +316,7 @@ class ModuleHost(
             "telegram.packs", "telegram.remove_pack", "telegram.report" ->
                 if (!m.may("telegram")) deny("the Telegram shield")
                 else com.myassistant.app.telegram.TgShield.api(context, name.removePrefix("telegram."), a)
+            "phone.nights" -> com.myassistant.app.control.SleepDetector.nights(context)
             "adult.matches" -> JSONObject().put("adult", com.myassistant.app.focus.AdultTrigger.matches(a.optString("text"))).toString()
             "adult.strict" -> if (!m.may("telegram") && !m.may("strict")) deny("strict mode") else {
                 com.myassistant.app.focus.AdultTrigger.fire(context, a.optString("source", id).take(40)); "{\"ok\":true}"

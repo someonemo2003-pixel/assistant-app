@@ -178,6 +178,9 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
                 removePack: function (id) { return __j('telegram.remove_pack', { id: String(id) }); },
                 report: function (o) { return __j('telegram.report', o || {}); }
               },
+              phone: {
+                nights: function () { return __j('phone.nights', {}); }
+              },
               adult: {
                 matches: function (text) { return (__j('adult.matches', { text: String(text || '') }) || {}).adult === true; },
                 strict: function (source) { return __j('adult.strict', { source: String(source || '') }); }
