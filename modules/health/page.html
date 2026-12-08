@@ -6,125 +6,69 @@
 <style>
   * { box-sizing: border-box; }
   body { margin: 0; padding: 4px 16px 40px; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
-  .card { background: var(--surface); border-radius: 18px; padding: 14px 16px; margin: 12px 0; }
-  h2 { font-size: 15px; margin: 0 0 8px; color: var(--muted); font-weight: 600; }
-  .big { font-size: 34px; font-weight: 700; }
+  .card { background: var(--surface); border-radius: 18px; padding: 16px; margin: 12px 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .q { font-size: 18px; font-weight: 600; margin: 4px 0 10px; }
+  .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .opt { flex: 1; min-width: 56px; padding: 14px 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 17px; }
+  .opt.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
   .muted { color: var(--muted); font-size: 13px; }
-  .row { display: flex; gap: 8px; align-items: center; }
-  input { flex: 1; min-width: 0; padding: 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; }
-  button { padding: 11px 16px; border: 0; border-radius: 12px; background: var(--primary); color: var(--on-primary); font: inherit; font-weight: 600; }
-  button.ghost { background: transparent; color: var(--muted); padding: 4px 8px; }
-  button:disabled { opacity: .5; }
-  .meal { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--line); }
-  .meal:last-child { border-bottom: 0; }
-  .meal .k { color: var(--muted); white-space: nowrap; margin-inline-start: 8px; }
-  svg text { fill: var(--muted); font-size: 10px; }
-  .err { color: var(--error); font-size: 14px; min-height: 1em; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+  .cell { background: var(--bg); border-radius: 10px; padding: 6px 0; font-size: 12px; color: var(--muted); }
+  .cell b { display: block; font-size: 16px; color: var(--text); }
+  .stats { display: flex; justify-content: space-around; text-align: center; }
+  .stats b { display: block; font-size: 24px; }
 </style>
 </head>
 <body>
   <div class="card">
     <h2>النهارده</h2>
-    <div class="big" id="total">…</div>
-    <div class="muted" id="target"></div>
-    <div id="meals" style="margin-top:8px"></div>
-    <div class="row" style="margin-top:10px">
-      <input id="food" placeholder="أكلت إيه؟ (مثلًا: طبق فول وعيش وشاي بسكر)">
-      <button id="add">سجّل</button>
-    </div>
-    <div class="err" id="err"></div>
-    <div class="muted">السعرات تقريبية. ممكن كمان تبعت صورة الطبق لنوفا في الشات.</div>
+    <div class="q">أكلت كام وجبة؟</div>
+    <div class="opts" id="meals"></div>
+    <div class="q" style="margin-top:16px">وبطنك كانت…</div>
+    <div class="opts" id="full"></div>
   </div>
 
   <div class="card">
-    <h2>آخر أسبوعين (سعرات في اليوم)</h2>
-    <div id="bars"></div>
+    <h2>آخر 7 أيام</h2>
+    <div class="stats" id="stats"></div>
   </div>
 
   <div class="card">
-    <h2>الوزن</h2>
-    <div id="wline"></div>
-    <div class="row" style="margin-top:8px">
-      <input id="kg" inputmode="decimal" placeholder="وزنك بالكيلو">
-      <button id="saveW">سجّل</button>
-    </div>
-    <div class="muted">مرة في الأسبوع كفاية: الوزن بيطلع وينزل يوم بيوم، والمهم اتجاهه على أسابيع.</div>
-  </div>
-
-  <div class="card">
-    <h2 id="stepTitle">الخطوة</h2>
-    <div id="stepText"></div>
-    <div class="row" style="margin-top:10px">
-      <button id="next" disabled>جاهز للخطوة الجاية</button>
-      <span class="muted" id="stepWait"></span>
-    </div>
+    <h2>آخر 4 أسابيع</h2>
+    <div class="grid" id="grid"></div>
+    <div class="muted" style="margin-top:8px">🟢 خفيف · 🟡 شبعت · 🔴 زيادة · الرقم = عدد الوجبات</div>
   </div>
 
 <script>
+  var FULL = [['light', 'خفيف'], ['full', 'شبعت'], ['heavy', 'زيادة']];
   function call(fn, args) {
-    try {
-      var r = JSON.parse(NovaPage.call(fn, JSON.stringify(args || {})));
-      if (r && r.error) { document.getElementById('err').textContent = r.error; return null; }
-      document.getElementById('err').textContent = '';
-      return r;
-    } catch (e) { document.getElementById('err').textContent = 'حصلت مشكلة: ' + e.message; return null; }
+    try { return JSON.parse(NovaPage.call(fn, JSON.stringify(args || {}))); } catch (e) { return null; }
   }
-  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-
-  function bars(days, target) {
-    var w = 320, h = 140, n = days.length, max = Math.max.apply(null, days.map(function (d) { return d.kcal; }).concat([target || 0, 1]));
-    var bw = w / n, s = '<svg viewBox="0 0 ' + w + ' ' + (h + 18) + '" width="100%">';
-    days.forEach(function (d, i) {
-      var bh = Math.round((d.kcal / max) * h);
-      s += '<rect x="' + (i * bw + 3) + '" y="' + (h - bh) + '" width="' + (bw - 6) + '" height="' + bh + '" rx="4" fill="var(--primary)" opacity="' + (i === n - 1 ? 1 : .55) + '"/>';
-      if (i % 2 === 1 || i === n - 1) s += '<text x="' + (i * bw + bw / 2) + '" y="' + (h + 14) + '" text-anchor="middle">' + d.day.split('-')[1] + '</text>';
+  function btns(el, items, cur, fn) {
+    el.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.className = 'opt' + (String(cur) === String(it[0]) ? ' on' : '');
+      b.textContent = it[1];
+      b.onclick = function () { render(call(fn, { value: it[0] })); };
+      el.appendChild(b);
     });
-    if (target) { var ty = h - Math.round(target / max * h); s += '<line x1="0" x2="' + w + '" y1="' + ty + '" y2="' + ty + '" stroke="var(--muted)" stroke-dasharray="4 4"/>'; }
-    return s + '</svg>';
   }
-
-  function line(ws) {
-    if (!ws.length) return '<div class="muted">لسه مفيش وزن متسجّل.</div>';
-    if (ws.length === 1) return '<div class="big">' + ws[0].kg + ' <span class="muted">كجم</span></div>';
-    var w = 320, h = 120, ks = ws.map(function (x) { return x.kg; });
-    var lo = Math.min.apply(null, ks) - 1, hi = Math.max.apply(null, ks) + 1;
-    var pts = ws.map(function (x, i) { return (i * (w - 20) / (ws.length - 1) + 10) + ',' + (h - (x.kg - lo) / (hi - lo) * h); }).join(' ');
-    var last = ws[ws.length - 1], first = ws[0], d = Math.round((last.kg - first.kg) * 10) / 10;
-    return '<div class="row"><span class="big">' + last.kg + '</span><span class="muted">كجم · ' + (d <= 0 ? '' : '+') + d + ' من أول تسجيل</span></div>' +
-      '<svg viewBox="0 0 ' + w + ' ' + (h + 6) + '" width="100%"><polyline points="' + pts + '" fill="none" stroke="var(--primary)" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/></svg>';
-  }
-
   function render(d) {
-    if (!d) return;
-    document.getElementById('total').textContent = 'حوالي ' + d.total + ' سعر';
-    document.getElementById('target').textContent = d.target ? 'رقم الدكتور: ' + d.target + ' في اليوم' : '';
-    document.getElementById('meals').innerHTML = d.today.length ? d.today.map(function (m) {
-      return '<div class="meal"><span>' + esc(m.text) + '</span><span class="row"><span class="k">' + m.kcal + '</span>' +
-        '<button class="ghost" onclick="del(' + m.idx + ')">✕</button></span></div>';
-    }).join('') : '<div class="muted">لسه ماسجلتش حاجة النهارده.</div>';
-    document.getElementById('bars').innerHTML = bars(d.days, d.target);
-    document.getElementById('wline').innerHTML = line(d.weights);
-    document.getElementById('stepTitle').textContent = 'الخطوة ' + d.step.n + ' من ' + d.step.of;
-    document.getElementById('stepText').textContent = d.step.text;
-    document.getElementById('next').disabled = !d.step.canNext;
-    document.getElementById('stepWait').textContent = d.step.canNext ? '' : (d.step.n < d.step.of ? 'الخطوة الجاية بعد ' + d.step.daysLeft + ' يوم' : 'وصلت لآخر خطوة 💪');
+    if (!d || d.error) return;
+    btns(document.getElementById('meals'), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '+5']], d.today.meals, 'page_meals');
+    btns(document.getElementById('full'), FULL, d.today.fullness, 'page_full');
+    var w = d.week;
+    document.getElementById('stats').innerHTML =
+      '<div><b>' + (w.avgMeals == null ? '–' : w.avgMeals) + '</b><span class="muted">وجبة في اليوم</span></div>' +
+      '<div><b>🟢 ' + w.light + '</b><span class="muted">خفيف</span></div>' +
+      '<div><b>🟡 ' + w.full + '</b><span class="muted">شبعت</span></div>' +
+      '<div><b>🔴 ' + w.heavy + '</b><span class="muted">زيادة</span></div>';
+    document.getElementById('grid').innerHTML = d.days.map(function (x) {
+      return '<div class="cell"><b>' + (x.dot || '·') + '</b>' + (x.meals || '') + '<div>' + x.day.split('-')[1] + '</div></div>';
+    }).join('');
   }
-
-  function busy(btn, label, fn) {
-    var old = btn.textContent; btn.disabled = true; btn.textContent = label;
-    setTimeout(function () { try { fn(); } finally { btn.disabled = false; btn.textContent = old; } }, 30);
-  }
-  function del(i) { render(call('page_delete', { idx: i })); }
-
-  document.getElementById('add').onclick = function () {
-    var t = document.getElementById('food').value.trim(); if (!t) return;
-    busy(this, 'بيحسب…', function () { var d = call('page_add', { text: t }); if (d) { document.getElementById('food').value = ''; render(d); } });
-  };
-  document.getElementById('saveW').onclick = function () {
-    var k = document.getElementById('kg').value.trim(); if (!k) return;
-    var d = call('page_weight', { kg: k }); if (d) { document.getElementById('kg').value = ''; render(d); }
-  };
-  document.getElementById('next').onclick = function () { render(call('page_next')); };
   render(call('page_data'));
 </script>
 </body>

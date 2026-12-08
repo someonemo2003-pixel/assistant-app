@@ -200,6 +200,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".modules.ModuleActionReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".update.UpdateReceiver"
             android:exported="false">
             <intent-filter>

@@ -97,7 +97,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "modules" -> screen = Screen.Modules
                     "telegram" -> screen = Screen.TelegramShield
                     "health" -> openPage("health")
-                    else -> if (s.startsWith("web:")) { webUrl = s.removePrefix("web:"); screen = Screen.Web }
+                    else -> if (s.startsWith("page:")) openPage(s.removePrefix("page:"))
+                        else if (s.startsWith("web:")) { webUrl = s.removePrefix("web:"); screen = Screen.Web }
                         else { setupSection = s; screen = Screen.Settings }
                 }
                 UiRequests.consume()

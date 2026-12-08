@@ -186,7 +186,7 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
                 apps: function (list) { return __j('block.apps', { items: (list || []).map(String) }); },
                 sites: function () { return __j('block.sites', {}); }
               },
-              notify: function (title, text) { return __j('notify', { title: String(title), text: String(text || '') }); },
+              notify: function (title, text, opts) { return __j('notify', { title: String(title), text: String(text || ''), opts: opts || null }); },
               log: function (m) { __call('log', JSON.stringify({ text: String(m) })); },
               now: function () { return Date.now(); },
               sleep: function (ms) { return __j('sleep', { ms: ms || 0 }); }

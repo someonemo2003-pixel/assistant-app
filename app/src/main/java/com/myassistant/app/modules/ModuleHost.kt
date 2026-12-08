@@ -282,7 +282,7 @@ class ModuleHost(
                 val items = runBlocking { toolContext.recall.memories(a.optString("query"), a.optInt("limit", 8).coerceIn(1, 20)) }
                 JSONArray(items.map { it.text }).toString()
             }
-            "notify" -> if (!m.may("notify")) deny("notifications") else { notify(m, a.optString("title"), a.optString("text")); "true" }
+            "notify" -> if (!m.may("notify")) deny("notifications") else { notify(m, a.optString("title"), a.optString("text"), a.optJSONObject("opts")); "true" }
             "settings.get" -> settingJson(id, a.optString("key"))
             "reply.away" -> if (!m.may("reply")) deny("replying") else
                 com.myassistant.app.control.AutoReply.awayReply(context, a.optString("chat"), a.optBoolean("group"))?.let { ModuleScript.quote(it) } ?: "null"
@@ -445,7 +445,18 @@ class ModuleHost(
         return (waits.minOrNull() ?: 3000.0).toLong().coerceIn(0, 60_000)
     }
 
-    private fun notify(m: ModuleManifest, title: String, text: String) {
+    /** A tap on a module notification's button: runs the module's act_… function with the button's value. */
+    suspend fun actionCall(id: String, fn: String, arg: String): String = withContext(Dispatchers.IO) {
+        val l = loaded[id] ?: return@withContext ""
+        if (!fn.matches(Regex("act_[A-Za-z0-9_]+")) || !enabled(id)) return@withContext ""
+        runCatching { l.script(bridge).invoke(fn, JSONObject().put("value", arg).toString()) }.getOrDefault("")
+    }
+
+    /**
+     * opts (optional): page=true → a tap opens the module's page; actions=[{label, fn, value}] → up to 3 buttons, each
+     * running the module's act_<fn> with {value}; tag → one notification per tag (a new one replaces the old).
+     */
+    private fun notify(m: ModuleManifest, title: String, text: String, opts: JSONObject? = null) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -459,8 +470,25 @@ class ModuleHost(
             .setContentText(text.take(200))
             .setStyle(NotificationCompat.BigTextStyle().bigText(text.take(1000)))
             .setAutoCancel(true)
-            .build()
-        runCatching { NotificationManagerCompat.from(context).notify(6000 + (m.id.hashCode() and 0xfff), n) }
+        val nid = 6000 + ((m.id + opts?.optString("tag").orEmpty()).hashCode() and 0xfff)
+        if (opts?.optBoolean("page") == true && m.page != null) {
+            val open = android.content.Intent(context, com.myassistant.app.MainActivity::class.java)
+                .putExtra("open_screen", "page:${m.id}")
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            n.setContentIntent(android.app.PendingIntent.getActivity(context, nid, open,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
+        }
+        val actions = opts?.optJSONArray("actions")
+        if (actions != null) for (i in 0 until minOf(3, actions.length())) {
+            val act = actions.optJSONObject(i) ?: continue
+            val fn = "act_" + act.optString("fn").removePrefix("act_")
+            val intent = android.content.Intent(context, ModuleActionReceiver::class.java)
+                .putExtra("module", m.id).putExtra("fn", fn).putExtra("value", act.optString("value")).putExtra("nid", nid)
+            val pi = android.app.PendingIntent.getBroadcast(context, nid * 10 + i, intent,
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
+            n.addAction(0, act.optString("label").take(30), pi)
+        }
+        runCatching { NotificationManagerCompat.from(context).notify(nid, n.build()) }
     }
 
     companion object {
