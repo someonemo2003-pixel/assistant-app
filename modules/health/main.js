@@ -73,7 +73,21 @@ function last(n) {
   return out;
 }
 
-function weekTool() { return JSON.stringify(last(7)); }
+/** Nights from the phone (last unlock at night → first unlock in the morning), keyed by the morning's day. */
+function nights() {
+  var n = nova.phone.nights() || [];
+  if (n.error || !n.length) return {};
+  var out = {};
+  n.forEach(function (x) { out[dayKey(x.end)] = { start: x.start, end: x.end, h: Math.round((x.end - x.start) / 360000) / 10 }; });
+  return out;
+}
+
+function clock(t) { var d = new Date(t); return pad(d.getHours()) + ':' + pad(d.getMinutes()); }
+
+function weekTool() {
+  var n = nights();
+  return JSON.stringify(last(7).map(function (d) { var s = n[d.day]; d.sleep_hours = s ? s.h : null; return d; }));
+}
 
 function statusText() {
   var w = last(7), heavy = 0, answered = 0;
@@ -88,7 +102,16 @@ function page_data() {
   var today = days()[answerDay()] || {};
   var w = list.slice(-7), cnt = { light: 0, full: 0, heavy: 0 }, meals = 0, md = 0;
   w.forEach(function (d) { if (d.fullness) cnt[d.fullness]++; if (d.meals) { meals += parseInt(d.meals, 10) || 0; md++; } });
+  var n = nights(), sl = [], sum = 0, cnt = 0;
+  for (var i = 13; i >= 0; i--) {
+    var k = dayKey(nova.now() - i * 86400000), x = n[k];
+    sl.push({ day: k.substring(5), h: x ? x.h : null });
+    if (x && i < 7) { sum += x.h; cnt++; }
+  }
+  var lastNight = n[dayKey()] || null;
   return {
+    sleep: { last: lastNight ? { h: lastNight.h, from: clock(lastNight.start), to: clock(lastNight.end) } : null,
+      nights: sl, avg: cnt ? Math.round(sum / cnt * 10) / 10 : null },
     today: { meals: today.meals || null, fullness: today.fullness || null },
     days: list.map(function (d) { return { day: d.day.substring(5), meals: d.meals, fullness: d.fullness, dot: DOT[d.fullness] || '' }; }),
     week: { light: cnt.light, full: cnt.full, heavy: cnt.heavy, avgMeals: md ? Math.round(meals / md * 10) / 10 : null }

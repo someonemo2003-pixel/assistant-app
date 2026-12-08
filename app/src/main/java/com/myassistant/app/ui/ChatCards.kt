@@ -388,5 +388,5 @@ val QUICK_ACTIONS = listOf(
     QuickAction("update", "⬇️", "شوف فيه تحديث لنوفا", command = "/update"),
     QuickAction("setup", "🧭", "إعداد نوفا (مفاتيح وصلاحيات)", command = "/setup"),
     QuickAction("telegram", "🛡️", "حماية تليجرام", command = "/telegram"),
-    QuickAction("health", "🍽️", "الأكل", command = "/health"),
+    QuickAction("health", "💚", "الصحة (الأكل والنوم)", command = "/health"),
 )

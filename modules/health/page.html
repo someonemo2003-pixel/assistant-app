@@ -30,12 +30,19 @@
   </div>
 
   <div class="card">
-    <h2>آخر 7 أيام</h2>
+    <h2>النوم</h2>
+    <div id="sleepLast"></div>
+    <div id="sleepBars" style="margin-top:8px"></div>
+    <div class="muted">من آخر مرة فتحت فيها الموبايل بالليل لأول مرة الصبح.</div>
+  </div>
+
+  <div class="card">
+    <h2>الأكل: آخر 7 أيام</h2>
     <div class="stats" id="stats"></div>
   </div>
 
   <div class="card">
-    <h2>آخر 4 أسابيع</h2>
+    <h2>الأكل: آخر 4 أسابيع</h2>
     <div class="grid" id="grid"></div>
     <div class="muted" style="margin-top:8px">🟢 خفيف · 🟡 شبعت · 🔴 زيادة · الرقم = عدد الوجبات</div>
   </div>
@@ -65,6 +72,20 @@
       '<div><b>🟢 ' + w.light + '</b><span class="muted">خفيف</span></div>' +
       '<div><b>🟡 ' + w.full + '</b><span class="muted">شبعت</span></div>' +
       '<div><b>🔴 ' + w.heavy + '</b><span class="muted">زيادة</span></div>';
+    var s = d.sleep || {};
+    document.getElementById('sleepLast').innerHTML = s.last
+      ? '<span style="font-size:30px;font-weight:700">' + s.last.h + '</span> <span class="muted">ساعة امبارح (' + s.last.from + ' ← ' + s.last.to + ')' +
+        (s.avg ? ' · متوسط الأسبوع ' + s.avg : '') + '</span>'
+      : '<span class="muted">لسه مفيش ليلة متسجلة.</span>';
+    var max = 10, bw = 320 / 14, svg = '<svg viewBox="0 0 320 96" width="100%">';
+    (s.nights || []).forEach(function (x, i) {
+      var h = x.h == null ? 0 : Math.min(x.h, max), bh = Math.round(h / max * 76);
+      svg += '<rect x="' + (i * bw + 2) + '" y="' + (78 - bh) + '" width="' + (bw - 4) + '" height="' + bh + '" rx="3" fill="var(--primary)" opacity="' + (i === 13 ? 1 : .55) + '"/>';
+      if (i % 2 === 1) svg += '<text x="' + (i * bw + bw / 2) + '" y="92" text-anchor="middle" font-size="9" fill="var(--muted)">' + x.day.split('-')[1] + '</text>';
+    });
+    var y7 = 78 - Math.round(7 / max * 76);
+    svg += '<line x1="0" x2="320" y1="' + y7 + '" y2="' + y7 + '" stroke="var(--muted)" stroke-dasharray="4 4"/></svg>';
+    document.getElementById('sleepBars').innerHTML = svg;
     document.getElementById('grid').innerHTML = d.days.map(function (x) {
       return '<div class="cell"><b>' + (x.dot || '·') + '</b>' + (x.meals || '') + '<div>' + x.day.split('-')[1] + '</div></div>';
     }).join('');
