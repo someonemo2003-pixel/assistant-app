@@ -25,7 +25,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield }
+enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -38,6 +38,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val moduleUpdater = graph.moduleUpdater
     /** Which module's settings page is open. */
     var moduleSettingsId by mutableStateOf<String?>(null)
+    /** Which module's own page is open (Screen.ModulePage). */
+    var pageModuleId by mutableStateOf<String?>(null)
+    fun openPage(id: String) { pageModuleId = id; screen = Screen.ModulePage }
     val settings = graph.settings
     val meaningState = graph.meaning.state
 
@@ -93,6 +96,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "web" -> screen = Screen.Web
                     "modules" -> screen = Screen.Modules
                     "telegram" -> screen = Screen.TelegramShield
+                    "health" -> openPage("health")
                     else -> if (s.startsWith("web:")) { webUrl = s.removePrefix("web:"); screen = Screen.Web }
                         else { setupSection = s; screen = Screen.Settings }
                 }
@@ -340,6 +344,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/learned" -> screen = Screen.Learned
             "/permissions" -> screen = Screen.Permissions
             "/telegram" -> screen = Screen.TelegramShield
+            "/health" -> openPage("health")
             "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat }
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings }
             "/update" -> {

@@ -133,6 +133,24 @@ class ModuleHost(
 
     suspend fun run(hit: CommandHit): String = runTool(hit.module, hit.tool, hit.args)
 
+    /** A module's own page (its HTML), or null. */
+    fun pageHtml(id: String): String? {
+        val l = loaded[id] ?: return null
+        val page = l.manifest.page ?: return null
+        return runCatching { File(dir, "$id/current/$page").readText() }.getOrNull()
+    }
+
+    fun pageTitle(id: String): String = loaded[id]?.manifest?.let { it.pageTitle ?: it.name } ?: id
+
+    /** From the page: only the module's functions named page_… can be called. */
+    suspend fun pageCall(id: String, fn: String, argsJson: String): String = withContext(Dispatchers.IO) {
+        val l = loaded[id] ?: return@withContext "{\"error\":\"module not loaded\"}"
+        if (!fn.matches(Regex("page_[A-Za-z0-9_]+"))) return@withContext "{\"error\":\"not a page function\"}"
+        runCatching { l.script(bridge).invoke(fn, argsJson) }.getOrElse { JSONObject().put("error", it.message).toString() }
+    }
+
+    fun withPage(): List<String> = loaded.values.filter { it.manifest.page != null && enabled(it.manifest.id) }.map { it.manifest.id }
+
     /** The few status lines a module shows on top of its settings page (null if it has none). */
     suspend fun status(id: String): String? = withContext(Dispatchers.IO) {
         val l = loaded[id] ?: return@withContext null

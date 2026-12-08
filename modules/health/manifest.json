@@ -1,0 +1,64 @@
+{
+  "id": "health",
+  "name": "الأكل والوزن",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "تسجيل الأكل (بالكلام أو صورة الطبق) والسعرات التقريبية، والوزن مرة في الأسبوع، وخطة متدرّجة خطوة كل أسبوع. من غير حرمان ولا لوم. ليها صفحة خاصة (⚡ ← 🍎).",
+  "permissions": ["storage", "ai", "notify"],
+  "page": "page.html",
+  "page_title": "🍎 الأكل والوزن",
+  "tools": [
+    {
+      "name": "food_log",
+      "title": "سجّل أكل",
+      "description": "Log what the user ate (from words or a photo of the plate). Estimate kcal per item yourself with realistic Egyptian home portions (e.g. 'ful with oil, 1 plate' ~ 300). Never comment on the amount or judge; just confirm briefly with today's total.",
+      "params": {
+        "text": "What was eaten, in the user's words",
+        "items": "JSON array of {\"name\": string, \"kcal\": number}, your estimate per item",
+        "meal": "Optional: breakfast | lunch | dinner | snack"
+      },
+      "required": ["text"],
+      "function": "logTool"
+    },
+    {
+      "name": "weight_log",
+      "title": "سجّل الوزن",
+      "description": "Log the user's weight in kg (only when they give it). Reply with the change from last time, kindly, without judging.",
+      "params": { "kg": "Weight in kg" },
+      "required": ["kg"],
+      "function": "weightTool"
+    },
+    {
+      "name": "food_today",
+      "title": "أكلت إيه النهارده",
+      "description": "Today's meals and approximate total kcal, and the current gradual step.",
+      "params": {},
+      "function": "todayTool"
+    },
+    {
+      "name": "health_week",
+      "title": "أسبوع الأكل والوزن",
+      "description": "The last 7 days (kcal per day) and the weight trend. Summarize gently; no judging.",
+      "params": {},
+      "function": "weekTool"
+    },
+    {
+      "name": "food_undo",
+      "title": "امسح آخر أكلة",
+      "description": "Remove the last logged meal (when the user says it was a mistake).",
+      "params": {},
+      "function": "undoTool"
+    }
+  ],
+  "settings": [
+    { "key": "target", "type": "text", "label": "عدد السعرات في اليوم (من الدكتور)", "help": "اكتبه بس لو دكتور أو أخصائي تغذية حدده. سيبه فاضي ونوفا مش هيحط رقم من عنده.", "default": "" },
+    { "key": "evening", "type": "toggle", "label": "ملخص خفيف بالليل", "help": "إشعار 9:30 بالليل بأكل اليوم (لو سجّلت حاجة).", "default": true },
+    { "key": "weekly_weight", "type": "toggle", "label": "يفكّرني بالوزن مرة في الأسبوع", "help": "يوم الجمعة الصبح، لو مسجلتش وزن الأسبوع ده.", "default": true }
+  ],
+  "schedules": [
+    { "function": "evening", "at": "21:30" },
+    { "function": "weighReminder", "at": "10:00" }
+  ],
+  "status_function": "statusText",
+  "prompt": "The user is building healthier eating habits, slowly (health module): log food with food_log when they say what they ate or send a photo of food, and weight with weight_log. Never shame, never push stricter eating, never set a calorie number yourself (only a doctor's number from settings). If they seem to restrict a lot or feel guilty about eating, be warm and suggest talking to their doctor."
+}

@@ -33,6 +33,9 @@ data class ModuleManifest(
     val sections: List<SectionDef> = emptyList(),
     /** A module function returning a few plain lines shown at the top of its settings page. */
     val statusFunction: String? = null,
+    /** A page of its own (an HTML file in the module, shown full screen; it calls the module's page_* functions). */
+    val page: String? = null,
+    val pageTitle: String? = null,
 ) {
     data class SectionDef(val id: String, val title: String, val help: String)
 
@@ -107,6 +110,8 @@ data class ModuleManifest(
                     x.optString("id").ifBlank { null }?.let { SectionDef(it, x.optString("title", it), x.optString("help")) }
                 },
                 statusFunction = o.optString("status_function").ifBlank { null },
+                page = o.optString("page").ifBlank { null }?.takeIf { it.matches(Regex("[a-zA-Z0-9_-]+\\.html")) },
+                pageTitle = o.optString("page_title").ifBlank { null },
             )
         }
 

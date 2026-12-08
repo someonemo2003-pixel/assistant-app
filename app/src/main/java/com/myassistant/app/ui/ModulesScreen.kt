@@ -125,6 +125,9 @@ fun ModulesScreen(vm: AppViewModel) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
                     }
                     m.error?.let { Text("فيها مشكلة: $it", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
+                    if (m.manifest.page != null && m.enabled) {
+                        TextButton(onClick = { vm.openPage(m.manifest.id) }) { Text("افتح") }
+                    }
                     if ((m.manifest.settings.isNotEmpty() || m.manifest.statusFunction != null) && m.enabled) {
                         TextButton(onClick = { vm.moduleSettingsId = m.manifest.id; vm.screen = Screen.ModuleSettings }) { Text("الإعدادات") }
                     }

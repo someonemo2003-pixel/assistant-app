@@ -13,6 +13,7 @@ object SlashCommands {
         Command("/update", "شوف فيه تحديث"),
         Command("/setup", "إعداد نوفا من الأول"),
         Command("/telegram", "حماية تليجرام"),
+        Command("/health", "الأكل والوزن"),
     )
 
     /** Commands that start with what the user typed (only while the message starts with "/"). */
