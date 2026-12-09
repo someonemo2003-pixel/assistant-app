@@ -81,10 +81,7 @@ object DeviceOwner {
         val fmt = java.text.SimpleDateFormat("h:mm a", java.util.Locale("ar"))
         instagramPassUntil(ctx).takeIf { it > 0 }?.let { return "انستجرام مسموح لحد ${fmt.format(java.util.Date(it))}" }
         if (p.getBoolean("ig_pass_used", false)) return "السماح لانستجرام اتستخدم قبل كده، وهو لمرة واحدة بس."
-        allowLockedUntil(ctx).takeIf { it > 0 }?.let { until ->
-            val at = java.text.SimpleDateFormat("EEEE d MMMM، h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
-            return "السماح المؤقت مقفول لحد $at (إنت اللي قفلته)."
-        }
+        // The owner asked (9 Dec 2026) for this one pass to go through even while temporary allowing is locked.
         val until = System.currentTimeMillis() + IG_PASS_HOURS * 3_600_000L
         p.edit().putLong("ig_pass_until", until).putBoolean("ig_pass_used", true).apply()
         if (isOwner(ctx)) runCatching { dpm(ctx).setApplicationHidden(admin(ctx), IG_PKG, false) }
