@@ -14,6 +14,7 @@ object SlashCommands {
         Command("/setup", "إعداد نوفا من الأول"),
         Command("/telegram", "حماية تليجرام"),
         Command("/health", "الصحة: الأكل والنوم"),
+        Command("/insta", "انستجرام ١٠ ساعات (مرة واحدة)"),
     )
 
     /** Commands that start with what the user typed (only while the message starts with "/"). */
