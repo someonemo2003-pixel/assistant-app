@@ -67,6 +67,8 @@ object DeviceOwner {
 
     private const val IG_PKG = "com.instagram.android"
     const val IG_PASS_HOURS = 10
+    /** Bump to give one more pass on every phone (2 = the owner asked again on 10 Dec 2026). */
+    private const val IG_PASS_ROUND = 2
 
     /** Until when the one-time Instagram pass is on (epoch ms); 0 = off. */
     fun instagramPassUntil(ctx: Context): Long =
@@ -80,10 +82,10 @@ object DeviceOwner {
         val p = prefs(ctx)
         val fmt = java.text.SimpleDateFormat("h:mm a", java.util.Locale("ar"))
         instagramPassUntil(ctx).takeIf { it > 0 }?.let { return "انستجرام مسموح لحد ${fmt.format(java.util.Date(it))}" }
-        if (p.getBoolean("ig_pass_used", false)) return "السماح لانستجرام اتستخدم قبل كده، وهو لمرة واحدة بس."
+        if (p.getInt("ig_pass_round", 0) >= IG_PASS_ROUND) return "السماح لانستجرام اتستخدم قبل كده، وهو لمرة واحدة بس."
         // The owner asked (9 Dec 2026) for this one pass to go through even while temporary allowing is locked.
         val until = System.currentTimeMillis() + IG_PASS_HOURS * 3_600_000L
-        p.edit().putLong("ig_pass_until", until).putBoolean("ig_pass_used", true).apply()
+        p.edit().putLong("ig_pass_until", until).putInt("ig_pass_round", IG_PASS_ROUND).apply()
         if (isOwner(ctx)) runCatching { dpm(ctx).setApplicationHidden(admin(ctx), IG_PKG, false) }
         RelockWorker.schedule(ctx, IG_PASS_HOURS * 60L + 1)
         return "انستجرام مسموح لمدة $IG_PASS_HOURS ساعات (لحد ${fmt.format(java.util.Date(until))})، " +
