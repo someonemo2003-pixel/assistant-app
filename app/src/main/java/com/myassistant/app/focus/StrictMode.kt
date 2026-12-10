@@ -222,7 +222,7 @@ class StrictLockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!StrictMode.active(this)) { finish(); return }
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(false) }
+        // No setShowWhenLocked: the phone's own PIN/password must always come first.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = Unit })
         enterLockTask()
@@ -334,7 +334,8 @@ class StrictLockActivity : ComponentActivity() {
             dpm.setLockTaskPackages(admin, StrictMode.allowed(this).toTypedArray())
             if (Build.VERSION.SDK_INT >= 28) {
                 dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
-                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS)
+                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS or
+                    DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD) // without KEYGUARD, lock task turns the PIN screen off
             }
             startLockTask()
         }

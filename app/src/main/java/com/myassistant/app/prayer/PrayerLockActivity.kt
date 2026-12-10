@@ -56,7 +56,7 @@ class PrayerLockActivity : ComponentActivity() {
         val minMs = intent.getIntExtra("min", 7) * 60_000L
         val maxMs = intent.getIntExtra("max", 20) * 60_000L
 
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(false) }
+        // No setShowWhenLocked: the phone's own PIN/password must always come first.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = Unit })
         enterLockTask()
@@ -111,7 +111,8 @@ class PrayerLockActivity : ComponentActivity() {
             val admin = DeviceOwner.admin(this)
             dpm.setLockTaskPackages(admin, listOfNotNull(packageName, dialerPkg(), "com.android.server.telecom").toTypedArray())
             if (Build.VERSION.SDK_INT >= 28) {
-                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO)
+                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or
+                    DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD) // without KEYGUARD, lock task turns the PIN screen off
             }
             startLockTask()
         }
