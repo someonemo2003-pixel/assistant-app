@@ -346,7 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/permissions" -> screen = Screen.Permissions
             "/telegram" -> screen = Screen.TelegramShield
             "/health" -> openPage("health")
-            "/insta" -> notice = com.myassistant.app.admin.DeviceOwner.instagramPass(getApplication())
+            "/insta", "/tiktok" -> notice = com.myassistant.app.admin.DeviceOwner.runPass(getApplication(), cmd)
             "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat }
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings }
             "/update" -> {
