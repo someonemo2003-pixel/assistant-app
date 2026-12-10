@@ -60,36 +60,39 @@ object DeviceOwner {
     fun allowances(ctx: Context): Map<String, Long> {
         // No allowing at all any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
         if (prefs(ctx).contains("allow")) prefs(ctx).edit().remove("allow").apply()
-        return instagramPassUntil(ctx).takeIf { it > 0 }?.let { mapOf(IG_PKG to it) } ?: emptyMap()
+        val now = System.currentTimeMillis()
+        return PASSES.values.flatMap { ps -> passUntil(ctx, ps).takeIf { it > now }?.let { u -> ps.pkgs.map { it to u } }.orEmpty() }.toMap()
     }
 
-    // ---------- one-time Instagram pass (the owner asked for it on 9 Dec 2026; revert this block to remove it) ----------
+    // ---------- one-time passes the owner asked for (revert this block to remove them) ----------
+    // /insta: 9 Dec 2026 (round 2 on 10 Dec). /tiktok: 10 Dec 2026, one day.
+    // They go through even while temporary allowing is locked (the owner's choice).
 
-    private const val IG_PKG = "com.instagram.android"
-    const val IG_PASS_HOURS = 10
-    /** Bump to give one more pass on every phone (2 = the owner asked again on 10 Dec 2026). */
-    private const val IG_PASS_ROUND = 2
+    /** [round]: bump it to give one more pass on every phone. [prefix]: where it is kept in prefs. */
+    private class Pass(val name: String, val prefix: String, val pkgs: List<String>, val hours: Int, val round: Int)
 
-    /** Until when the one-time Instagram pass is on (epoch ms); 0 = off. */
-    fun instagramPassUntil(ctx: Context): Long =
-        prefs(ctx).getLong("ig_pass_until", 0).takeIf { it > System.currentTimeMillis() } ?: 0
+    private val PASSES = mapOf(
+        "/insta" to Pass("انستجرام", "ig", listOf("com.instagram.android"), 10, 2),
+        "/tiktok" to Pass("تيك توك", "tt", listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"), 24, 1),
+    )
+    private val PASS_PKGS by lazy { PASSES.values.flatMap { it.pkgs }.toSet() }
 
-    /**
-     * "/insta": Instagram (the normal app only) is allowed for [IG_PASS_HOURS] hours, once per phone. When the time is
-     * up it is blocked and removed again by itself, like before.
-     */
-    fun instagramPass(ctx: Context): String {
+    private fun passUntil(ctx: Context, ps: Pass): Long =
+        prefs(ctx).getLong(ps.prefix + "_pass_until", 0).takeIf { it > System.currentTimeMillis() } ?: 0
+
+    /** Runs a pass command ("/insta", "/tiktok"): the app is allowed for its hours, once; then blocked and removed again. */
+    fun runPass(ctx: Context, command: String): String {
+        val ps = PASSES[command] ?: return "مفيش أمر اسمه $command"
         val p = prefs(ctx)
-        val fmt = java.text.SimpleDateFormat("h:mm a", java.util.Locale("ar"))
-        instagramPassUntil(ctx).takeIf { it > 0 }?.let { return "انستجرام مسموح لحد ${fmt.format(java.util.Date(it))}" }
-        if (p.getInt("ig_pass_round", 0) >= IG_PASS_ROUND) return "السماح لانستجرام اتستخدم قبل كده، وهو لمرة واحدة بس."
-        // The owner asked (9 Dec 2026) for this one pass to go through even while temporary allowing is locked.
-        val until = System.currentTimeMillis() + IG_PASS_HOURS * 3_600_000L
-        p.edit().putLong("ig_pass_until", until).putInt("ig_pass_round", IG_PASS_ROUND).apply()
-        if (isOwner(ctx)) runCatching { dpm(ctx).setApplicationHidden(admin(ctx), IG_PKG, false) }
-        RelockWorker.schedule(ctx, IG_PASS_HOURS * 60L + 1)
-        return "انستجرام مسموح لمدة $IG_PASS_HOURS ساعات (لحد ${fmt.format(java.util.Date(until))})، " +
-            "وبعدها هيتمنع ويتشال تاني لوحده." + if (!installed(ctx, IG_PKG)) " نزّله من المتجر دلوقتي." else ""
+        val fmt = java.text.SimpleDateFormat("EEEE h:mm a", java.util.Locale("ar"))
+        passUntil(ctx, ps).takeIf { it > 0 }?.let { return "${ps.name} مسموح لحد ${fmt.format(java.util.Date(it))}" }
+        if (p.getInt(ps.prefix + "_pass_round", 0) >= ps.round) return "السماح لـ${ps.name} اتستخدم قبل كده، وهو لمرة واحدة بس."
+        val until = System.currentTimeMillis() + ps.hours * 3_600_000L
+        p.edit().putLong(ps.prefix + "_pass_until", until).putInt(ps.prefix + "_pass_round", ps.round).apply()
+        if (isOwner(ctx)) ps.pkgs.forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, false) } }
+        RelockWorker.schedule(ctx, ps.hours * 60L + 1)
+        return "${ps.name} مسموح لمدة ${ps.hours} ساعة (لحد ${fmt.format(java.util.Date(until))})، " +
+            "وبعدها هيتمنع ويتشال تاني لوحده." + if (ps.pkgs.none { installed(ctx, it) }) " نزّله من المتجر دلوقتي." else ""
     }
 
     @Suppress("unused")
@@ -105,7 +108,7 @@ object DeviceOwner {
 
     /** The block list minus apps that are allowed for now: what is actually enforced. */
     fun activeBlocked(ctx: Context): List<BlockedApp> =
-        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && (it.pkg == IG_PKG || !isMandatory(ctx, it)) } }
+        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && (it.pkg in PASS_PKGS || !isMandatory(ctx, it)) } }
 
     /** Until when temporary allowing is locked (the user locked themselves out of it); 0 = not locked. */
     fun allowLockedUntil(ctx: Context): Long =
