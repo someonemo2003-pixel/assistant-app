@@ -428,6 +428,7 @@ object DeviceOwner {
         val found = findInstalled(ctx, pkgHint ?: nameOrPkg) ?: knownPkg(nameOrPkg)?.let { findInstalled(ctx, it) }
         val pkg = pkgHint?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
         if (pkg == ctx.packageName) return "مينفعش أمنع نفسي "
+        if (pkg != null && pkg in NEVER_BLOCK) return "Edge Canary هو المتصفح الوحيد المسموح، مينفعش يتمنع"
         val name = found?.first ?: pkg?.let { KNOWN[it]?.first() } ?: nameOrPkg.trim()
         val list = blocked(ctx).filterNot { if (pkg != null) it.pkg == pkg else it.name.equals(name, true) } + BlockedApp(name, pkg)
         save(ctx, list)
@@ -445,6 +446,7 @@ object DeviceOwner {
 
     /** Removes an app: silently when we're device owner, otherwise opens the uninstall screen (the screen service confirms it). */
     fun remove(ctx: Context, pkg: String): Boolean {
+        if (pkg == ctx.packageName || pkg in NEVER_BLOCK) return false
         if (isOwner(ctx)) {
             runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pkg, true) }
             val ok = runCatching {
@@ -494,7 +496,13 @@ object DeviceOwner {
         return true
     }
 
+    /** Never blocked, hidden or removed: Edge Canary is the only browser (a name like "Edge" used to catch it by mistake). */
+    private val NEVER_BLOCK = setOf("com.microsoft.emmx.canary")
+
     fun enforce(ctx: Context) {
+        // Undo a block that caught Edge Canary by mistake, and show it again if it was hidden.
+        blocked(ctx).filter { p -> p.pkg != null && (p.pkg in NEVER_BLOCK || p.pkg == ctx.packageName) }.takeIf { it.isNotEmpty() }?.let { bad -> save(ctx, blocked(ctx) - bad.toSet()) }
+        if (isOwner(ctx)) NEVER_BLOCK.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
         runCatching { lockDefaultBrowser(ctx) }
         runCatching { telegramPause(ctx) }
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
