@@ -64,7 +64,10 @@ object StrictMode {
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("strict_mode", Context.MODE_PRIVATE)
 
-    fun until(ctx: Context): Long = prefs(ctx).getLong("until", 0L)
+    /** The owner turned the strict mode off for good on 11 Dec 2026: it never starts, and one that runs ends. Set false to bring it back. */
+    const val OFF = true
+
+    fun until(ctx: Context): Long = if (OFF) 0L else prefs(ctx).getLong("until", 0L)
     fun active(ctx: Context) = until(ctx) > System.currentTimeMillis()
     fun leftMs(ctx: Context) = (until(ctx) - System.currentTimeMillis()).coerceAtLeast(0)
 
@@ -73,7 +76,7 @@ object StrictMode {
     fun allowWhatsApp(ctx: Context) = prefs(ctx).getBoolean("whatsapp", true)
     /** Telegram is never part of a strict mode that a search for adult content started (that's where it leads). */
     fun allowTelegram(ctx: Context) = prefs(ctx).getBoolean("telegram", true) && !punished(ctx)
-    fun punished(ctx: Context) = prefs(ctx).getLong("punish_until", 0L) > System.currentTimeMillis()
+    fun punished(ctx: Context) = !OFF && prefs(ctx).getLong("punish_until", 0L) > System.currentTimeMillis()
     fun extraApps(ctx: Context): List<String> = prefs(ctx).getStringSet("extra", emptySet()).orEmpty().toList()
 
     /** From the module's settings: which chat apps, plus other apps by name (e.g. "القرآن"). Unknown names are returned. */
@@ -132,6 +135,13 @@ object StrictMode {
     /** The next warning (5 minutes before) or start, as an exact alarm. */
     fun scheduleNext(ctx: Context) {
         val am = ctx.getSystemService(android.app.AlarmManager::class.java)
+        if (OFF) {
+            runCatching {
+                am.cancel(android.app.PendingIntent.getBroadcast(ctx, 7070, Intent(ctx, StrictReceiver::class.java),
+                    android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT))
+            }
+            return
+        }
         val now = System.currentTimeMillis()
         var best: Triple<Long, String, Int>? = null
         for ((at, minutes, days) in sessions(ctx)) for (d in 0..7) {
@@ -165,6 +175,10 @@ object StrictMode {
 
     /** Starts it (or makes it longer: the new end is never earlier than the current one). */
     fun start(ctx: Context, minutes: Int, punish: Boolean = false): Long {
+        if (OFF) {
+            prefs(ctx).edit().remove("until").remove("punish_until").apply()
+            return 0L
+        }
         // First time (module never set it up): the defaults — WhatsApp, Telegram, the Quran app, Honor Docs.
         if (!prefs(ctx).getBoolean("configured", false)) runCatching { configure(ctx, true, true, emptyList()) }
         val m = minutes.coerceIn(1, MAX_MINUTES)
@@ -178,6 +192,7 @@ object StrictMode {
     }
 
     fun show(ctx: Context) {
+        if (OFF) return
         ctx.startActivity(Intent(ctx, StrictLockActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT))
     }

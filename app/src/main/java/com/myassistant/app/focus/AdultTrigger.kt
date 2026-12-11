@@ -36,6 +36,7 @@ object AdultTrigger {
 
     /** Starts (or stretches to at least) half an hour of strict mode. */
     fun fire(ctx: Context, source: String) {
+        if (StrictMode.OFF) return // the strict mode is off for good (the owner, 11 Dec 2026)
         val now = SystemClock.elapsedRealtime()
         if (now - last < 60_000 && StrictMode.active(ctx)) return
         last = now
