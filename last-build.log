@@ -1,0 +1,141 @@
+status: success
+148:    cos=0.9998  task: sentence similarity | query: صحيني
+149:    cos=0.9997  task: sentence similarity | query: عايز 
+150:    cos=0.9997  task: sentence similarity | query: اظبطل
+151:    cos=0.9998  task: sentence similarity | query: افتح 
+152:    cos=0.9997  task: sentence similarity | query: شغللي
+153:    cos=0.9998  task: sentence similarity | query: وضع ا
+158:    cos=0.9998  title: none | text: حجزت عند دكتور الأسن
+159:    cos=0.9998  title: none | text: عيد ميلاد أمي يوم 5 
+160:    cos=0.9996  Hello World, how are you?
+161:    cos=0.9996  مرحبا 😀 يا جماعة!!
+162:    cos=0.9996  الإيميل بتاع شركة X عن عرض السعر 1500 جن
+163:    cos=0.9993  ﷺ ﻻ ٱلرَّحْمَٰن
+164:    cos=0.9993     مسافات   كتير  
+165:    cos=0.9994  a	b
+167:    cos=0.9994  صحّيني
+168:    cos=0.9989  OpenRouter وGroq وGemini
+169:    avg ms: 154
+170:    alarm-vs-alarm=0.7856437 alarm-vs-youtube=0.55366623
+173:    tokenizer: 16/16 identical
+-----
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/bridge/AppBridge.kt:77:13 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/ScreenService.kt:478:48 Unnecessary non-null assertion (!!) on a non-null receiver of type 'AccessibilityNodeInfo'.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/ScreenService.kt:709:52 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/SleepDetector.kt:89:61 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/StatusFacts.kt:25:45 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/TelegramGuard.kt:170:46 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/fast/FastBrain.kt:80:101 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/fast/FastBrain.kt:238:43 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/mail/DailyReport.kt:227:64 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/modules/ModuleHost.kt:98:66 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/Tool.kt:135:68 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/ToolUsage.kt:55:47 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/UsageTools.kt:18:13 'fun unsafeCheckOpNoThrow(p0: String, p1: Int, p2: String): Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/MemoryScreen.kt:83:13 'fun TabRow(selectedTabIndex: Int, modifier: Modifier = ..., containerColor: Color = ..., contentColor: Color = ..., indicator: ComposableFunction1<List<TabPosition>, Unit> = ..., divider: ComposableFunction0<Unit> = ..., tabs: ComposableFunction0<Unit>): Unit' is deprecated. Replaced with PrimaryTabRow and SecondaryTabRow.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/MemoryScreen.kt:234:62 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsScreen.kt:286:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsScreen.kt:543:44 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsScreen.kt:758:45 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/TelegramShieldScreen.kt:136:52 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/TelegramShieldScreen.kt:149:80 Expression is unused.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/voice/Voice.kt:134:37 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/voice/Voice.kt:135:71 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/admin/DeviceOwner.kt:86:71 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/admin/DeviceOwner.kt:126:78 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/admin/DeviceOwner.kt:137:82 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/admin/DeviceOwner.kt:158:65 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/admin/GuardTools.kt:69:114 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ai/GeminiProvider.kt:140:29 Unnecessary non-null assertion (!!) on a non-null receiver of type 'JSONObject'.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ai/Http.kt:107:13 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ai/OpenAiCompatibleProvider.kt:114:28 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ai/Streaming.kt:54:21 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/bridge/AppBridge.kt:77:13 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/ScreenService.kt:478:48 Unnecessary non-null assertion (!!) on a non-null receiver of type 'AccessibilityNodeInfo'.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/ScreenService.kt:709:52 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/SleepDetector.kt:89:61 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/StatusFacts.kt:25:45 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/TelegramGuard.kt:170:46 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/fast/FastBrain.kt:80:101 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/fast/FastBrain.kt:238:43 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/mail/DailyReport.kt:227:64 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/modules/ModuleHost.kt:98:66 Unnecessary non-null assertion (!!) on a non-null receiver of type 'String'.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/Tool.kt:135:68 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/ToolUsage.kt:55:47 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/UsageTools.kt:18:13 'fun unsafeCheckOpNoThrow(p0: String, p1: Int, p2: String): Int' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/MemoryScreen.kt:83:13 'fun TabRow(selectedTabIndex: Int, modifier: Modifier = ..., containerColor: Color = ..., contentColor: Color = ..., indicator: ComposableFunction1<List<TabPosition>, Unit> = ..., divider: ComposableFunction0<Unit> = ..., tabs: ComposableFunction0<Unit>): Unit' is deprecated. Replaced with PrimaryTabRow and SecondaryTabRow.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/MemoryScreen.kt:234:62 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsScreen.kt:286:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsScreen.kt:543:44 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsScreen.kt:758:45 'val LocalClipboardManager: ProvidableCompositionLocal<ClipboardManager>' is deprecated. Use LocalClipboard instead which supports suspend functions.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/TelegramShieldScreen.kt:136:52 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/TelegramShieldScreen.kt:149:80 Expression is unused.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/voice/Voice.kt:134:37 'constructor(p0: String!, p1: String!): Locale' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/voice/Voice.kt:135:71 'constructor(p0: String!): Locale' is deprecated. Deprecated in Java.
+
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:compileDebugJavaWithJavac
+> Task :app:compressDebugJavaRes FROM-CACHE
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:compressReleaseJavaRes FROM-CACHE
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:mergeReleaseJavaResource
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:compressDebugUnitTestJavaRes FROM-CACHE
+> Task :app:extractDebugUnitTestJavaRes
+
+> Task :app:testDebugUnitTest
+
+GemmaModelTest > embeddingsMatchReference STANDARD_OUT
+    cos=0.9998  task: sentence similarity | query: صحيني
+    cos=0.9997  task: sentence similarity | query: عايز 
+    cos=0.9997  task: sentence similarity | query: اظبطل
+    cos=0.9998  task: sentence similarity | query: افتح 
+    cos=0.9997  task: sentence similarity | query: شغللي
+    cos=0.9998  task: sentence similarity | query: وضع ا
+
+> Task :app:produceReleaseComposeMapping
+
+> Task :app:testDebugUnitTest
+    cos=0.9998  title: none | text: حجزت عند دكتور الأسن
+    cos=0.9998  title: none | text: عيد ميلاد أمي يوم 5 
+    cos=0.9996  Hello World, how are you?
+    cos=0.9996  مرحبا 😀 يا جماعة!!
+    cos=0.9996  الإيميل بتاع شركة X عن عرض السعر 1500 جن
+    cos=0.9993  ﷺ ﻻ ٱلرَّحْمَٰن
+    cos=0.9993     مسافات   كتير  
+    cos=0.9994  a	b
+    c
+    cos=0.9994  صحّيني
+    cos=0.9989  OpenRouter وGroq وGemini
+    avg ms: 154
+    alarm-vs-alarm=0.7856437 alarm-vs-youtube=0.55366623
+
+GemmaModelTest > tokenizerMatchesHuggingFace STANDARD_OUT
+    tokenizer: 16/16 identical
+
+> Task :app:reportReleaseComposeMappingErrors
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:mergeReleaseComposeMapping
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_3-1797021588615.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/assistant-app/assistant-app/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 4m 2s
+79 actionable tasks: 55 executed, 24 from cache
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.3/userguide/configuration_cache_enabling.html
