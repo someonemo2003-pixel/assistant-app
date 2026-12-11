@@ -13,8 +13,8 @@ var APPS = [
   'com.anghami', 'com.spotify.music', 'com.spotify.lite',
   // chess
   'com.chess', 'org.lichess.mobileapp',
-  // the rest of Mohamed's own list (copied from his phone, 8 Dec)
-  'com.amazon.mShop.android.shopping', 'com.igg.android.lordsmobile', 'com.twitter.android', 'com.yy.hiyo', 'com.cmcm.live',
+  // the rest of Mohamed's own list (copied from his phone, 8 Dec; Amazon Shopping taken out on 11 Dec)
+  'com.igg.android.lordsmobile', 'com.twitter.android', 'com.yy.hiyo', 'com.cmcm.live',
   'com.mico', 'com.sgiggle.production', 'com.asiainno.uplive', 'com.deepvision.shortdrama', 'com.storymatrix.drama',
   'com.netshort.abroad',
   'BuzzCast', 'Chamet', 'Chingari', 'DramaShorts', 'DramaWave', 'FlexTV', 'FreeReels', 'GoodShort', 'Josh', 'Kalos TV',

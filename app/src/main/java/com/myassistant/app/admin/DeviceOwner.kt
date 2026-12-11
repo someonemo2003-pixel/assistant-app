@@ -499,10 +499,22 @@ object DeviceOwner {
     /** Never blocked, hidden or removed: Edge Canary is the only browser (a name like "Edge" used to catch it by mistake). */
     private val NEVER_BLOCK = setOf("com.microsoft.emmx.canary")
 
+    /** Taken off the block list at the owner's request (Amazon Shopping: 11 Dec 2026). */
+    private val UNBLOCKED = setOf("com.amazon.mShop.android.shopping")
+    private val UNBLOCKED_LOWER = UNBLOCKED.map { it.lowercase() }.toSet()
+
     fun enforce(ctx: Context) {
         // Undo a block that caught Edge Canary by mistake, and show it again if it was hidden.
         blocked(ctx).filter { p -> p.pkg != null && (p.pkg in NEVER_BLOCK || p.pkg == ctx.packageName) }.takeIf { it.isNotEmpty() }?.let { bad -> save(ctx, blocked(ctx) - bad.toSet()) }
         if (isOwner(ctx)) NEVER_BLOCK.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
+        // Apps the owner took off the block list for good (the shared list's "forced" mark too), shown again if hidden.
+        blocked(ctx).filter { b -> b.pkg != null && b.pkg in UNBLOCKED }.takeIf { it.isNotEmpty() }?.let { gone ->
+            save(ctx, blocked(ctx) - gone.toSet())
+            if (isOwner(ctx)) gone.mapNotNull { it.pkg }.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
+        }
+        forced(ctx).filter { it in UNBLOCKED_LOWER }.takeIf { it.isNotEmpty() }?.let { f ->
+            prefs(ctx).edit().putStringSet("forced", forced(ctx) - f.toSet()).apply()
+        }
         runCatching { lockDefaultBrowser(ctx) }
         runCatching { telegramPause(ctx) }
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
