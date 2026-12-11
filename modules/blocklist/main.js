@@ -4,7 +4,8 @@
 /** Apps: a package name (best, e.g. com.chess) or the app's name as it shows on the phone/store. */
 var APPS = [
   // social
-  'com.facebook.katana', 'com.facebook.lite', 'com.instagram.android', 'com.instagram.lite', 'com.instagram.barcelona',
+  'com.facebook.katana', 'com.facebook.lite', 'com.instagram.lite', // com.instagram.android taken out at the owner's request (9 Dec 2026)
+  'com.instagram.barcelona',
   'com.snapchat.android',
   // reels, short videos, live
   'com.zhiliaoapp.musically', 'com.ss.android.ugc.trill', 'com.zhiliaoapp.musically.go', 'com.ss.android.ugc.tiktok.lite',
