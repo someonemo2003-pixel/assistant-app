@@ -1,0 +1,56 @@
+{
+  "id": "health",
+  "name": "الصحة",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "الأكل والنوم مع بعض: كل يوم بالليل سؤالين بدوسة (كام وجبة، وبطنك كانت خفيفة ولا شبعت ولا زيادة)، والنوم بيتحسب لوحده من آخر unlock بالليل لأول unlock الصبح. من غير سعرات ولا كتابة.",
+  "permissions": [
+    "storage",
+    "notify"
+  ],
+  "page": "page.html",
+  "page_title": "💚 الصحة",
+  "tools": [
+    {
+      "name": "meals_checkin",
+      "title": "سجّل أكل النهارده",
+      "description": "When the user says how many meals they had today and/or how full they felt (light / just full / too much). Never judge; one kind line.",
+      "params": {
+        "meals": "How many meals today (number)",
+        "fullness": "light | full | heavy"
+      },
+      "function": "checkinTool"
+    },
+    {
+      "name": "health_week",
+      "title": "الأكل والنوم في الأسبوع",
+      "description": "The last 7 days: meals, how full, and hours slept each night. Summarize kindly; notice at most one link (e.g. short sleep and heavy eating), no judging.",
+      "params": {},
+      "function": "weekTool"
+    }
+  ],
+  "settings": [
+    {
+      "key": "ask",
+      "type": "toggle",
+      "label": "اسألني كل يوم بالليل",
+      "help": "إشعار فيه أزرار، تجاوب بدوسة.",
+      "default": true
+    },
+    {
+      "key": "time",
+      "type": "time",
+      "label": "الساعة كام",
+      "help": "",
+      "default": "22:00"
+    }
+  ],
+  "schedules": [
+    {
+      "function": "tick",
+      "every_minutes": 30
+    }
+  ],
+  "status_function": "statusText",
+  "prompt": "Health, kept simple on purpose (health module): eating = how many meals a day and how full (light / full / heavy); sleep is counted by itself from the last unlock at night to the first in the morning. Do not count calories or push diets. If they mention eating, you may log it with meals_checkin. health_week has the last 7 days of both."
+}

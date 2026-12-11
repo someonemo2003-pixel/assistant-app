@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 4px 16px 40px; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  .card { background: var(--surface); border-radius: 18px; padding: 16px; margin: 12px 0; }
+  h2 { font-size: 15px; margin: 0 0 10px; color: var(--muted); font-weight: 600; }
+  .q { font-size: 18px; font-weight: 600; margin: 4px 0 10px; }
+  .opts { display: flex; gap: 8px; flex-wrap: wrap; }
+  .opt { flex: 1; min-width: 56px; padding: 14px 8px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 17px; }
+  .opt.on { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+  .muted { color: var(--muted); font-size: 13px; }
+  .grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; text-align: center; }
+  .cell { background: var(--bg); border-radius: 10px; padding: 6px 0; font-size: 12px; color: var(--muted); }
+  .cell b { display: block; font-size: 16px; color: var(--text); }
+  .stats { display: flex; justify-content: space-around; text-align: center; }
+  .stats b { display: block; font-size: 24px; }
+</style>
+</head>
+<body>
+  <div class="card">
+    <h2>النهارده</h2>
+    <div class="q">أكلت كام وجبة؟</div>
+    <div class="opts" id="meals"></div>
+    <div class="q" style="margin-top:16px">وبطنك كانت…</div>
+    <div class="opts" id="full"></div>
+  </div>
+
+  <div class="card">
+    <h2>النوم</h2>
+    <div id="sleepLast"></div>
+    <div id="sleepBars" style="margin-top:8px"></div>
+    <div class="muted">من آخر مرة فتحت فيها الموبايل بالليل لأول مرة الصبح.</div>
+  </div>
+
+  <div class="card">
+    <h2>الأكل: آخر 7 أيام</h2>
+    <div class="stats" id="stats"></div>
+  </div>
+
+  <div class="card">
+    <h2>الأكل: آخر 4 أسابيع</h2>
+    <div class="grid" id="grid"></div>
+    <div class="muted" style="margin-top:8px">🟢 خفيف · 🟡 شبعت · 🔴 زيادة · الرقم = عدد الوجبات</div>
+  </div>
+
+<script>
+  var FULL = [['light', 'خفيف'], ['full', 'شبعت'], ['heavy', 'زيادة']];
+  function call(fn, args) {
+    try { return JSON.parse(NovaPage.call(fn, JSON.stringify(args || {}))); } catch (e) { return null; }
+  }
+  function btns(el, items, cur, fn) {
+    el.innerHTML = '';
+    items.forEach(function (it) {
+      var b = document.createElement('button');
+      b.className = 'opt' + (String(cur) === String(it[0]) ? ' on' : '');
+      b.textContent = it[1];
+      b.onclick = function () { render(call(fn, { value: it[0] })); };
+      el.appendChild(b);
+    });
+  }
+  function render(d) {
+    if (!d || d.error) return;
+    btns(document.getElementById('meals'), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '+5']], d.today.meals, 'page_meals');
+    btns(document.getElementById('full'), FULL, d.today.fullness, 'page_full');
+    var w = d.week;
+    document.getElementById('stats').innerHTML =
+      '<div><b>' + (w.avgMeals == null ? '–' : w.avgMeals) + '</b><span class="muted">وجبة في اليوم</span></div>' +
+      '<div><b>🟢 ' + w.light + '</b><span class="muted">خفيف</span></div>' +
+      '<div><b>🟡 ' + w.full + '</b><span class="muted">شبعت</span></div>' +
+      '<div><b>🔴 ' + w.heavy + '</b><span class="muted">زيادة</span></div>';
+    var s = d.sleep || {};
+    document.getElementById('sleepLast').innerHTML = s.last
+      ? '<span style="font-size:30px;font-weight:700">' + s.last.h + '</span> <span class="muted">ساعة امبارح (' + s.last.from + ' ← ' + s.last.to + ')' +
+        (s.avg ? ' · متوسط الأسبوع ' + s.avg : '') + '</span>'
+      : '<span class="muted">لسه مفيش ليلة متسجلة.</span>';
+    var max = 10, bw = 320 / 14, svg = '<svg viewBox="0 0 320 96" width="100%">';
+    (s.nights || []).forEach(function (x, i) {
+      var h = x.h == null ? 0 : Math.min(x.h, max), bh = Math.round(h / max * 76);
+      svg += '<rect x="' + (i * bw + 2) + '" y="' + (78 - bh) + '" width="' + (bw - 4) + '" height="' + bh + '" rx="3" fill="var(--primary)" opacity="' + (i === 13 ? 1 : .55) + '"/>';
+      if (i % 2 === 1) svg += '<text x="' + (i * bw + bw / 2) + '" y="92" text-anchor="middle" font-size="9" fill="var(--muted)">' + x.day.split('-')[1] + '</text>';
+    });
+    var y7 = 78 - Math.round(7 / max * 76);
+    svg += '<line x1="0" x2="320" y1="' + y7 + '" y2="' + y7 + '" stroke="var(--muted)" stroke-dasharray="4 4"/></svg>';
+    document.getElementById('sleepBars').innerHTML = svg;
+    document.getElementById('grid').innerHTML = d.days.map(function (x) {
+      return '<div class="cell"><b>' + (x.dot || '·') + '</b>' + (x.meals || '') + '<div>' + x.day.split('-')[1] + '</div></div>';
+    }).join('');
+  }
+  render(call('page_data'));
+</script>
+</body>
+</html>

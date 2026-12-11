@@ -1,0 +1,45 @@
+<!doctype html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; min-width: 260px; background: #faf6f0; color: #2b2116; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p { font-size: 13px; color: #6b5a47; margin: 0 0 14px; }
+  label { display: block; font-size: 13px; font-weight: 600; margin: 12px 0 6px; }
+  input { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid #d8c9b6; border-radius: 12px; font-size: 16px; background: #fff; }
+  #code { letter-spacing: 3px; text-transform: uppercase; direction: ltr; text-align: center; }
+  button { margin-top: 16px; width: 100%; padding: 12px; border: 0; border-radius: 14px; background: #7a5428; color: #fff; font-size: 15px; font-weight: 600; }
+  #state { margin-top: 14px; font-size: 13px; padding: 10px 12px; border-radius: 12px; background: #efe5d8; }
+  .ok { color: #2e7d32; } .bad { color: #c0392b; }
+  .danger { background: #a93226; }
+  .small { font-size: 13px; line-height: 1.7; }
+  .box { padding: 10px 12px; border-radius: 12px; background: #efe5d8; }
+</style>
+</head>
+<body>
+  <h1>Nova للـ Edge</h1>
+  <p>اربط البروفايل ده بنوفا مرة واحدة.</p>
+  <label for="code">كود الربط (من نوفا)</label>
+  <input id="code" maxlength="8" autocomplete="off" placeholder="XXXXXXXX">
+  <label for="name">اسم البروفايل ده</label>
+  <input id="name" maxlength="40" placeholder="مثلًا: شخصي، شغل، الجامعة">
+  <button id="save">حفظ واربط</button>
+  <div id="state">…</div>
+  <div id="upd" class="box small" style="margin-top:10px">
+    <div id="updMsg">النسخة: …</div>
+    <button id="updBtn" style="display:none">⬆️ حدّث</button>
+  </div>
+  <div id="yt" style="display:none">
+    <label>يوتيوب</label>
+    <button id="blockChannel" class="danger">🚫 احظر القناة دي</button>
+    <div id="chMsg" class="small"></div>
+  </div>
+  <label>الحماية</label>
+  <div id="protect" class="box small">…</div>
+  <label>قنوات محظورة</label>
+  <div id="channels" class="box small">مفيش</div>
+  <script src="popup.js"></script>
+</body>
+</html>

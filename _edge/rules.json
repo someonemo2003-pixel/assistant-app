@@ -1,0 +1,422 @@
+[
+ {
+  "priority": 3,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#adult"
+   }
+  },
+  "condition": {
+   "requestDomains": [
+    "pornhub.com",
+    "xvideos.com",
+    "xvideos2.com",
+    "xnxx.com",
+    "xhamster.com",
+    "xhamster.desi",
+    "xhamster2.com",
+    "redtube.com",
+    "youporn.com",
+    "tube8.com",
+    "spankbang.com",
+    "eporner.com",
+    "tnaflix.com",
+    "empflix.com",
+    "motherless.com",
+    "youjizz.com",
+    "beeg.com",
+    "porn.com",
+    "pornone.com",
+    "porntrex.com",
+    "hqporner.com",
+    "txxx.com",
+    "hclips.com",
+    "upornia.com",
+    "vjav.com",
+    "sunporno.com",
+    "drtuber.com",
+    "nuvid.com",
+    "4tube.com",
+    "porntube.com",
+    "fuq.com",
+    "ixxx.com",
+    "thumbzilla.com",
+    "xtube.com",
+    "keezmovies.com",
+    "extremetube.com",
+    "mofosex.com",
+    "fapster.xxx",
+    "pornhat.com",
+    "onlyfans.com",
+    "fansly.com",
+    "manyvids.com",
+    "chaturbate.com",
+    "stripchat.com",
+    "bongacams.com",
+    "livejasmin.com",
+    "camsoda.com",
+    "cam4.com",
+    "myfreecams.com",
+    "flirt4free.com",
+    "xcams.com",
+    "jerkmate.com",
+    "brazzers.com",
+    "realitykings.com",
+    "bangbros.com",
+    "naughtyamerica.com",
+    "mofos.com",
+    "digitalplayground.com",
+    "twistys.com",
+    "babes.com",
+    "evilangel.com",
+    "nhentai.net",
+    "e-hentai.org",
+    "exhentai.org",
+    "hentaihaven.xxx",
+    "hanime.tv",
+    "rule34.xxx",
+    "rule34.paheal.net",
+    "gelbooru.com",
+    "danbooru.donmai.us",
+    "sankakucomplex.com",
+    "hentai2read.com",
+    "fapello.com",
+    "erome.com",
+    "thothub.tv",
+    "coomer.su",
+    "kemono.su",
+    "simpcity.su",
+    "influencersgonewild.com",
+    "scrolller.com",
+    "literotica.com",
+    "sex.com",
+    "xxx.com",
+    "adultfriendfinder.com",
+    "fling.com",
+    "sexstories.com",
+    "lobstertube.com",
+    "porndig.com",
+    "pornerbros.com",
+    "xozilla.com",
+    "pornxp.com",
+    "watchmygf.me",
+    "ok.xxx",
+    "perfectgirls.net",
+    "vporn.com",
+    "zbporn.com",
+    "anysex.com",
+    "3movs.com",
+    "cumlouder.com",
+    "sxyprn.com",
+    "daftsex.com",
+    "pornktube.com",
+    "xmegadrive.com",
+    "yourporn.sexy",
+    "porngo.com",
+    "xfreehd.com",
+    "sexvid.xxx",
+    "pornwhite.com",
+    "pornoxo.com",
+    "gotporn.com",
+    "pornburst.xxx",
+    "alohatube.com",
+    "pornmd.com",
+    "tubegalore.com",
+    "iporntv.net",
+    "xvideos.es",
+    "xnxx.tv",
+    "xnxx.es",
+    "arab-porn.net",
+    "sexarab.net",
+    "neeksex.com",
+    "nekasex.com",
+    "aflamsex.net"
+   ],
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame"
+   ]
+  },
+  "id": 1
+ },
+ {
+  "priority": 3,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#adult"
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://([^/]*[.-])?(porn|xxx|xvideo|xnxx|xhamster|hentai|nsfw|sex|camgirl|onlyfans|redtube|youporn|spankbang|brazzers)[^/]*/",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame"
+   ]
+  },
+  "id": 2
+ },
+ {
+  "priority": 3,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#social"
+   }
+  },
+  "condition": {
+   "requestDomains": [
+    "facebook.com",
+    "fb.com",
+    "fb.watch",
+    "m.facebook.com",
+    "instagram.com",
+    "instagr.am",
+    "ddinstagram.com",
+    "tiktok.com",
+    "vm.tiktok.com",
+    "tiktokv.com",
+    "threads.net"
+   ],
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame"
+   ]
+  },
+  "id": 3
+ },
+ {
+  "priority": 3,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#shorts"
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.|m\\.)?youtube\\.com/shorts/",
+   "resourceTypes": [
+    "main_frame"
+   ]
+  },
+  "id": 4
+ },
+ {
+  "priority": 2,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "safe",
+        "value": "active"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.)?google\\.[a-z.]+/(search|images)",
+   "resourceTypes": [
+    "main_frame"
+   ]
+  },
+  "id": 5
+ },
+ {
+  "priority": 2,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "adlt",
+        "value": "strict"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.)?bing\\.com/(search|images|videos)",
+   "resourceTypes": [
+    "main_frame"
+   ]
+  },
+  "id": 6
+ },
+ {
+  "priority": 2,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "kp",
+        "value": "1"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.)?duckduckgo\\.com/",
+   "resourceTypes": [
+    "main_frame"
+   ]
+  },
+  "id": 7
+ },
+ {
+  "priority": 2,
+  "action": {
+   "type": "modifyHeaders",
+   "requestHeaders": [
+    {
+     "header": "YouTube-Restrict",
+     "operation": "set",
+     "value": "Moderate"
+    }
+   ]
+  },
+  "condition": {
+   "requestDomains": [
+    "youtube.com",
+    "m.youtube.com",
+    "www.youtube.com",
+    "youtubei.googleapis.com"
+   ],
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame",
+    "xmlhttprequest"
+   ]
+  },
+  "id": 8
+ },
+ {
+  "id": 20,
+  "priority": 4,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "safe",
+        "value": "active"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.)?google\\.[a-z.]+/(search|images|imgres)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame",
+    "xmlhttprequest"
+   ]
+  }
+ },
+ {
+  "id": 21,
+  "priority": 4,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "adlt",
+        "value": "strict"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(www\\.|cn\\.)?bing\\.com/(search|images|videos)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame",
+    "xmlhttprequest"
+   ]
+  }
+ },
+ {
+  "id": 22,
+  "priority": 4,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "transform": {
+     "queryTransform": {
+      "addOrReplaceParams": [
+       {
+        "key": "kp",
+        "value": "1"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://(html\\.|lite\\.)?duckduckgo\\.com/",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame",
+    "xmlhttprequest"
+   ]
+  }
+ },
+ {
+  "id": 23,
+  "priority": 5,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#adult"
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://([^/]*\\.)?yandex\\.[a-z.]+/(images|video)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame"
+   ]
+  }
+ },
+ {
+  "id": 24,
+  "priority": 5,
+  "action": {
+   "type": "redirect",
+   "redirect": {
+    "extensionPath": "/blocked.html#adult"
+   }
+  },
+  "condition": {
+   "regexFilter": "^https?://([^/]*\\.)?(images\\.search\\.yahoo|search\\.brave|presearch|swisscows|startpage)\\.[a-z.]+/.*(image|img|video)",
+   "resourceTypes": [
+    "main_frame",
+    "sub_frame"
+   ]
+  }
+ }
+]

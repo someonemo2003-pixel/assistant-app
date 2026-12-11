@@ -1,0 +1,113 @@
+{
+ "api": 1,
+ "modules": [
+  {
+   "id": "autoreply",
+   "version": "2.2.0",
+   "name": "الرد التلقائي على الواتساب",
+   "files": {
+    "main.js": "00c7dd89652f41f317fb06ea88ebdb9835e420282cce777755b6765b73595f6d",
+    "manifest.json": "c8f7d8d7e04ade512521b0578b99b6121c85768f10f80916c56c9b6a8d4eb83f"
+   }
+  },
+  {
+   "id": "blocklist",
+   "version": "1.2.6",
+   "name": "قايمة الحظر",
+   "files": {
+    "main.js": "7dc191bbf1ebdc4f8d15e1ddb6f9b9b8c21a4dd35dfbdf7d6bf6ba0fa8423339",
+    "manifest.json": "74d1d01c6ad76dcd62e56845525b3aac9ba17e5a4c741d550489b285e36627d8"
+   }
+  },
+  {
+   "id": "edge",
+   "version": "1.3.0",
+   "name": "متصفح Edge",
+   "files": {
+    "main.js": "d5622f584ccd06f86d08e81a9eed3f698572faf41bc3088eb3379cc34b57b001",
+    "manifest.json": "f7a545456d0fa27e1e2fc9e50833492f3ba7670fc1c181b9136361555edf1762"
+   }
+  },
+  {
+   "id": "health",
+   "version": "1.0.0",
+   "name": "الصحة",
+   "files": {
+    "main.js": "ddde98c8e76b33afd7111a007432c7d65b08a0b1871dd92bc48de9cfccd5f9db",
+    "manifest.json": "692dfa46b4b104a52b5cf24e89186d2318838faa44e1fdc1ab5ce4e03e4a8d52",
+    "page.html": "29e160ab91ae18a558538379fd6cd293400705d04fff0a59e00f7d9e00e15da9"
+   }
+  },
+  {
+   "id": "rates",
+   "version": "1.0.1",
+   "name": "أسعار العملات",
+   "files": {
+    "main.js": "e4c170f5e04599684da3470501859cc9fc1c608f0f24587f4be9c7d2ff24bb85",
+    "manifest.json": "9e5cef5c12bc46df665b0dff1fc13386aa9475ed5a1a611535e7b154aefc38e5"
+   }
+  },
+  {
+   "id": "shortcuts",
+   "version": "1.0.0",
+   "name": "أوامر سريعة",
+   "files": {
+    "main.js": "baf6cfe814bab21ccbcd9e062f6b68a87d385bb2cd407ef66fa053de9be13623",
+    "manifest.json": "2db54ddfe288be3e3436371bc80bd4558e4984db96c210abeb756d7d0dbdd00c"
+   }
+  },
+  {
+   "id": "strict",
+   "version": "1.0.0",
+   "name": "الوضع الحازم",
+   "files": {
+    "main.js": "5f9dbe729b795d94d3a4f171216ba1a36966ced653fac0af61a60f205ef4a587",
+    "manifest.json": "8a8ae12621a4b3a10c7808eddf7f2fbaebf804258c38a01646a1c6dd9fb26433"
+   }
+  },
+  {
+   "id": "tgshield",
+   "version": "1.0.0",
+   "name": "حماية تليجرام",
+   "files": {
+    "main.js": "b85b1e4787ddbb3f976d2826a91f2e26ca618b5a1c02904df82c6b2a678c3ada",
+    "manifest.json": "b1d76724cc6f52128944cb2cc023376d28c06afa79a61e60e36b646a2cbc6876"
+   }
+  },
+  {
+   "id": "watch",
+   "version": "1.7.0",
+   "name": "اتفرج على إيه",
+   "files": {
+    "main.js": "44c30c3276545ae97851a8820b6cc4a46517641016ab31b7840d4615b2a52ea4",
+    "manifest.json": "d17ca75a608edbd93a4437e6b70f451fb6719322ed50a812ed7ee43be309311d"
+   }
+  },
+  {
+   "id": "weather",
+   "version": "1.0.0",
+   "name": "الطقس",
+   "files": {
+    "main.js": "683e21e05eed8138c6849c6daff148387840b90e9603760e525b514342651fe5",
+    "manifest.json": "cb522e0014a323540e7bb58ad42fc7e1c4b569c00848247fd5f4df8d131d9414"
+   }
+  }
+ ],
+ "extension": {
+  "id": "edge",
+  "version": "2.10.0",
+  "files": {
+   "background.js": "0ea92eceec051e9dc297f61a6582b4d9d4d862e2a51912a0a77f50227237053e",
+   "blocked.html": "b98ff746a385d1f405ed9ae8c771fff14eebfdae44e063b40b7eee7abca65f98",
+   "blocked.js": "b325f8b37574a4c803340049f24fe145584c5bd679b5ce4aa319c95dbbb9b724",
+   "icon128.png": "7c06a8b58b5c64c87cdbb67be119297c7bd4cebc98eda58678996e706222ab42",
+   "icon48.png": "7a4cb9bb1e7df35ba8630918c2791a440f3e7595415b068762383d0ac836a00d",
+   "manifest.json": "1a39952d49c2a7e39f1de43175cf20ccc02741e834d43254b60efc75b5681050",
+   "popup.html": "5e61714f40d3019900b3a6e1f06700a6263dbd541153533081dbf0a39843d979",
+   "popup.js": "153e24fd7ead0d52e733baff0410c2be1696952818d45245a9638fbc6c86f004",
+   "rules.json": "cff80e38f315ac8a1689799e0d024ddeb247e6c202d449211027c888a112ffab",
+   "youtube.css": "e3143afa809bc219ec620eb8a633d0bdb70a04f8f4b002a975b83a09c7feeb64",
+   "youtube.js": "13203bd21d572997c932e98f36e8439691b854191e24c1f5d15c8648528280af"
+  }
+ }
+}
