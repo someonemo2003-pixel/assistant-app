@@ -92,6 +92,7 @@ class LockProtectionTool : com.myassistant.app.tools.Tool {
             "that there is no way to turn it off and that VPN apps stop working. Never help weaken or get around it later."
     override val parameters = com.myassistant.app.tools.Schema.obj()
     override val requiresConfirmation = true
+    override val irreversible = true
     override suspend fun execute(args: org.json.JSONObject, ctx: com.myassistant.app.tools.ToolContext): String =
         ProtectionLock.lock(ctx.app)
 }
@@ -108,6 +109,7 @@ class RemoveExtraUsersTool : com.myassistant.app.tools.Tool {
         "Use only when the user asks to remove Parallel Space / App Twin / the second space."
     override val parameters = com.myassistant.app.tools.Schema.obj()
     override val requiresConfirmation = true
+    override val irreversible = true
     override fun describe(args: org.json.JSONObject) =
         "امسح المساحة الموازية ونسخ التطبيقات (App Twin) وكل بياناتها نهائي — مفيش رجوع"
 
