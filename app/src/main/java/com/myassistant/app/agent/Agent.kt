@@ -227,8 +227,7 @@ class Agent(
                             "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +
                                 "Tell the user to enable it: → الصلاحيات."
                         } else {
-                            // "Ask before sending" off skips the OK for sends, never for what can't be undone.
-                            val sendSkip = tool.requiresConfirmation && !tool.irreversible && !settings.confirmSends.value
+                            val sendSkip = tool.requiresConfirmation && !settings.confirmSends.value
                             val needsOk = !sendSkip && tool.needsConfirmation(args, toolContext) && tool.group !in approvedGroups
                             val ok = !needsOk || confirm(
                                 if (tool.group == "screen") "التحكم في الشاشة لتنفيذ طلبك (أول خطوة: ${tool.describe(args)})" else tool.describe(args),

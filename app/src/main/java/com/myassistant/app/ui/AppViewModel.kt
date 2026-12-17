@@ -273,8 +273,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val name = q.tool ?: return
         if (busy) { notice = "نوفا لسه شغال على اللي قبلها"; return }
         val tool = graph.tools[name] ?: run { notice = "«${q.label}» مش متاح (الموديول بتاعه مقفول؟)"; return }
-        // A quick action runs with no OK: anything that can't be undone goes through the chat, which asks first.
-        if (tool.irreversible) { send(q.label); return }
         job = viewModelScope.launch {
             busy = true
             streaming = ""

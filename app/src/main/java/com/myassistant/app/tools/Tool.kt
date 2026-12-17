@@ -31,11 +31,6 @@ interface Tool {
     val parameters: JSONObject
     /** If true, the user must approve before it runs (sending, deleting, paying...). */
     val requiresConfirmation: Boolean get() = false
-    /**
-     * Can't be undone (deletes data for good, locks for good). Always asks the user first, even when
-     * "ask before sending" (confirm_sends) is off. Implies [requiresConfirmation].
-     */
-    val irreversible: Boolean get() = false
     /** If true, the fast brain may learn phrases that trigger this tool and replay them offline. */
     val learnable: Boolean get() = false
     /** Works quietly: no step shown in the chat and no status line naming it (the user only sees the answer). */

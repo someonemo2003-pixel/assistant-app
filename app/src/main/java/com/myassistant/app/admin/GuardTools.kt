@@ -51,7 +51,6 @@ class LockAllowancesTool : Tool {
         required = listOf("days"),
     )
     override val requiresConfirmation = true
-    override val irreversible = true
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val d = args.str("days").filter { it.isDigit() }.toIntOrNull() ?: return "How many days? (1-365)"
         return DeviceOwner.lockAllowances(ctx.app, d)
