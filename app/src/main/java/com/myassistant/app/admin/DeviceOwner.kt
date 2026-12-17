@@ -43,16 +43,7 @@ object DeviceOwner {
 
     fun blocked(ctx: Context): List<BlockedApp> = prefs(ctx).getStringSet("blocked", emptySet()).orEmpty()
         .map { val p = it.split('\u0001'); BlockedApp(p[0], p.getOrNull(1)?.ifBlank { null }) }
-        .filterNot { isAlwaysAllowed(it) }
         .sortedBy { it.name }
-
-    /**
-     * Allowed for good at the owner's request (Instagram: 15 Dec 2026, 7.7.19): never blocked, hidden or removed, and
-     * no list (built-in, shared or the user's) can put it back.
-     */
-    private val ALWAYS_ALLOWED = setOf("com.instagram.android")
-
-    private fun isAlwaysAllowed(b: BlockedApp) = (b.pkg ?: knownPkg(b.name)) in ALWAYS_ALLOWED
 
     private fun save(ctx: Context, list: List<BlockedApp>) {
         // stored as "name\u0001pkg"; entries are unique per package (or per name when no package)
@@ -69,39 +60,7 @@ object DeviceOwner {
     fun allowances(ctx: Context): Map<String, Long> {
         // No allowing at all any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
         if (prefs(ctx).contains("allow")) prefs(ctx).edit().remove("allow").apply()
-        val now = System.currentTimeMillis()
-        return PASSES.values.flatMap { ps -> passUntil(ctx, ps).takeIf { it > now }?.let { u -> ps.pkgs.map { it to u } }.orEmpty() }.toMap()
-    }
-
-    // ---------- one-time passes the owner asked for (revert this block to remove them) ----------
-    // /insta: 9 Dec 2026 (round 2 on 10 Dec; round 5 on 14 Dec, 7.7.16). /tiktok: 10 Dec 2026, one day (round 2 on 14 Dec, 7.7.16).
-    // They go through even while temporary allowing is locked (the owner's choice).
-
-    /** [round]: bump it to give one more pass on every phone. [prefix]: where it is kept in prefs. */
-    private class Pass(val name: String, val prefix: String, val pkgs: List<String>, val hours: Int, val round: Int)
-
-    private val PASSES = mapOf(
-        "/tiktok" to Pass("تيك توك", "tt", listOf("com.zhiliaoapp.musically", "com.ss.android.ugc.trill"), 24, 2),
-    )
-    private val PASS_PKGS by lazy { PASSES.values.flatMap { it.pkgs }.toSet() }
-
-    private fun passUntil(ctx: Context, ps: Pass): Long =
-        prefs(ctx).getLong(ps.prefix + "_pass_until", 0).takeIf { it > System.currentTimeMillis() } ?: 0
-
-    /** Runs a pass command ("/insta", "/tiktok"): the app is allowed for its hours, once; then blocked and removed again. */
-    fun runPass(ctx: Context, command: String): String {
-        if (command == "/insta") return "انستجرام مسموح على طول، مش محتاج سماح."
-        val ps = PASSES[command] ?: return "مفيش أمر اسمه $command"
-        val p = prefs(ctx)
-        val fmt = java.text.SimpleDateFormat("EEEE h:mm a", java.util.Locale("ar"))
-        passUntil(ctx, ps).takeIf { it > 0 }?.let { return "${ps.name} مسموح لحد ${fmt.format(java.util.Date(it))}" }
-        if (p.getInt(ps.prefix + "_pass_round", 0) >= ps.round) return "السماح لـ${ps.name} اتستخدم قبل كده، وهو لمرة واحدة بس."
-        val until = System.currentTimeMillis() + ps.hours * 3_600_000L
-        p.edit().putLong(ps.prefix + "_pass_until", until).putInt(ps.prefix + "_pass_round", ps.round).apply()
-        if (isOwner(ctx)) ps.pkgs.forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, false) } }
-        RelockWorker.schedule(ctx, ps.hours * 60L + 1)
-        return "${ps.name} مسموح لمدة ${ps.hours} ساعة (لحد ${fmt.format(java.util.Date(until))})، " +
-            "وبعدها هيتمنع ويتشال تاني لوحده." + if (ps.pkgs.none { installed(ctx, it) }) " نزّله من المتجر دلوقتي." else ""
+        return emptyMap()
     }
 
     @Suppress("unused")
@@ -117,7 +76,7 @@ object DeviceOwner {
 
     /** The block list minus apps that are allowed for now: what is actually enforced. */
     fun activeBlocked(ctx: Context): List<BlockedApp> =
-        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && (it.pkg in PASS_PKGS || !isMandatory(ctx, it)) } }
+        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && !isMandatory(ctx, it) } }
 
     /** Until when temporary allowing is locked (the user locked themselves out of it); 0 = not locked. */
     fun allowLockedUntil(ctx: Context): Long =
@@ -268,7 +227,7 @@ object DeviceOwner {
     /** The rest of the owner's list (music, chess): on every phone too, so friends get an exact copy of his blocks. */
     private val DEFAULT_BLOCKED = listOf("com.anghami", "com.spotify.music", "com.spotify.lite", "com.chess", "org.lichess.mobileapp")
 
-    private val MANDATORY_PKGS = (SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS).toSet() - ALWAYS_ALLOWED
+    private val MANDATORY_PKGS = (SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS).toSet()
     private val MANDATORY_NAMES = (REELS_NAMES + LIVE_NAMES + listOf(
         "TikTok", "تيك توك", "Likee", "Bigo Live", "Facebook", "فيسبوك", "فيس بوك", "Instagram", "انستجرام", "إنستجرام",
         "Snapchat", "سناب شات", "Threads",
@@ -389,7 +348,7 @@ object DeviceOwner {
             val have = blocked(ctx)
             val missing = MANDATORY_PKGS.any { pk -> have.none { it.pkg == pk } } ||
                 (REELS_NAMES + LIVE_NAMES).any { n -> have.none { it.name.equals(n, true) } }
-            if (missing) seed(ctx, (SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS).filterNot { it in ALWAYS_ALLOWED }, REELS_NAMES + LIVE_NAMES)
+            if (missing) seed(ctx, SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS, REELS_NAMES + LIVE_NAMES)
             p.edit().putBoolean("seeded_v2_reels", true).apply()
         }
         // v5.3 blocked app cloners — but the user keeps several WhatsApp/Telegram accounts with clones: undo that.
@@ -470,7 +429,6 @@ object DeviceOwner {
         val pkg = pkgHint?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
         if (pkg == ctx.packageName) return "مينفعش أمنع نفسي "
         if (pkg != null && pkg in NEVER_BLOCK) return "Edge Canary هو المتصفح الوحيد المسموح، مينفعش يتمنع"
-        if (pkg != null && pkg in ALWAYS_ALLOWED) return "انستجرام مسموح على طول، مش هيتمنع"
         val name = found?.first ?: pkg?.let { KNOWN[it]?.first() } ?: nameOrPkg.trim()
         val list = blocked(ctx).filterNot { if (pkg != null) it.pkg == pkg else it.name.equals(name, true) } + BlockedApp(name, pkg)
         save(ctx, list)
@@ -488,7 +446,7 @@ object DeviceOwner {
 
     /** Removes an app: silently when we're device owner, otherwise opens the uninstall screen (the screen service confirms it). */
     fun remove(ctx: Context, pkg: String): Boolean {
-        if (pkg == ctx.packageName || pkg in NEVER_BLOCK || pkg in ALWAYS_ALLOWED) return false
+        if (pkg == ctx.packageName || pkg in NEVER_BLOCK) return false
         if (isOwner(ctx)) {
             runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pkg, true) }
             val ok = runCatching {
@@ -541,19 +499,22 @@ object DeviceOwner {
     /** Never blocked, hidden or removed: Edge Canary is the only browser (a name like "Edge" used to catch it by mistake). */
     private val NEVER_BLOCK = setOf("com.microsoft.emmx.canary")
 
+    /** Taken off the block list at the owner's request (Amazon Shopping: 11 Dec 2026). */
+    private val UNBLOCKED = setOf("com.amazon.mShop.android.shopping")
+    private val UNBLOCKED_LOWER = UNBLOCKED.map { it.lowercase() }.toSet()
+
     fun enforce(ctx: Context) {
         // Undo a block that caught Edge Canary by mistake, and show it again if it was hidden.
         blocked(ctx).filter { p -> p.pkg != null && (p.pkg in NEVER_BLOCK || p.pkg == ctx.packageName) }.takeIf { it.isNotEmpty() }?.let { bad -> save(ctx, blocked(ctx) - bad.toSet()) }
         if (isOwner(ctx)) NEVER_BLOCK.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
-        // Apps allowed for good: off the stored list and the shared list's "forced" mark, and shown again if hidden.
-        val raw = prefs(ctx).getStringSet("blocked", emptySet()).orEmpty()
-        val kept = raw.filterNot { e -> val p = e.split('\u0001'); isAlwaysAllowed(BlockedApp(p[0], p.getOrNull(1)?.ifBlank { null })) }.toSet()
-        if (kept.size != raw.size) prefs(ctx).edit().putStringSet("blocked", kept).apply()
-        val allowedNames = ALWAYS_ALLOWED.flatMap { pk -> listOf(pk) + KNOWN[pk].orEmpty() }.map { it.lowercase() }.toSet()
-        forced(ctx).filter { it in allowedNames }.takeIf { it.isNotEmpty() }?.let { f ->
+        // Apps the owner took off the block list for good (the shared list's "forced" mark too), shown again if hidden.
+        blocked(ctx).filter { b -> b.pkg != null && b.pkg in UNBLOCKED }.takeIf { it.isNotEmpty() }?.let { gone ->
+            save(ctx, blocked(ctx) - gone.toSet())
+            if (isOwner(ctx)) gone.mapNotNull { it.pkg }.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
+        }
+        forced(ctx).filter { it in UNBLOCKED_LOWER }.takeIf { it.isNotEmpty() }?.let { f ->
             prefs(ctx).edit().putStringSet("forced", forced(ctx) - f.toSet()).apply()
         }
-        if (isOwner(ctx)) ALWAYS_ALLOWED.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
         runCatching { lockDefaultBrowser(ctx) }
         runCatching { telegramPause(ctx) }
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
