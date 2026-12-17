@@ -139,7 +139,6 @@ class AppGraph(context: Context) {
         com.myassistant.app.gtasks.TasksListTool(), com.myassistant.app.gtasks.TasksAddTool(), com.myassistant.app.gtasks.TasksDoneTool(),
         com.myassistant.app.reminders.AddReminderTool(), com.myassistant.app.reminders.ListRemindersTool(),
         com.myassistant.app.reminders.CancelReminderTool(), com.myassistant.app.reminders.SavePlaceTool(),
-        com.myassistant.app.finance.ExpensesTool(),
         com.myassistant.app.health.StepsTool(), com.myassistant.app.health.WalkTool(),
         com.myassistant.app.health.NavigateTool(), com.myassistant.app.health.PlacesTool(),
         ScreenTimeTool(), DeviceStatusTool(), SetVolumeTool(), FlashlightTool(), BrightnessTool(), OpenSettingsTool(), ListAppsTool(), OpenUrlTool(),
@@ -210,7 +209,6 @@ class AppGraph(context: Context) {
         appScope.launch { runCatching { com.myassistant.app.health.Health.sampleSteps(appContext) } }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.myassistant.app.reminders.ReminderScheduler.rescheduleAll(appContext) }
-            runCatching { com.myassistant.app.finance.ExpenseSync.scanSms(appContext) }
         }
         appScope.launch {
             meaning.warmUp()

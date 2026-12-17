@@ -16,7 +16,7 @@ import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 /**
- * All of Nova's reports in one file, every 3 days, on its own: messages and email, money, steps, screen time, what
+ * All of Nova's reports in one file, every 3 days, on its own: messages and email, steps, screen time, what
  * was watched, and which tools are used. The file is posted in the one chat (and saved in Download/Nova), so there
  * is nothing to set up and no report buttons.
  */
@@ -46,7 +46,6 @@ Sections, in this order, only those that have data (skip a section with no data,
   محتاج منك رد/تصرف — max 5 items.
   الإيميل · واتساب · رسايل تانية — grouped by source and account, like a daily report but for 3 days.
   مواعيد · تذكيرات
-  الفلوس — total spent + notable payments.
   الصحة — steps.
   وقت الشاشة — total, per day, and the top apps in plain words.
   اتفرجت على إيه — how much YouTube, top channels, a few titles.

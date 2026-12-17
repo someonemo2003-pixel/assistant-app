@@ -52,7 +52,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.myassistant.app.finance.ExpenseParser
 import com.myassistant.app.memory.MemoryCategories
 import java.text.DateFormat
 import java.text.SimpleDateFormat
@@ -64,7 +63,7 @@ import java.util.Locale
 @Composable
 fun MemoryScreen(vm: AppViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
-    val tabs = listOf("الذاكرة", "المصاريف", "التذكيرات")
+    val tabs = listOf("الذاكرة", "التذكيرات")
 
     Scaffold(
         topBar = {
@@ -101,7 +100,6 @@ fun MemoryScreen(vm: AppViewModel) {
                 }
                 when (tab) {
                     0 -> memoryTab(vm)
-                    1 -> expensesTab(vm)
                     else -> remindersTab(vm)
                 }
             }
@@ -110,7 +108,6 @@ fun MemoryScreen(vm: AppViewModel) {
     LaunchedEffect(tab) {
         when (tab) {
             0 -> vm.loadMemories()
-            1 -> vm.loadExpenses()
             else -> vm.loadReminders()
         }
     }
@@ -164,63 +161,6 @@ private fun MemoryFilters(vm: AppViewModel) {
         }
     }
 }
-
-// ---------------- expenses ----------------
-
-private fun LazyListScope.expensesTab(vm: AppViewModel) {
-    item { ExpensesView(vm) }
-}
-
-@Composable
-private fun ExpensesView(vm: AppViewModel) {
-    var cat by rememberSaveable { mutableStateOf<String?>(null) }
-    val fmt = remember { SimpleDateFormat("MM-dd HH:mm", Locale.US) }
-    val out = vm.expenses.filter { it.debit }
-    val inc = vm.expenses.filter { !it.debit }
-    val byCat = out.groupBy { it.category }.mapValues { e -> e.value.sumOf { it.amount } }.entries.sortedByDescending { it.value }
-
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = vm.expenseMonthOffset == 0, onClick = { vm.loadExpenses(0) }, label = { Text("الشهر ده") })
-            FilterChip(selected = vm.expenseMonthOffset == 1, onClick = { vm.loadExpenses(1) }, label = { Text("الشهر اللي فات") })
-        }
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-            Column(Modifier.padding(14.dp)) {
-                Text("صرفت: ${money(out.sumOf { it.amount })} جنيه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("دخلّك: ${money(inc.sumOf { it.amount })} جنيه · ${vm.expenses.size} عملية", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = cat == null, onClick = { cat = null }, label = { Text("الكل") })
-            byCat.forEach { (k, v) ->
-                FilterChip(selected = cat == k, onClick = { cat = k }, label = { Text("${ExpenseParser.categories[k] ?: k} ${money(v)}") })
-            }
-            if (inc.isNotEmpty()) FilterChip(selected = cat == "income", onClick = { cat = "income" }, label = { Text(ExpenseParser.categories.getValue("income")) })
-        }
-        val shown = vm.expenses.filter { cat == null || it.category == cat }
-        if (shown.isEmpty()) {
-            Empty("مفيش عمليات. المساعد بيقرا رسايل البنك والمحفظة لوحده — محتاج صلاحية الرسايل SMS.")
-        }
-        shown.forEach { e ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-                Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            (if (e.debit) "−" else "+") + money(e.amount) + " ${e.currency}  " + (e.merchant ?: ""),
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = if (e.debit) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.tertiary,
-                        )
-                        Text("${fmt.format(Date(e.time))} · ${e.account ?: e.source}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    CategoryPicker(e.category, ExpenseParser.categories) { vm.setExpenseCategory(e.id, it) }
-                    IconButton(onClick = { vm.deleteExpense(e.id) }) { Icon(Icons.Filled.Delete, "حذف", tint = MaterialTheme.colorScheme.error) }
-                }
-            }
-        }
-    }
-}
-
-private fun money(v: Double) = String.format(Locale.US, "%,.0f", v)
 
 // ---------------- reminders ----------------
 

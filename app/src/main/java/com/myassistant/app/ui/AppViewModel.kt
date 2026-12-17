@@ -598,39 +598,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         graph.appScope.launch { graph.meaning.delete() }
     }
 
-    // ---- Data hub: expenses, reminders, places, backup ----
-
-    val expenses = mutableStateListOf<com.myassistant.app.finance.Expense>()
-    var expenseMonthOffset by mutableStateOf(0)
-        private set
-
-    fun loadExpenses(monthOffset: Int = expenseMonthOffset) {
-        expenseMonthOffset = monthOffset
-        viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            val list = withContext(Dispatchers.IO) {
-                runCatching { com.myassistant.app.finance.ExpenseSync.scanSms(ctx) }
-                val (from, to) = com.myassistant.app.finance.monthRange(monthOffset)
-                com.myassistant.app.finance.ExpenseStore.get(ctx).list(from, to)
-            }
-            expenses.clear(); expenses.addAll(list)
-        }
-    }
-
-    fun setExpenseCategory(id: Long, category: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { com.myassistant.app.finance.ExpenseStore.get(getApplication()).setCategory(id, category) }
-            val i = expenses.indexOfFirst { it.id == id }
-            if (i >= 0) expenses[i] = expenses[i].copy(category = category)
-        }
-    }
-
-    fun deleteExpense(id: Long) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { com.myassistant.app.finance.ExpenseStore.get(getApplication()).delete(id) }
-            expenses.removeAll { it.id == id }
-        }
-    }
+    // ---- Data hub: reminders, places, backup ----
 
     val reminders = mutableStateListOf<com.myassistant.app.reminders.Reminder>()
     val places = mutableStateListOf<com.myassistant.app.reminders.SavedPlace>()
