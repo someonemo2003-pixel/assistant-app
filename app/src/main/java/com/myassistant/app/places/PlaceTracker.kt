@@ -296,20 +296,29 @@ class PlaceService : Service(), LocationListener {
 
     private fun note(): Notification {
         val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova", NotificationManager.IMPORTANCE_MIN).apply { setShowBadge(false) })
+        // The owner didn't want to see it at all (17 Dec 2026, 7.7.23): a channel that is off from the start, so the
+        // always-running notification isn't shown anywhere (the service keeps running; Android 13+ lists it only in
+        // its "active apps" panel). The old, visible channel goes.
+        if (Build.VERSION.SDK_INT >= 26) {
+            runCatching { nm.deleteNotificationChannel("nova_bg") }
+            if (nm.getNotificationChannel(CHANNEL) == null)
+                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova (مخفي)", NotificationManager.IMPORTANCE_NONE).apply {
+                    setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET
+                })
         }
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("Nova")
             .setPriority(NotificationCompat.PRIORITY_MIN)
+            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
+            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
             .setOngoing(true)
             .setSilent(true)
             .build()
     }
 
     companion object {
-        private const val CHANNEL = "nova_bg"
+        private const val CHANNEL = "nova_bg_hidden"
         private const val NOTE_ID = 6161
         private const val ACTION_RATE = "rate"
 
