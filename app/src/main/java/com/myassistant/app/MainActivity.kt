@@ -61,6 +61,12 @@ class MainActivity : ComponentActivity() {
         }
         intent?.getStringExtra(EXTRA_ASK)?.takeIf { it.isNotBlank() }?.let { ask ->
             intent.removeExtra(EXTRA_ASK)
+            // MainActivity is exported, so any app could send an "ask" and have Nova act on it as if the user typed it.
+            // Only asks built by Nova itself (askIntent, carrying this process's secret) are taken, and never a /command.
+            val secret = intent.getStringExtra(EXTRA_ASK_SECRET)
+            intent.removeExtra(EXTRA_ASK_SECRET)
+            if (secret == null || !java.security.MessageDigest.isEqual(secret.toByteArray(), ASK_SECRET.toByteArray())) return
+            if (ask.trimStart().startsWith("/")) return
             // Android hands the same intent back when Nova is reopened from recents or restarts: do each ask only once.
             val fromRecents = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
             val token = intent.getLongExtra(EXTRA_ASK_TOKEN, 0L)
@@ -100,5 +106,15 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_ASK = "ask"
         /** When the ask was made (it's done once, and only if it's fresh). */
         const val EXTRA_ASK_TOKEN = "ask_token"
+        /** Proves the ask came from inside Nova's own process (other apps can't know it). */
+        private const val EXTRA_ASK_SECRET = "ask_secret"
+        private val ASK_SECRET: String = java.util.UUID.randomUUID().toString()
+
+        /** An intent that opens Nova and sends [text] in a new chat as if the user typed it. For Nova's own code only. */
+        fun askIntent(ctx: android.content.Context, text: String): Intent =
+            Intent(ctx, MainActivity::class.java)
+                .putExtra(EXTRA_ASK, text)
+                .putExtra(EXTRA_ASK_TOKEN, System.currentTimeMillis())
+                .putExtra(EXTRA_ASK_SECRET, ASK_SECRET)
     }
 }
