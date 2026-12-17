@@ -68,8 +68,27 @@ jobs:
           if [[ -z "$v" && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then v="v0.$GITHUB_RUN_NUMBER"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      - name: Signing key (from secrets)
+        env:
+          NOVA_KEYSTORE_B64: ${{ secrets.NOVA_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$NOVA_KEYSTORE_B64" ]; then
+            # A release must carry Nova's key (else phones can't update); a plain check build can use the debug key.
+            if [ -n "${{ steps.rel.outputs.version }}" ]; then
+              echo "::error::NOVA_KEYSTORE_B64 secret is missing: a release can't be signed with Nova's key."
+              exit 1
+            fi
+            echo "::warning::NOVA_KEYSTORE_B64 secret is missing: this check build is signed with the debug key."
+            exit 0
+          fi
+          printf '%s' "$NOVA_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/nova.keystore"
+          echo "NOVA_KEYSTORE=$RUNNER_TEMP/nova.keystore" >> "$GITHUB_ENV"
+
       - name: Build release APK
         env:
+          NOVA_KEYSTORE_PASSWORD: ${{ secrets.NOVA_KEYSTORE_PASSWORD }}
+          NOVA_KEY_ALIAS: ${{ secrets.NOVA_KEY_ALIAS }}
+          NOVA_KEY_PASSWORD: ${{ secrets.NOVA_KEY_PASSWORD }}
           BUILD_NUMBER: ${{ github.run_number }}
           VERSION_NAME: ${{ steps.rel.outputs.version }}
           TG_API_ID: ${{ secrets.TG_API_ID }}

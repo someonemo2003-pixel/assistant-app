@@ -16,6 +16,6 @@ If a build fails, the log is force-pushed to the `ci-logs` branch as `last-build
 - `ProviderRouter` tries enabled providers in order and falls back on any error.
 - Secrets go through `security/SecretStore` (Android Keystore AES-GCM), never plain prefs.
 - UI is Arabic and forced RTL; keep strings short and Egyptian-friendly.
-- The signing key in `app/signing/` must stay the same, or users can't update without losing data.
+- The signing key lives only in GitHub secrets (`NOVA_KEYSTORE_B64`, `NOVA_KEYSTORE_PASSWORD`, optional `NOVA_KEY_ALIAS` / `NOVA_KEY_PASSWORD`), never in the repo. It must stay the same (or be rotated with `apksigner rotate`), or users can't update without losing data.
 - **Fast + big brain together** → `fast/MessageIntent` recognises "message X on WhatsApp"; the big brain only writes the
   words (one call, no tools) and `WhatsAppSender` does the steps. Anything it can't finish falls back to the normal agent.

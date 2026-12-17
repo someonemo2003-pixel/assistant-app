@@ -30,24 +30,28 @@ android {
     }
 
     // One fixed key so every new APK installs as an update (your memory and settings are kept).
+    // The key is NOT in the repo: CI writes it from the NOVA_KEYSTORE_B64 secret and passes its path and passwords
+    // through the environment. Without them (a local build) the APK is signed with the debug key instead.
+    val keystorePath = System.getenv("NOVA_KEYSTORE")?.ifBlank { null }
     signingConfigs {
-        create("stable") {
-            storeFile = file("signing/assistant.keystore")
-            storePassword = "assistant"
-            keyAlias = "assistant"
-            keyPassword = "assistant"
+        if (keystorePath != null) create("stable") {
+            storeFile = file(keystorePath)
+            storePassword = System.getenv("NOVA_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("NOVA_KEY_ALIAS")?.ifBlank { null } ?: "assistant"
+            keyPassword = System.getenv("NOVA_KEY_PASSWORD")?.ifBlank { null } ?: System.getenv("NOVA_KEYSTORE_PASSWORD")
         }
     }
+    val signing = if (keystorePath != null) signingConfigs.getByName("stable") else signingConfigs.getByName("debug")
 
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("stable")
+            signingConfig = signing
         }
         debug {
-            signingConfig = signingConfigs.getByName("stable")
+            signingConfig = signing
         }
     }
 

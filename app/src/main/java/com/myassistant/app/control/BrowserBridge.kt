@@ -178,10 +178,8 @@ object BrowserBridge {
         if (bundled.isBlank() || !com.myassistant.app.modules.ModuleManifest.newer(bundled, have)) {
             return JSONObject().put("ok", false).put("error", "دي آخر نسخة عند نوفا ($bundled). حدّث نوفا الأول لو فيه نسخة أجدد.")
         }
-        val i = android.content.Intent(app, com.myassistant.app.MainActivity::class.java)
+        val i = com.myassistant.app.MainActivity.askIntent(app, "حدّث إضافة Edge لنسخة $bundled (أنا طالب ده من زرار التحديث في الإضافة)")
             .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(com.myassistant.app.MainActivity.EXTRA_ASK, "حدّث إضافة Edge لنسخة $bundled (أنا طالب ده من زرار التحديث في الإضافة)")
-            .putExtra(com.myassistant.app.MainActivity.EXTRA_ASK_TOKEN, System.currentTimeMillis())
         val ok = runCatching { app.startActivity(i) }.isSuccess || runCatching {
             com.myassistant.app.terminal.Termux.notifyDone(app, "تحديث إضافة Edge", "افتح نوفا وقوله: «حدّث إضافة Edge».")
         }.isSuccess
