@@ -406,7 +406,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/health" -> { openPage("health"); opened() }
             "/adb" -> say(com.myassistant.app.admin.BankPause.openAdb(getApplication()))
             "/bank" -> say(com.myassistant.app.admin.BankPause.setup(getApplication()), "🏦 البنوك")
-            "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat; say("بدأت الإعداد من الأول") }
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings; opened() }
             "/update" -> {
                 say("بدوّر على تحديث…", "⬆️ التحديث")
