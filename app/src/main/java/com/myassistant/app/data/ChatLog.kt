@@ -43,7 +43,7 @@ object ChatLog {
 
     // ---------- Nova's own notifications ----------
 
-    private val lastText = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private val lastText = LastTexts()
 
     /**
      * One of Nova's own notifications was shown (seen by the notification listener): its title and text go in the
@@ -51,8 +51,7 @@ object ChatLog {
      */
     fun fromNotification(ctx: Context, key: String, title: String, text: String) {
         val body = listOf(title.trim(), text.trim()).filter { it.isNotEmpty() }.distinct().joinToString("\n")
-        if (body.isEmpty() || lastText.put(key, body) == body) return
-        if (lastText.size > 200) lastText.clear()
+        if (!lastText.isNew(key, body)) return
         post(ctx, body, "🔔 إشعار")
     }
 }

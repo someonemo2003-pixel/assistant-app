@@ -55,17 +55,14 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
      * created_at) index, so it stays fast however long the chat gets: only one page is ever read into memory.
      */
     fun page(convId: Long, before: Cursor? = null, limit: Int = PAGE): Page {
-        val where = if (before == null) "conv_id = ?" else "conv_id = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))"
-        val args = if (before == null) arrayOf(convId.toString())
-            else arrayOf(convId.toString(), before.createdAt.toString(), before.createdAt.toString(), before.rowid.toString())
+        val (where, args) = ChatPaging.where(convId, before?.let { ChatPaging.Key(it.createdAt, it.rowid) })
         val rows = readableDatabase.rawQuery(
             "SELECT id, role, text, tool_calls, tool_call_id, tool_name, raw, provider, created_at, rowid " +
                 "FROM messages WHERE $where ORDER BY created_at DESC, rowid DESC LIMIT ${limit + 1}",
             args,
-        ).use { c -> buildList { while (c.moveToNext()) add(rowToMessage(c) to Cursor(c.getLong(8), c.getLong(9))) } }
-        val more = rows.size > limit
-        val kept = rows.take(limit)
-        return Page(kept.map { it.first }.asReversed(), if (more) kept.lastOrNull()?.second else null)
+        ).use { c -> buildList { while (c.moveToNext()) add(rowToMessage(c) to ChatPaging.Key(c.getLong(8), c.getLong(9))) } }
+        val (messages, older) = ChatPaging.cut(rows, limit)
+        return Page(messages, older?.let { Cursor(it.createdAt, it.rowid) })
     }
 
     /** User and assistant messages saved after [since] (for pulling lasting facts into memory), oldest first. */

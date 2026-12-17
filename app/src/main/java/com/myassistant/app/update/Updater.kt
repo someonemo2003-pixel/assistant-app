@@ -128,10 +128,10 @@ object Updater {
         val part = File(dir, "update-${r.version}.apk.part")
         // A part of another version is no use.
         dir.listFiles { f -> f.name.startsWith("update-") && f.name.endsWith(".apk.part") && f != part }?.forEach { it.delete() }
-        if (r.size > 0 && part.length() > r.size) part.delete()
-        if (r.size <= 0 || part.length() < r.size) {
+        if (!ApkDownload.keepPart(part.length(), r.size)) part.delete()
+        if (ApkDownload.needsMore(part.length(), r.size)) {
             val have = part.length()
-            val req = Request.Builder().url(r.apkUrl).apply { if (have > 0) header("Range", "bytes=$have-") }.build()
+            val req = Request.Builder().url(r.apkUrl).apply { ApkDownload.range(have)?.let { header("Range", it) } }.build()
             Http.client.newCall(req).execute().use { resp ->
                 when {
                     resp.code == 206 -> java.io.FileOutputStream(part, true).use { out -> resp.body!!.byteStream().copyTo(out) }
@@ -141,8 +141,8 @@ object Updater {
                 }
             }
         }
-        if (r.size > 0 && part.length() != r.size) {
-            if (part.length() > r.size) part.delete()
+        if (!ApkDownload.isComplete(part.length(), r.size)) {
+            if (!ApkDownload.keepPart(part.length(), r.size)) part.delete()
             error("download incomplete (${part.length()} of ${r.size} bytes)")
         }
         val apk = File(dir, "update.apk")

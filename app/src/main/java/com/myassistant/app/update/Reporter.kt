@@ -13,8 +13,6 @@ import java.io.StringWriter
  * where in the code): never chats, messages, keys or memories.
  */
 object Reporter {
-    private const val MAX_PER_DAY = 15
-
     private fun dir(ctx: Context) = File(ctx.filesDir, "reports").apply { mkdirs() }
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("reporter", Context.MODE_PRIVATE)
 
@@ -45,9 +43,9 @@ object Reporter {
         val day = System.currentTimeMillis() / 86_400_000L
         if (p.getLong("day", -1) != day) p.edit().putLong("day", day).putInt("count", 0).putStringSet("seen", emptySet()).commit()
         // The same fault once a day is enough.
-        val sig = (kind + details.lineSequence().take(4).joinToString("|")).hashCode().toString()
+        val sig = FaultLimit.signature(kind, details)
         val seen = p.getStringSet("seen", emptySet()).orEmpty()
-        if (sig in seen || p.getInt("count", 0) >= MAX_PER_DAY) return
+        if (!FaultLimit.keep(sig, seen, p.getInt("count", 0))) return
         val version = runCatching { ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName }.getOrNull() ?: "?"
         val now = System.currentTimeMillis()
         File(dir(ctx), "fault-$now.txt").writeText(

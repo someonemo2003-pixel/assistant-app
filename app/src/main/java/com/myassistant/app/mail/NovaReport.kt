@@ -22,7 +22,7 @@ import java.util.concurrent.TimeUnit
  */
 object NovaReport {
     private const val WORK = "nova_report"
-    private const val EVERY_DAYS = 3
+    private const val EVERY_DAYS = ReportSchedule.EVERY_DAYS
     private const val DAY = 86_400_000L
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("nova_report", Context.MODE_PRIVATE)
 
@@ -38,7 +38,7 @@ object NovaReport {
     }
 
     /** True when 3 days passed since the last report (the worker checks every 12 hours). */
-    fun due(ctx: Context) = System.currentTimeMillis() - prefs(ctx).getLong("last", 0L) >= EVERY_DAYS * DAY - 3_600_000L
+    fun due(ctx: Context) = ReportSchedule.isDue(System.currentTimeMillis(), prefs(ctx).getLong("last", 0L))
 
     private const val STYLE = """You write ONE report file for the user covering the last 3 days, in simple, friendly Egyptian Arabic, clear on a phone.
 Sections, in this order, only those that have data (skip a section with no data, never invent):
