@@ -392,13 +392,8 @@ object DeviceOwner {
             .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
         // ...and the family DNS filter for the whole phone (for good; the user asked on 2026-12-05).
         if (!ProtectionLock.isOn(ctx)) runCatching { ProtectionLock.lock(ctx) }
-        // The clock can't be moved while the strict mode runs (moving it would end the lock early).
-        runCatching {
-            if (com.myassistant.app.focus.StrictMode.active(ctx)) {
-                if (android.os.Build.VERSION.SDK_INT >= 30) d.setAutoTimeEnabled(a, true)
-                d.addUserRestriction(a, "no_config_date_time")
-            } else d.clearUserRestriction(a, "no_config_date_time")
-        }
+        // The clock was locked only during the strict mode, which was removed: keep it open.
+        runCatching { d.clearUserRestriction(a, "no_config_date_time") }
         // A new user = a whole second space (Honor "Parallel Space", Xiaomi "Second space"). Block it once the app-clone
         // profile (Honor "Twin" / dual apps) already exists, so adding WhatsApp/Telegram copies there still works.
 

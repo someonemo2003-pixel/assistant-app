@@ -299,22 +299,7 @@ class ModuleHost(
                     delaySeconds = a.optInt("delay", 0),
                 ),
             )
-            "strict.status" -> if (!m.may("strict")) deny("the strict mode") else com.myassistant.app.focus.StrictMode.statusJson(context).toString()
-            "strict.start" -> if (!m.may("strict")) deny("the strict mode") else {
-                val minutes = a.optInt("minutes", 0)
-                if (minutes !in 1..com.myassistant.app.focus.StrictMode.MAX_MINUTES) JSONObject().put("error", "minutes must be 1-480").toString()
-                else {
-                    val end = com.myassistant.app.focus.StrictMode.start(context, minutes)
-                    com.myassistant.app.focus.StrictMode.statusJson(context).put("until", end).toString()
-                }
-            }
-            "strict.configure" -> if (!m.may("strict")) deny("the strict mode") else {
-                val names = a.optJSONArray("extra")?.let { x -> (0 until x.length()).map { x.optString(it) } }.orEmpty()
-                val unknown = com.myassistant.app.focus.StrictMode.configure(context, a.optBoolean("whatsapp", true), a.optBoolean("telegram", true), names,
-                    quran = a.optBoolean("quran", true), docs = a.optBoolean("docs", true))
-                a.optJSONArray("sessions")?.let { com.myassistant.app.focus.StrictMode.setSessions(context, it) }
-                com.myassistant.app.focus.StrictMode.statusJson(context).put("not_found", org.json.JSONArray(unknown)).toString()
-            }
+            "strict.status", "strict.start", "strict.configure" -> JSONObject().put("error", "the strict mode was removed").toString()
             "telegram.status", "telegram.filter_on", "telegram.chats", "telegram.chat", "telegram.leave", "telegram.block_bot",
             "telegram.packs", "telegram.remove_pack", "telegram.report" ->
                 if (!m.may("telegram")) deny("the Telegram shield")

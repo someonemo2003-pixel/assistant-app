@@ -240,7 +240,6 @@ object EdgeUpdater {
         if (EdgeExtension.installedVersions().any { !com.myassistant.app.modules.ModuleManifest.newer(want, it) }) {
             p.edit().remove("pending").apply(); return
         }
-        if (com.myassistant.app.focus.StrictMode.active(ctx)) return
         p.edit().putInt("tries", p.getInt("tries", 0) + 1).apply()
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             android.widget.Toast.makeText(ctx, "بحدّث إضافة Edge لوحدي… سيب الموبايل دقيقة", android.widget.Toast.LENGTH_LONG).show()

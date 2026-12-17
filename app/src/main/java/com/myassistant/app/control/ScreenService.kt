@@ -381,7 +381,7 @@ class ScreenService : AccessibilityService() {
         closeAndOpen()
     }
 
-    /** Typing a porn search (an address bar, a search box, a browser or search app) → strict mode for half an hour. */
+    /** Typing a porn search (an address bar, a search box, a browser or search app) → counted for the weekly record. */
     private fun searchWatch(event: AccessibilityEvent) {
         val pkg = event.packageName?.toString() ?: return
         val typed = event.text.joinToString(" ").take(200)
@@ -441,7 +441,6 @@ class ScreenService : AccessibilityService() {
         runCatching { inAppBrowserGuard(event) }
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) return
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
-            event.packageName?.toString()?.let { p -> runCatching { com.myassistant.app.focus.StrictMode.guard(applicationContext, p) } }
             event.packageName?.toString()?.let { p -> runCatching { EdgeUpdater.maybeAuto(applicationContext, p) } }
         }
         if (event.packageName?.toString() in TelegramGuard.PKGS) runCatching { TelegramGuard.check(this, rootInActiveWindow) }

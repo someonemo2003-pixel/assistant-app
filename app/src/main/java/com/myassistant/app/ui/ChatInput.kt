@@ -231,8 +231,6 @@ internal fun InputBar(
         androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments(),
     ) { uris -> if (uris.isNotEmpty()) vm.attach(uris) }
     val ready = value.isNotBlank() || hasFiles
-    var strict by remember { mutableStateOf(false) }
-    if (strict) StrictModeDialog { strict = false }
     val mode by vm.settings.chatMode.collectAsState()
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -258,16 +256,6 @@ internal fun InputBar(
                         },
                         leadingIcon = { Icon(Icons.Filled.AttachFile, null) },
                         onClick = { plus = false; pick.launch(arrayOf("*/*")) },
-                    )
-                    DropdownMenuItem(
-                        text = {
-                            Column {
-                                Text("الوضع الحازم", style = MaterialTheme.typography.bodyLarge)
-                                Text("مكالمات وواتساب وتليجرام بس لمدة تختارها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        },
-                        leadingIcon = { Icon(Icons.Filled.Lock, null) },
-                        onClick = { plus = false; strict = true },
                     )
                     androidx.compose.material3.HorizontalDivider()
                     com.myassistant.app.agent.ChatMode.entries.forEach { m ->
@@ -309,7 +297,7 @@ internal fun InputBar(
                             DropdownMenuItem(
                                 text = { Text(q.label) },
                                 leadingIcon = { Text(q.emoji) },
-                                onClick = { quick = false; if (q.id == "strict") strict = true else vm.quick(q) },
+                                onClick = { quick = false; vm.quick(q) },
                             )
                         }
                     }
