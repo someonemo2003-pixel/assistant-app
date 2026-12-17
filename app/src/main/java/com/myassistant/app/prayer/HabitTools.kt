@@ -96,8 +96,7 @@ class HabitReportTool : Tool {
     override val name = "habit_report"
     override val title = "العادات"
     override val description =
-        "Totals of the user's habits (quran, study, sleep, water, exercise…) for today, yesterday, the week or the month, " +
-            "plus steps walked. Use it to answer 'how much did I study this week' etc."
+        "Totals of the user's habits (quran, study, sleep, water, exercise…) for today, yesterday, the week or the month. Use it to answer 'how much did I study this week' etc."
     override val parameters = Schema.obj(
         "period" to Schema.string("today | yesterday | week | month"),
         "habit" to Schema.string("Optional: one habit"),
@@ -106,11 +105,9 @@ class HabitReportTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val (from, to) = periodRange(args.str("period").ifBlank { "today" })
         val rows = HabitStore.get(ctx.app).totals(from, to, args.str("habit").ifBlank { null })
-        val steps = runCatching { com.myassistant.app.health.ActivityStore.get(ctx.app).stepsBetween(from, to) }.getOrDefault(0)
         buildString {
             if (rows.isEmpty()) append("No habits logged. ")
             rows.forEach { append("${it.first}: ${"%.1f".format(Locale.US, it.second)} ${it.third ?: ""}\n") }
-            append("steps: $steps")
         }
     }
 }

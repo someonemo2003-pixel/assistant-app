@@ -197,7 +197,6 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.proactive.Proactive.schedule(appContext) }
         runCatching { com.myassistant.app.update.Updater.schedule(appContext) }
         runCatching { com.myassistant.app.health.Health.schedule(appContext) }
-        appScope.launch { runCatching { com.myassistant.app.health.Health.sampleSteps(appContext) } }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.myassistant.app.reminders.ReminderScheduler.rescheduleAll(appContext) }
         }

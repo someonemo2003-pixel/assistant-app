@@ -20,7 +20,7 @@ class ReportTool : Tool {
             "'WhatsApp report' → whatsapp; full/daily report → all. Can filter to one account (e.g. the WhatsApp twin " +
             "copy, a named WhatsApp account, or one email address). Then write the report from the returned data."
     override val parameters = Schema.obj(
-        "sources" to Schema.string("Comma list of: email, whatsapp, messages (other chat apps/SMS), calendar, reminders, health. Or 'all'."),
+        "sources" to Schema.string("Comma list of: email, whatsapp, messages (other chat apps/SMS), calendar, reminders. Or 'all'."),
         "hours" to Schema.integer("How far back, default 24 (max 168)"),
         "account" to Schema.string("Optional: only this account — words from its name, e.g. 'توأم', 'الشغل', or part of an email address"),
     )
