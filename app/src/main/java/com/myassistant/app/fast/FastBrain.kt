@@ -156,33 +156,16 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
                     },
                 )
             }
-            is LocalIntent.Silent -> {
-                val tool = tools["set_volume"] ?: return null
-                val pct = if (intent.on) 0 else 70
-                val args = JSONObject().put("stream", "ring").put("percent", pct)
-                val r = tool.execute(args, ctx)
-                runCatching { tool.execute(JSONObject().put("stream", "notification").put("percent", pct), ctx) }
-                actionMessages("set_volume", args, r, if (intent.on) "الموبايل بقى صامت " else "رجّعت الصوت ")
-            }
             is LocalIntent.Battery -> {
                 val bm = ctx.app.getSystemService(android.content.Context.BATTERY_SERVICE) as android.os.BatteryManager
                 val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
                 listOf(reply("البطارية $level%" + if (bm.isCharging) " وبتشحن " else ""))
             }
-            is LocalIntent.LockPhone -> run(
-                "lock_phone", JSONObject(), ok = { it.startsWith("") }, success = "قفلت الشاشة ", failure = "معرفتش أقفل الشاشة.",
-            )
             is LocalIntent.CheckUpdate -> {
                 val tool = tools["check_update"] ?: return null
                 val r = tool.execute(JSONObject(), ctx)
                 actionMessages("check_update", JSONObject(), r, r)
             }
-            is LocalIntent.Flashlight -> run(
-                "flashlight", JSONObject().put("on", intent.on.toString()),
-                ok = { it.startsWith("Flashlight o") },
-                success = if (intent.on) "ولّعت الكشاف " else "طفيت الكشاف",
-                failure = "معرفتش أتحكم في الكشاف.",
-            )
         }
     }
 

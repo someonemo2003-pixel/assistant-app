@@ -10,7 +10,6 @@ sealed interface LocalIntent {
     data class Timer(val seconds: Int) : LocalIntent
     data class OpenApp(val names: List<String>) : LocalIntent
     data class Remember(val fact: String) : LocalIntent
-    data class Flashlight(val on: Boolean) : LocalIntent
     data class Steps(val period: String) : LocalIntent
     data class Walk(val start: Boolean) : LocalIntent
     /** Where the user went on a day (places log). */
@@ -23,9 +22,7 @@ sealed interface LocalIntent {
     data class Habit(val habit: String, val amount: Double, val unit: String) : LocalIntent
     /** "سجل المكان ده باسم الجامعة". */
     data class SavePlace(val name: String) : LocalIntent
-    data class Silent(val on: Boolean) : LocalIntent
     data object Battery : LocalIntent
-    data object LockPhone : LocalIntent
     data object CheckUpdate : LocalIntent
     data object AskTime : LocalIntent
     data object AskDate : LocalIntent
@@ -74,12 +71,7 @@ object FastParser {
         habit(t, words)?.let { return it }
 
         // Phone basics
-        if (words.any { it.endsWith("صامت") || it.endsWith("سايلنت") || it == "silent" }) {
-            val off = words.any { it in setOf("شيل", "الغي", "اقفل", "رجع", "ارجع", "بطل") }
-            return LocalIntent.Silent(!off)
-        }
         if (hasAny(t, "البطاريه كام", "كام البطاريه", "الشحن كام", "كام الشحن", "البطاريه فيها كام", "battery")) return LocalIntent.Battery
-        if (hasAny(t, "اقفل الشاشه", "قفل الشاشه", "اقفل الموبايل", "lock screen")) return LocalIntent.LockPhone
         if (hasAny(t, "فيه تحديث", "في تحديث", "حدث نفسك", "اخر نسخه", "شوف التحديث", "دور علي تحديث", "check update")) return LocalIntent.CheckUpdate
 
         // "What do you know about me?" (before remember, which also matches "فاكر").
@@ -91,12 +83,6 @@ object FastParser {
         rememberRegex.find(original)?.let { m ->
             val fact = m.groupValues[2].trim().trimEnd('.', '!', '؟', '?')
             if (fact.length >= 3) return LocalIntent.Remember(fact)
-        }
-
-        if (words.any { it == "كشاف" || it == "الكشاف" || it == "فلاش" || it == "الفلاش" || it == "flashlight" }) {
-            val off = words.any { it in setOf("اقفل", "اقفلي", "طفي", "اطفي", "وقف", "off") }
-            val on = words.any { it in setOf("شغل", "شغلي", "افتح", "ولع", "نور", "on") }
-            if (off != on) return LocalIntent.Flashlight(on)
         }
 
         // Health & places

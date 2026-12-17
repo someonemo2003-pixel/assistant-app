@@ -47,12 +47,6 @@ class FastParserTest {
         assertNull(p("شغل اغنية عمرو دياب"))
     }
 
-    @Test fun flashlight() {
-        assertEquals(LocalIntent.Flashlight(true), p("شغل الكشاف"))
-        assertEquals(LocalIntent.Flashlight(false), p("اقفل الكشاف"))
-        assertEquals(LocalIntent.Flashlight(true), p("ولّع الفلاش"))
-    }
-
     @Test fun health() {
         assertEquals(LocalIntent.Steps("today"), p("مشيت كام خطوة النهارده؟"))
         assertEquals(LocalIntent.Steps("yesterday"), p("مشيت كام خطوة امبارح"))
@@ -67,8 +61,6 @@ class FastParserTest {
         assertEquals(LocalIntent.Habit("reading", 5.0, "pages"), p("قريت 5 صفحات"))
         assertEquals(LocalIntent.Habit("study", 120.0, "minutes"), p("ذاكرت ساعتين"))
         assertEquals(LocalIntent.Habit("water", 2.0, "cups"), p("شربت كوبايتين مية"))
-        assertEquals(LocalIntent.Silent(true), p("اعمل الموبايل صامت"))
-        assertEquals(LocalIntent.Silent(false), p("شيل الصامت"))
     }
 
     @Test fun questions() {

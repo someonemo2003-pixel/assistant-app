@@ -72,54 +72,6 @@ class ListBlockedTool : Tool {
     }
 }
 
-class SuspendAppTool : Tool {
-    override val name = "suspend_app"
-    override val title = "إيقاف برنامج"
-    override val description =
-        "Pause an installed app so it can't be opened (stays installed), or resume it. Needs device-owner control."
-    override val parameters = Schema.obj(
-        "app" to Schema.string("App name or package"),
-        "on" to Schema.string("'true' to pause, 'false' to resume"),
-    )
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        if (!DeviceOwner.isOwner(ctx.app)) return "Device owner is OFF — tell the user to enable it from Settings → التحكم الكامل."
-        val app = DeviceOwner.findInstalled(ctx.app, args.str("app")) ?: return "App not found"
-        val on = args.str("on") != "false"
-        return if (DeviceOwner.suspend(ctx.app, app.second, on)) (if (on) "${app.first} متوقف" else "${app.first} رجع يشتغل") else "Failed"
-    }
-}
-
-class LockPhoneTool : Tool {
-    override val name = "lock_phone"
-    override val title = "قفل الشاشة"
-    override val description = "Lock the screen now. Needs device-owner control."
-    override val parameters = Schema.obj()
-    override suspend fun execute(args: JSONObject, ctx: ToolContext) =
-        if (DeviceOwner.lockNow(ctx.app)) "Locked" else "Can't lock — device owner is OFF"
-}
-
-class MuteNotificationsTool : Tool {
-    override val name = "mute_notifications"
-    override val title = "إشعارات برنامج"
-    override val description =
-        "Turn an app's notifications off or back on, in the background (no need to open Settings or the screen). " +
-            "Use this instead of screen control for 'stop notifications from X'."
-    override val parameters = Schema.obj(
-        "app" to Schema.string("App name or package"),
-        "on" to Schema.string("'false' to mute (default), 'true' to allow again"),
-        required = listOf("app"),
-    )
-    override val learnable = true
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val app = DeviceOwner.findInstalled(ctx.app, args.str("app")) ?: return "App not found"
-        val allow = args.str("on") == "true"
-        val how = DeviceOwner.muteNotifications(ctx.app, app.second, mute = !allow)
-        return (if (allow) "Notifications of ${app.first} are back on" else "Muted notifications of ${app.first}") +
-            if (how == "system") " (system level)" else " (Nova removes them as they arrive)"
-    }
-}
-
 class TelegramAllowTool : Tool {
     override val name = "telegram_allow_chat"
     override val title = "سماح بوت في تليجرام"
