@@ -852,26 +852,6 @@ private fun UpdateCard() {
 }
 
 
-/** Daily Gmail report: on/off, time, try now. */
-@Composable
-private fun ReportCard(vm: AppViewModel) {
-    val ctx = androidx.compose.ui.platform.LocalContext.current
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("تقرير Gmail اليومي", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                Switch(checked = vm.reportOn, onCheckedChange = { vm.setReport(it) })
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = {
-                    android.app.TimePickerDialog(ctx, { _, h, m -> vm.setReport(true, h, m) }, vm.reportHour, vm.reportMinute, false).show()
-                }) { Text("الميعاد: " + String.format(java.util.Locale.US, "%02d:%02d", vm.reportHour, vm.reportMinute)) }
-                TextButton(onClick = { vm.reportNow() }) { Text("جرّب دلوقتي") }
-            }
-        }
-    }
-}
-
 /** Connect Google Tasks with the phone's Google account (Google's own screen; no password in Nova). */
 @Composable
 private fun GoogleTasksCard() {

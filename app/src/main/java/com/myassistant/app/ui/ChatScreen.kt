@@ -324,6 +324,8 @@ fun ChatScreen(vm: AppViewModel) {
                             val (words, videos) = splitVideos(msg.text)
                             if (words.isNotBlank()) Bubble(words, mine = false, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
                             videos.forEach { VideoCard(it) { v, why, ch -> vm.excludeVideo(v, why, ch) } }
+                            // Files Nova posted on its own (e.g. the 3-day report).
+                            com.myassistant.app.core.Attachments.filesOf(msg).map { java.io.File(it.path) }.filter { it.exists() }.forEach { FileCard(it) }
                             val isLast = msg.id == vm.messages.lastOrNull { it.role == Role.ASSISTANT }?.id
                             if (words.isNotBlank() && (!vm.busy || msg.id != vm.messages.lastOrNull()?.id))
                                 AnswerActions(words, onAgain = if (isLast && !vm.busy && vm.messages.lastOrNull()?.id == msg.id) ({ vm.regenerate() }) else null)

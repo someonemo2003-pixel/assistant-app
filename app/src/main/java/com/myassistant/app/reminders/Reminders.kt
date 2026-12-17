@@ -217,7 +217,7 @@ class ReminderReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON", Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 ReminderScheduler.rescheduleAll(ctx)
                 runCatching { com.myassistant.app.health.Health.schedule(ctx) }
-                runCatching { com.myassistant.app.mail.DailyReport.schedule(ctx) }
+                runCatching { com.myassistant.app.mail.NovaReport.schedule(ctx) }
                 runCatching { com.myassistant.app.focus.Focus.apply(ctx) }
                 runCatching { com.myassistant.app.places.PlaceTracker.start(ctx) }
                 runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(ctx) }

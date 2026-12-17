@@ -540,7 +540,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    // ---- Gmail hub + daily report ----
+    // ---- Gmail hub ----
 
     val mailEmail = graph.mail.email
     fun mailHasPassword() = graph.mail.hasPassword()
@@ -561,27 +561,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnectMail() = graph.mail.clear()
-
-    var reportOn by mutableStateOf(com.myassistant.app.mail.DailyReport.enabled(app))
-        private set
-    var reportHour by mutableStateOf(com.myassistant.app.mail.DailyReport.hour(app))
-        private set
-    var reportMinute by mutableStateOf(com.myassistant.app.mail.DailyReport.minute(app))
-        private set
-
-    fun setReport(on: Boolean, hour: Int = reportHour, minute: Int = reportMinute) {
-        reportOn = on; reportHour = hour; reportMinute = minute
-        com.myassistant.app.mail.DailyReport.configure(getApplication(), on, hour, minute)
-    }
-
-    var reportSources by mutableStateOf(com.myassistant.app.mail.DailyReport.sources(app))
-        private set
-
-    fun toggleReportSource(k: String) {
-        val s = reportSources.toMutableSet().apply { if (!add(k)) remove(k) }
-        reportSources = s
-        com.myassistant.app.mail.DailyReport.setSources(getApplication(), s)
-    }
 
     data class ChatAccount(val pkg: String, val app: String, val raw: String, val label: String, val custom: String?, val count: Int)
 
@@ -605,21 +584,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun renameAccount(a: ChatAccount, name: String) {
         com.myassistant.app.control.Accounts.rename(getApplication(), a.pkg, a.raw, name)
         loadAccounts()
-    }
-
-    /** Builds and shows the report right now (to try it). */
-    fun reportNow() {
-        notice = "بيجهّز التقرير…"
-        graph.appScope.launch {
-            val ctx = getApplication<Application>()
-            val msg = try {
-                com.myassistant.app.mail.DailyReport.deliver(ctx, com.myassistant.app.mail.DailyReport.build(ctx))
-                "التقرير جاهز — هتلاقيه في الإشعارات وفي الشات"
-            } catch (e: Exception) {
-                "معرفتش أعمل التقرير: ${e.message}"
-            }
-            withContext(Dispatchers.Main) { notice = msg }
-        }
     }
 
     // ---- Meaning model ----

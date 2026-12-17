@@ -31,7 +31,7 @@ class ScreenTimeTool : Tool {
         "Phone usage like Digital Wellbeing, without opening anything: total screen time, time per app, " +
             "how many times each app was opened, and unlocks. Period: today, yesterday, or week."
     override val parameters = Schema.obj(
-        "period" to Schema.string("today | yesterday | week"),
+        "period" to Schema.string("today | yesterday | 3days | week"),
         "app" to Schema.string("Optional: one app name to focus on"),
     )
 
@@ -115,6 +115,7 @@ class ScreenTimeTool : Tool {
         }.timeInMillis
         return when (period) {
             "yesterday" -> Triple(midnight - 86_400_000L, midnight, 1)
+            "3days" -> Triple(midnight - 2 * 86_400_000L, now, 3)
             "week" -> Triple(midnight - 6 * 86_400_000L, now, 7)
             else -> Triple(midnight, now, 1)
         }

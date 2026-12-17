@@ -191,7 +191,7 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
         runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }
         runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
-        runCatching { com.myassistant.app.mail.DailyReport.schedule(appContext) }
+        runCatching { com.myassistant.app.mail.NovaReport.schedule(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.seedDefaults(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.protectSelf(appContext); com.myassistant.app.admin.DeviceOwner.enforce(appContext) }
         runCatching { com.myassistant.app.focus.Focus.apply(appContext) }

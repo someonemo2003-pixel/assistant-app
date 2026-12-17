@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 
 /**
- * Writes into Nova's one chat from anywhere (a notification Nova showed, a daily report, a proactive note), as if it
+ * Writes into Nova's one chat from anywhere (a notification Nova showed, the 3-day report, a proactive note), as if it
  * were part of the conversation. Saved first, then shown live if the chat is open. Never blocks the caller.
  */
 object ChatLog {
@@ -22,12 +22,20 @@ object ChatLog {
     /** Messages added from outside the chat screen, for the open chat to show. */
     val added: SharedFlow<ChatMessage> = _added.asSharedFlow()
 
-    /** Adds [text] to the chat as a message from Nova; [from] is the small label under it (e.g. "🔔 تذكير"). */
-    fun post(ctx: Context, text: String, from: String, role: Role = Role.ASSISTANT) {
+    /**
+     * Adds [text] to the chat as a message from Nova; [from] is the small label under it (e.g. "🔔 تذكير"), and
+     * [files] are shown under it as file cards (open / share).
+     */
+    fun post(ctx: Context, text: String, from: String, role: Role = Role.ASSISTANT, files: List<java.io.File> = emptyList()) {
         val t = text.trim()
         if (t.isEmpty()) return
         val g = (ctx.applicationContext as? AssistantApp)?.graph ?: return
-        val m = ChatMessage(role = role, text = t.take(4000), providerName = from)
+        val raw = if (files.isEmpty()) emptyMap() else mapOf(
+            com.myassistant.app.core.FILES_KEY to com.myassistant.app.core.Attachments.filesJson(
+                files.map { com.myassistant.app.core.Attachment(it.name, it.absolutePath, "text/plain", it.length()) },
+            ),
+        )
+        val m = ChatMessage(role = role, text = t.take(4000), providerName = from, raw = raw)
         g.appScope.launch(Dispatchers.IO) {
             runCatching { g.chats.addMessage(g.chats.mainConversation(), m) }.onSuccess { _added.tryEmit(m) }
         }
