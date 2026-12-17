@@ -21,7 +21,6 @@ import com.myassistant.app.control.ReplyNotificationTool
 import com.myassistant.app.control.DoStepsTool
 import com.myassistant.app.control.ReadScreenTool
 import com.myassistant.app.control.RunRecipeTool
-import com.myassistant.app.control.SaveStepsTool
 import com.myassistant.app.control.ScrollTool
 import com.myassistant.app.control.TapTool
 import com.myassistant.app.control.TypeTextTool
@@ -125,7 +124,7 @@ class AppGraph(context: Context) {
         com.myassistant.app.mail.MarkEmailReadTool(), com.myassistant.app.mail.DraftEmailTool(), com.myassistant.app.mail.SendEmailTool(),
         // Nova's own browser is gone (the user's choice): every page opens in Edge Canary, where the protection is.
         com.myassistant.app.web.WebSearchTool(), com.myassistant.app.bridge.MediaFlowTool(),
-        com.myassistant.app.gtasks.TasksListTool(), com.myassistant.app.gtasks.TasksAddTool(), com.myassistant.app.gtasks.TasksDoneTool(),
+        com.myassistant.app.gtasks.TasksListTool(),
         com.myassistant.app.reminders.AddReminderTool(), com.myassistant.app.reminders.ListRemindersTool(),
         com.myassistant.app.reminders.CancelReminderTool(), com.myassistant.app.reminders.SavePlaceTool(),
         com.myassistant.app.health.PlacesTool(),
@@ -138,7 +137,6 @@ class AppGraph(context: Context) {
             SearchMemoryTool(),
             SearchChatsTool(),
             TeachShortcutTool(actionTools.filter { it.learnable && it.name != "run_recipe" }.associate { it.name to it.description }),
-            SaveStepsTool(),
         ),
     ).also { it.hidden = com.myassistant.app.tools.ToolUsage.hidden(context.applicationContext) }
 

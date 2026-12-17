@@ -123,26 +123,3 @@ class RunRecipeTool : Tool {
     }
 }
 
-/** "احفظ الخطوات دي باسم …" — saves the steps of the last screen task as a personal shortcut. */
-class SaveStepsTool : Tool {
-    override val name = "save_last_steps"
-    override val title = "حفظ الخطوات"
-    override val description =
-        "Save the screen steps of the previous task as a shortcut phrase, so saying that phrase replays them instantly."
-    override val parameters = Schema.obj(
-        "phrase" to Schema.string("The phrase the user will say"),
-        "reply" to Schema.string("Short confirmation to show when it runs"),
-        required = listOf("phrase"),
-    )
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val steps = ctx.lastRecipe ?: return "No recorded steps yet. Do the task once first."
-        val ok = withContext(Dispatchers.IO) {
-            ctx.experience.learn(
-                args.str("phrase"), "run_recipe", JSONObject().put("steps", JSONArray(steps)).toString(),
-                args.str("reply").ifEmpty { "تم ✓" }, "user",
-            )
-        }
-        return if (ok) "Saved ${steps.size} steps as \"${args.str("phrase")}\"" else "Could not save"
-    }
-}

@@ -55,63 +55,6 @@ class TasksListTool : Tool {
     }
 }
 
-class TasksAddTool : Tool {
-    override val name = "tasks_add"
-    override val title = "مهمة جديدة"
-    override val learnable = true
-    override val description =
-        "Add a task to Google Tasks. Optional due date (YYYY-MM-DD, or today/tomorrow) and time (HH:MM, 24h): Google Tasks keeps " +
-            "only the day, so with a time Nova also sets its own reminder at that time. Optional list name."
-    override val parameters = Schema.obj(
-        "title" to Schema.string("The task, short"),
-        "notes" to Schema.string("Details (optional)"),
-        "due" to Schema.string("YYYY-MM-DD | today | tomorrow (optional)"),
-        "time" to Schema.string("HH:MM 24h (optional)"),
-        "list" to Schema.string("List name (optional, default list)"),
-        required = listOf("title"),
-    )
-
-    override fun describe(args: JSONObject) = "مهمة: ${args.str("title")}"
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = guarded {
-        val app = ctx.app
-        val title = args.str("title").ifBlank { return@guarded "Missing title" }
-        val day = parseDay(args.str("due"))
-        val time = args.str("time").takeIf { Regex("""\d{1,2}:\d{2}""").matches(it) }
-        val list = GoogleTasks.pickList(app, args.str("list"))
-        val effectiveDay = day ?: if (time != null) fmt.format(Calendar.getInstance().time) else null
-        GoogleTasks.add(app, list, title, args.str("notes"), effectiveDay)
-        var extra = ""
-        if (time != null && effectiveDay != null) {
-            val at = runCatching { SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).parse("$effectiveDay $time")!!.time }.getOrNull()
-            if (at != null && at > System.currentTimeMillis()) {
-                val store = com.myassistant.app.reminders.ReminderStore.get(app)
-                val id = store.add(title, at, "none", null, null)
-                store.get(id)?.let { com.myassistant.app.reminders.ReminderScheduler.schedule(app, it) }
-                extra = ", reminder set for $effectiveDay $time"
-            }
-        }
-        "Added to '${list.title}': $title" + (effectiveDay?.let { " (due $it)" } ?: "") + extra
-    }
-}
-
-class TasksDoneTool : Tool {
-    override val name = "tasks_done"
-    override val title = "خلّص مهمة"
-    override val description = "Mark a Google Tasks task as done, found by (part of) its title."
-    override val parameters = Schema.obj("title" to Schema.string("Task title or part of it"), required = listOf("title"))
-    override fun describe(args: JSONObject) = "خلّص: ${args.str("title")}"
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = guarded {
-        val found = GoogleTasks.find(ctx.app, args.str("title"))
-        when {
-            found.isEmpty() -> "No open task matches '${args.str("title")}'."
-            found.size > 1 -> "Several tasks match, ask which one: " + found.joinToString(" | ") { it.title }
-            else -> { GoogleTasks.complete(ctx.app, found.first()); "Done: ${found.first().title}" }
-        }
-    }
-}
-
 private val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
 
 internal fun parseDay(s: String): String? {
