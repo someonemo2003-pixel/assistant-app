@@ -219,9 +219,76 @@ object PlaceTracker {
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    @Volatile private var unlockWatcher: android.content.BroadcastReceiver? = null
+
+    /**
+     * Starts (or refreshes) place tracking. Since 7.7.24 there's no foreground service and so no always-on notification
+     * (the owner didn't want it, and some phones show it even on a muted channel): the fixes come to a broadcast
+     * receiver through a PendingIntent, at the rate for this time of day (Android may space them out a bit in the
+     * background), and an alarm switches the rate at 7 AM / 10 AM / midnight. Nova's process stays alive anyway (its
+     * accessibility service), which also keeps the unlock watcher below.
+     */
+    @SuppressLint("MissingPermission")
     fun start(ctx: Context) {
+        val app = ctx.applicationContext
+        runCatching { app.stopService(Intent(app, PlaceService::class.java)) } // the old always-on service, if still running
+        if (Build.VERSION.SDK_INT >= 26) runCatching {
+            val nm = app.getSystemService(NotificationManager::class.java)
+            nm.deleteNotificationChannel("nova_bg"); nm.deleteNotificationChannel("nova_bg_hidden")
+        }
+        if (unlockWatcher == null) {
+            val w = object : android.content.BroadcastReceiver() {
+                override fun onReceive(c: Context, i: Intent) {
+                    Thread {
+                        runCatching { com.myassistant.app.prayer.Prayers.onUserPresent(app) }
+                        runCatching { com.myassistant.app.reading.Reading.onUnlock(app) }
+                    }.start()
+                }
+            }
+            if (runCatching { ContextCompat.registerReceiver(app, w, android.content.IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED) }.isSuccess)
+                unlockWatcher = w
+        }
         if (!canTrack(ctx)) return
-        runCatching { ContextCompat.startForegroundService(ctx, Intent(ctx, PlaceService::class.java)) }
+        val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+        val fixes = android.app.PendingIntent.getBroadcast(app, 6163, Intent(app, PlaceFixReceiver::class.java).setAction(PlaceFixReceiver.FIX), flags)
+        runCatching { lm.removeUpdates(fixes) }
+        val every = PlaceService.intervalNow()
+        val main = if (Build.VERSION.SDK_INT >= 31 && runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false))
+            LocationManager.FUSED_PROVIDER else LocationManager.NETWORK_PROVIDER
+        runCatching { lm.requestLocationUpdates(main, every, 0f, fixes) }
+        if (every <= 5 * 60_000L) runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 60_000L, 0f, fixes) }
+        runCatching {
+            val am = app.getSystemService(android.app.AlarmManager::class.java)
+            val pi = android.app.PendingIntent.getBroadcast(
+                app, 6162, Intent(app, PlaceFixReceiver::class.java).setAction(PlaceFixReceiver.RATE),
+                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
+            )
+            val at = System.currentTimeMillis() + PlaceService.msToNextPeriod() + 5_000L
+            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+        }
+    }
+}
+
+/** Location fixes (and the rate-change alarm) for place tracking, without a foreground service. */
+class PlaceFixReceiver : android.content.BroadcastReceiver() {
+    companion object {
+        const val FIX = "com.myassistant.app.PLACE_FIX"
+        const val RATE = "com.myassistant.app.PLACE_RATE"
+    }
+
+    override fun onReceive(ctx: Context, intent: Intent) {
+        val app = ctx.applicationContext
+        if (intent.action == RATE) { runCatching { PlaceTracker.start(app) }; return }
+        @Suppress("DEPRECATION")
+        val loc: Location = intent.getParcelableExtra(LocationManager.KEY_LOCATION_CHANGED) ?: return
+        val acc = if (loc.hasAccuracy()) loc.accuracy else 100f
+        val done = goAsync()
+        Thread {
+            try { runCatching { PlaceTracker.onFix(app, loc.latitude, loc.longitude, acc, loc.time.takeIf { it > 0 } ?: System.currentTimeMillis()) } }
+            finally { done.finish() }
+        }.start()
     }
 }
 

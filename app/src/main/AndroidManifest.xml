@@ -249,6 +249,10 @@
                 android:value="Turns the accessibility service back on when a banking app leaves the screen" />
         </service>
 
+        <receiver
+            android:name=".places.PlaceFixReceiver"
+            android:exported="false" />
+
         <service
             android:name=".places.PlaceService"
             android:exported="false"
