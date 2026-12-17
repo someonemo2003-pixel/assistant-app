@@ -47,7 +47,7 @@ class SearchChatsTool : Tool {
     )
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val hits = ctx.recall.chats(args.str("query"), 8, excludeConv = ctx.currentConversation)
+        val hits = ctx.recall.chats(args.str("query"), 8, excludeConv = null, before = ctx.recallBefore)
         if (hits.isEmpty()) return "No matching messages in past chats"
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         return hits.joinToString("\n") { h ->

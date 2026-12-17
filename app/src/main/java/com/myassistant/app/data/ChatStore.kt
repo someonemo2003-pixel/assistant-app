@@ -21,6 +21,61 @@ data class ChatHit(val conversationTitle: String, val role: Role, val text: Stri
  */
 class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 2) {
 
+    /** Where the one chat is kept (its id) and how far memory extraction got. Saved in backups ("one_chat"). */
+    private val oneChat = context.getSharedPreferences(ONE_CHAT_PREFS, Context.MODE_PRIVATE)
+
+    /**
+     * Nova has a single chat that is never deleted: everything (messages, /commands, Nova's notifications) goes in it.
+     * Created empty the first time (chats from before stay in the database, but aren't shown).
+     */
+    @Synchronized
+    fun mainConversation(): Long {
+        val known = oneChat.getLong(KEY_MAIN, 0L)
+        if (known > 0 && readableDatabase.rawQuery("SELECT 1 FROM conversations WHERE id = ?", arrayOf(known.toString())).use { it.moveToFirst() }) {
+            return known
+        }
+        val id = newConversation("نوفا")
+        oneChat.edit().putLong(KEY_MAIN, id).commit()
+        return id
+    }
+
+    /** Messages saved in the chat up to this time were already read for lasting facts (memory). */
+    var extractedUpTo: Long
+        get() = oneChat.getLong(KEY_EXTRACTED, 0L)
+        set(v) { oneChat.edit().putLong(KEY_EXTRACTED, v).apply() }
+
+    /** Where a page of older messages starts: the oldest message already loaded. */
+    data class Cursor(val createdAt: Long, val rowid: Long)
+
+    /** A page of a chat, oldest first, with the cursor for the page before it (null = nothing older). */
+    class Page(val messages: List<ChatMessage>, val older: Cursor?)
+
+    /**
+     * The newest [limit] messages before [before] (null = the newest of all), oldest first. Uses the (conv_id,
+     * created_at) index, so it stays fast however long the chat gets: only one page is ever read into memory.
+     */
+    fun page(convId: Long, before: Cursor? = null, limit: Int = PAGE): Page {
+        val where = if (before == null) "conv_id = ?" else "conv_id = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))"
+        val args = if (before == null) arrayOf(convId.toString())
+            else arrayOf(convId.toString(), before.createdAt.toString(), before.createdAt.toString(), before.rowid.toString())
+        val rows = readableDatabase.rawQuery(
+            "SELECT id, role, text, tool_calls, tool_call_id, tool_name, raw, provider, created_at, rowid " +
+                "FROM messages WHERE $where ORDER BY created_at DESC, rowid DESC LIMIT ${limit + 1}",
+            args,
+        ).use { c -> buildList { while (c.moveToNext()) add(rowToMessage(c) to Cursor(c.getLong(8), c.getLong(9))) } }
+        val more = rows.size > limit
+        val kept = rows.take(limit)
+        return Page(kept.map { it.first }.asReversed(), if (more) kept.lastOrNull()?.second else null)
+    }
+
+    /** User and assistant messages saved after [since] (for pulling lasting facts into memory), oldest first. */
+    fun since(convId: Long, since: Long, limit: Int = 400): List<ChatMessage> =
+        readableDatabase.rawQuery(
+            "SELECT id, role, text, tool_calls, tool_call_id, tool_name, raw, provider, created_at FROM messages " +
+                "WHERE conv_id = ? AND created_at > ? AND role != 'TOOL' ORDER BY created_at, rowid LIMIT ?",
+            arrayOf(convId.toString(), since.toString(), limit.toString()),
+        ).use { c -> buildList { while (c.moveToNext()) add(rowToMessage(c)) } }
+
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE conversations (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, " +
@@ -60,7 +115,7 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
     }
 
     /** Best matches by meaning, scanning the most recent [scan] fingerprints. */
-    fun searchByVector(score: (ByteArray) -> Float, limit: Int, excludeConv: Long?, scan: Int = 5000): List<Pair<Float, ChatHit>> {
+    fun searchByVector(score: (ByteArray) -> Float, limit: Int, excludeConv: Long?, scan: Int = 5000, before: Long? = null): List<Pair<Float, ChatHit>> {
         val best = readableDatabase.rawQuery(
             "SELECT v.msg_id, v.conv_id, v.vec FROM chat_vec v ORDER BY v.rowid DESC LIMIT ?",
             arrayOf(scan.toString()),
@@ -71,20 +126,20 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
                     add(score(c.getBlob(2)) to c.getString(0))
                 }
             }
-        }.sortedByDescending { it.first }.take(limit)
+        }.sortedByDescending { it.first }.take(limit * 3)
         return best.mapNotNull { (s, id) ->
             readableDatabase.rawQuery(
                 "SELECT m.role, m.text, m.created_at, c.title FROM messages m JOIN conversations c ON c.id = m.conv_id WHERE m.id = ?",
                 arrayOf(id),
             ).use { c ->
-                if (!c.moveToFirst()) null else s to ChatHit(
+                if (!c.moveToFirst() || (before != null && c.getLong(2) >= before)) null else s to ChatHit(
                     conversationTitle = c.getString(3),
                     role = runCatching { Role.valueOf(c.getString(0)) }.getOrDefault(Role.ASSISTANT),
                     text = c.getString(1),
                     createdAt = c.getLong(2),
                 )
             }
-        }
+        }.take(limit)
     }
 
     fun newConversation(title: String): Long {
@@ -126,30 +181,17 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
         }
     }
 
-    fun messages(convId: Long): List<ChatMessage> =
-        readableDatabase.rawQuery(
-            "SELECT id, role, text, tool_calls, tool_call_id, tool_name, raw, provider, created_at " +
-                "FROM messages WHERE conv_id = ? ORDER BY created_at, rowid",
-            arrayOf(convId.toString()),
-        ).use { c ->
-            buildList {
-                while (c.moveToNext()) {
-                    add(
-                        ChatMessage(
-                            id = c.getString(0),
-                            role = runCatching { Role.valueOf(c.getString(1)) }.getOrDefault(Role.ASSISTANT),
-                            text = c.getString(2).orEmpty(),
-                            toolCalls = c.getString(3)?.let { decodeCalls(it) } ?: emptyList(),
-                            toolCallId = c.getString(4),
-                            toolName = c.getString(5),
-                            raw = c.getString(6)?.let { decodeRaw(it) } ?: emptyMap(),
-                            providerName = c.getString(7),
-                            createdAt = c.getLong(8),
-                        ),
-                    )
-                }
-            }
-        }
+    private fun rowToMessage(c: android.database.Cursor) = ChatMessage(
+        id = c.getString(0),
+        role = runCatching { Role.valueOf(c.getString(1)) }.getOrDefault(Role.ASSISTANT),
+        text = c.getString(2).orEmpty(),
+        toolCalls = c.getString(3)?.let { decodeCalls(it) } ?: emptyList(),
+        toolCallId = c.getString(4),
+        toolName = c.getString(5),
+        raw = c.getString(6)?.let { decodeRaw(it) } ?: emptyMap(),
+        providerName = c.getString(7),
+        createdAt = c.getLong(8),
+    )
 
     /** How often each tool ran in chats since [since]: name → (times, last time). */
     fun toolUsage(since: Long = 0L): Map<String, Pair<Int, Long>> {
@@ -164,20 +206,6 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
     /** When the first chat message was saved (how far back the history goes). */
     fun firstMessageAt(): Long = readableDatabase.rawQuery("SELECT MIN(created_at) FROM messages", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
 
-    /** Removes messages (editing a message or asking for a new answer drops what came after it). */
-    fun deleteMessages(ids: List<String>) {
-        if (ids.isEmpty()) return
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            ids.forEach { id ->
-                db.delete("messages", "id=?", arrayOf(id))
-                runCatching { db.delete("chat_vec", "msg_id=?", arrayOf(id)) }
-            }
-            db.setTransactionSuccessful()
-        } finally { db.endTransaction() }
-    }
-
     fun conversations(limit: Int = 300): List<Conversation> =
         readableDatabase.rawQuery(
             "SELECT id, title, updated_at, extracted FROM conversations ORDER BY updated_at DESC LIMIT ?",
@@ -190,22 +218,8 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
         writableDatabase.execSQL("UPDATE conversations SET extracted = 1 WHERE id = ?", arrayOf<Any>(convId))
     }
 
-    fun delete(convId: Long) {
-        val db = writableDatabase
-        db.beginTransaction()
-        try {
-            db.execSQL("DELETE FROM messages WHERE conv_id = ?", arrayOf<Any>(convId))
-            db.execSQL("DELETE FROM chat_fts WHERE conv_id = ?", arrayOf<Any>(convId))
-            db.execSQL("DELETE FROM chat_vec WHERE conv_id = ?", arrayOf<Any>(convId))
-            db.execSQL("DELETE FROM conversations WHERE id = ?", arrayOf<Any>(convId))
-            db.setTransactionSuccessful()
-        } finally {
-            db.endTransaction()
-        }
-    }
-
     /** Full-text search across all past chats (user and assistant messages). */
-    fun search(query: String, limit: Int = 8, excludeConv: Long? = null): List<ChatHit> {
+    fun search(query: String, limit: Int = 8, excludeConv: Long? = null, before: Long? = null): List<ChatHit> {
         val terms = ArabicText.terms(query)
         if (terms.isEmpty()) return emptyList()
         val match = terms.joinToString(" OR ") { "$it*" }
@@ -218,6 +232,7 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
             buildList {
                 while (c.moveToNext()) {
                     if (excludeConv != null && c.getLong(5) == excludeConv) continue
+                    if (before != null && c.getLong(3) >= before) continue
                     val words = c.getString(0).orEmpty().split(' ')
                     val score = terms.count { t -> words.any { it.startsWith(t) } }
                     val hit = ChatHit(
@@ -233,8 +248,13 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
         return rows.sortedByDescending { it.first }.take(limit).map { it.second }
     }
 
-    private companion object {
-        const val VEC_TABLE = "CREATE TABLE IF NOT EXISTS chat_vec (msg_id TEXT PRIMARY KEY, conv_id INTEGER NOT NULL, vec BLOB NOT NULL)"
+    companion object {
+        /** Messages read per page (the screen loads the next page when you scroll up). */
+        const val PAGE = 100
+        const val ONE_CHAT_PREFS = "one_chat"
+        private const val KEY_MAIN = "main_id"
+        private const val KEY_EXTRACTED = "extracted_up_to"
+        private const val VEC_TABLE = "CREATE TABLE IF NOT EXISTS chat_vec (msg_id TEXT PRIMARY KEY, conv_id INTEGER NOT NULL, vec BLOB NOT NULL)"
     }
 
     private fun encodeCalls(calls: List<ToolCall>): String {

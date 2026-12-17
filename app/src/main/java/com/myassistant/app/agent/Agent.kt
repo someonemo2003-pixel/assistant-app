@@ -40,6 +40,8 @@ class Agent(
         mode: ChatMode = ChatMode.AUTO,
     ) {
         val lastMsg = history.lastOrNull { it.role == Role.USER }
+        // One long chat: "search past chats" looks only at what's older than the part the model sees.
+        toolContext.recallBefore = history.getOrNull(windowStart(history))?.createdAt
         // With files attached, the message carries their text: the quick paths only see what the user typed, and stay off.
         val withFiles = lastMsg?.raw?.containsKey(com.myassistant.app.core.FILES_KEY) == true
         val lastUser = lastMsg?.let { it.raw[com.myassistant.app.core.SHOWN_KEY] ?: it.text }.orEmpty()
@@ -357,7 +359,7 @@ class Agent(
         }
         // The user points at an earlier chat ("فاكر لما قلتلك…") → bring the closest bits in without being asked.
         val pastChats = if (Smarts.refersToPast(userText)) {
-            runCatching { toolContext.recall.chats(query, 4, toolContext.currentConversation) }.getOrDefault(emptyList())
+            runCatching { toolContext.recall.chats(query, 4, null, toolContext.recallBefore) }.getOrDefault(emptyList())
         } else emptyList()
         val now = SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", Locale.US).format(Date())
         return buildString {

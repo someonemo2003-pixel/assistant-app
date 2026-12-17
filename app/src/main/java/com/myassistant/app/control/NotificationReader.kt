@@ -51,7 +51,7 @@ class NotificationReader : NotificationListenerService() {
     }
 
     private fun handle(sbn: StatusBarNotification, alert: Boolean) {
-        if (sbn.packageName == packageName) return
+        if (sbn.packageName == packageName) { if (alert) runCatching { ownNotification(sbn) }; return }
         // muted by the user → remove it right away (backup for when the system-level switch isn't available)
         if (alert && sbn.packageName in com.myassistant.app.admin.DeviceOwner.mutedApps(this)) {
             runCatching { cancelNotification(sbn.key) }
@@ -102,6 +102,18 @@ class NotificationReader : NotificationListenerService() {
             }
         }
         if (alert && fresh.isNotEmpty()) checkAlerts(fresh)
+    }
+
+    /** Nova's own notifications go in its one chat too, as part of the conversation (not the ongoing/status ones). */
+    private fun ownNotification(sbn: StatusBarNotification) {
+        val n = sbn.notification ?: return
+        val skip = Notification.FLAG_ONGOING_EVENT or Notification.FLAG_FOREGROUND_SERVICE or Notification.FLAG_GROUP_SUMMARY
+        if (n.flags and skip != 0) return
+        val e = n.extras ?: return
+        if (e.getBoolean(com.myassistant.app.data.ChatLog.IN_CHAT, false)) return
+        val title = e.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
+        val text = (e.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: e.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
+        com.myassistant.app.data.ChatLog.fromNotification(this, sbn.key, title, text)
     }
 
     /** "u<user>" (twin copies run as another Android user) + "|<the account's own name>" when the app tells us. */

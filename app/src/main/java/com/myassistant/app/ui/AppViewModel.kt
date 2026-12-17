@@ -14,18 +14,21 @@ import com.myassistant.app.ai.ProviderConfig
 import com.myassistant.app.ai.ProviderFactory
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
-import com.myassistant.app.data.Conversation
 import com.myassistant.app.fast.Experience
 import com.myassistant.app.memory.MemoryItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.resume
 
-enum class Screen { Chat, Settings, Memory, Chats, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage }
+/** How many of the latest chat messages Nova is given each turn (older ones are found by searching the chat). */
+private const val HISTORY = 300
+
+enum class Screen { Chat, Settings, Memory, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -91,7 +94,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 when (s) {
                     "permissions" -> screen = Screen.Permissions
                     "learned" -> screen = Screen.Learned
-                    "chats" -> screen = Screen.Chats
                     "data" -> screen = Screen.Memory
                     "web" -> screen = Screen.Web
                     "modules" -> screen = Screen.Modules
@@ -106,16 +108,65 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Nova's one chat (created the first time). */
+    private suspend fun mainId(): Long {
+        currentConversation?.let { return it }
+        val id = withContext(Dispatchers.IO) { graph.chats.mainConversation() }
+        currentConversation = id
+        graph.toolContext.currentConversation = id
+        return id
+    }
+
+    private var olderCursor: com.myassistant.app.data.ChatStore.Cursor? = null
+    /** True while there are older messages not loaded yet. */
+    var hasOlder by mutableStateOf(false)
+        private set
+    private var loadingOlder = false
+
+    /** Scrolled up near the top of what's loaded: the next 100 older messages. */
+    fun loadOlder() {
+        val cursor = olderCursor ?: return
+        if (loadingOlder) return
+        loadingOlder = true
+        viewModelScope.launch {
+            try {
+                val id = mainId()
+                val p = withContext(Dispatchers.IO) { runCatching { graph.chats.page(id, cursor) }.getOrNull() } ?: return@launch
+                val have = messages.mapTo(HashSet()) { it.id }
+                messages.addAll(0, p.messages.filter { it.id !in have })
+                olderCursor = p.older
+                hasOlder = p.older != null
+            } finally {
+                loadingOlder = false
+            }
+        }
+    }
+
     val memories = mutableStateListOf<MemoryItem>()
-    val conversations = mutableStateListOf<Conversation>()
     val experiences = mutableStateListOf<Experience>()
 
-    /** The conversation on screen (null = new, not saved yet). */
+    /** Nova's one chat (null until it is first opened). */
     var currentConversation by mutableStateOf<Long?>(null)
         private set
 
     /** Short info line, e.g. "اتحفظ ٣ معلومات جديدة في الذاكرة". */
     var notice by mutableStateOf<String?>(null)
+
+    init {
+        // The one chat: its newest page now, older pages when scrolled up.
+        viewModelScope.launch {
+            val id = runCatching { mainId() }.getOrNull() ?: return@launch
+            val first = withContext(Dispatchers.IO) { runCatching { graph.chats.page(id) }.getOrNull() } ?: return@launch
+            val have = messages.mapTo(HashSet()) { it.id }
+            messages.addAll(0, first.messages.filter { it.id !in have })
+            olderCursor = first.older
+            hasOlder = first.older != null
+        }
+        // Notifications, reports and notes written into the chat from elsewhere show up live.
+        viewModelScope.launch {
+            com.myassistant.app.data.ChatLog.added.collect { m -> if (messages.none { it.id == m.id }) messages += m }
+        }
+    }
 
     private var job: Job? = null
 
@@ -206,8 +257,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             }
             messages += userMsg
             try {
-                val convId = currentConversation ?: withContext(Dispatchers.IO) { graph.chats.newConversation(t.ifBlank { files.firstOrNull()?.name ?: "ملف" }) }
-                    .also { currentConversation = it }
+                val convId = mainId()
                 persist(convId, userMsg)
                 runAgent(convId)
             } catch (e: CancellationException) {
@@ -236,7 +286,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val sink = com.myassistant.app.ai.StreamSink { t -> main.post { if (busy) streaming = t } }
             withContext(sink) {
                 graph.agent.run(
-                    history = messages.toMutableList(),
+                    // Only the recent part goes to the model (it keeps its own window); the chat itself never shrinks.
+                    history = messages.takeLast(HISTORY).toMutableList(),
                     emit = { main.post { streaming = "" }; streaming = ""; messages += it; persist(convId, it) },
                     confirm = { askConfirm(it) },
                     mode = settings.chatMode.value,
@@ -255,15 +306,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             com.myassistant.app.agent.AgentStatus.done()
             confirmRequest = null
             graph.indexSoon()
+            extractMemorySoon(convId)
         }
     }
 
-    /** Drops [from] and everything after it, here and in the saved chat. */
-    private suspend fun cutFrom(from: Int) {
-        if (from < 0 || from >= messages.size) return
-        val gone = messages.subList(from, messages.size).map { it.id }
-        repeat(messages.size - from) { messages.removeAt(messages.size - 1) }
-        withContext(Dispatchers.IO) { runCatching { graph.chats.deleteMessages(gone) } }
+    /**
+     * Lasting facts go to memory a bit at a time: only messages newer than the last read, once there are enough of
+     * them, in the background.
+     */
+    private fun extractMemorySoon(convId: Long) {
+        if (!settings.autoMemory.value) return
+        graph.appScope.launch(Dispatchers.IO) {
+            val store = graph.chats
+            val fresh = runCatching { store.since(convId, store.extractedUpTo) }.getOrNull() ?: return@launch
+            if (fresh.count { it.role == Role.USER } < 6) return@launch
+            val saved = runCatching { graph.memoryExtractor.extract(fresh) }.getOrNull() ?: return@launch
+            store.extractedUpTo = fresh.last().createdAt
+            if (saved > 0) withContext(Dispatchers.Main) { notice = "اتحفظ $saved معلومة جديدة في الذاكرة" }
+        }
     }
 
     /** ⚡ quick actions: a tool straight away (no AI in between), a message to Nova, or a /command. */
@@ -279,7 +339,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             com.myassistant.app.agent.AgentStatus.start()
             com.myassistant.app.agent.AgentStatus.set(q.label + "…")
             try {
-                val convId = currentConversation ?: withContext(Dispatchers.IO) { graph.chats.newConversation(q.label) }.also { currentConversation = it }
+                val convId = mainId()
                 val u = ChatMessage(role = Role.USER, text = q.emoji + " " + q.label)
                 messages += u
                 persist(convId, u)
@@ -301,15 +361,16 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    /** ↻ under the last answer: Nova answers the last message again. */
+    /** ↻ under the last answer: the last message is asked again and the new answer comes below (nothing is deleted). */
     fun regenerate() {
         if (busy) return
-        val lastUser = messages.indexOfLast { it.role == Role.USER }
-        if (lastUser < 0) return
+        val last = messages.lastOrNull { it.role == Role.USER } ?: return
         error = null
         job = viewModelScope.launch {
-            cutFrom(lastUser + 1)
-            val convId = currentConversation ?: return@launch
+            val convId = mainId()
+            val again = last.copy(id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis())
+            messages += again
+            persist(convId, again)
             runAgent(convId)
         }
     }
@@ -317,55 +378,63 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Text to put back in the input box (editing a message). */
     var draft by mutableStateOf<String?>(null)
 
-    /** Long-press «عدّل» on one of your messages: it goes back to the input (with its files) and the chat continues from before it. */
+    /** Long-press «عدّل» on one of your messages: its text (and files) go back to the input to send again as a new message; the old one stays. */
     fun editMessage(m: ChatMessage) {
         if (busy) return
-        val i = messages.indexOfFirst { it.id == m.id }
-        if (i < 0) return
-        viewModelScope.launch {
-            attachments.clear()
-            attachments += com.myassistant.app.core.Attachments.filesOf(m).filter { java.io.File(it.path).exists() }
-            draft = m.raw[com.myassistant.app.core.SHOWN_KEY] ?: m.text
-            cutFrom(i)
+        attachments.clear()
+        attachments += com.myassistant.app.core.Attachments.filesOf(m).filter { java.io.File(it.path).exists() }
+        draft = m.raw[com.myassistant.app.core.SHOWN_KEY] ?: m.text
+    }
+
+    /** Chat commands that open a page ("/blockapps" …). The command and what it did stay in the chat. */
+    fun runCommand(text: String) {
+        val cmd = text.trim().substringBefore(' ').lowercase()
+        val known = SlashCommands.all.firstOrNull { it.command == cmd }
+        notice = null
+        log(ChatMessage(role = Role.USER, text = text.trim()))
+        fun opened() = say("فتحت «${known?.title ?: cmd}»")
+
+        when (known?.command) {
+            "/models" -> { modelPickerRequest = true; opened() }
+            "/modules" -> { screen = Screen.Modules; opened() }
+            "/tasks" -> { setupSection = "tasks"; screen = Screen.Settings; opened() }
+            "/backup" -> { setupSection = "backup"; screen = Screen.Settings; opened() }
+            "/memory" -> { screen = Screen.Memory; opened() }
+            "/learned" -> { screen = Screen.Learned; opened() }
+            "/permissions" -> { screen = Screen.Permissions; opened() }
+            "/telegram" -> { screen = Screen.TelegramShield; opened() }
+            "/health" -> { openPage("health"); opened() }
+            "/adb" -> say(com.myassistant.app.admin.BankPause.openAdb(getApplication()))
+            "/bank" -> say(com.myassistant.app.admin.BankPause.setup(getApplication()), "🏦 البنوك")
+            "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat; say("بدأت الإعداد من الأول") }
+            "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings; opened() }
+            "/update" -> {
+                say("بدوّر على تحديث…", "⬆️ التحديث")
+                viewModelScope.launch {
+                    say(runCatching { com.myassistant.app.update.Updater.checkAndInstall(getApplication()) }
+                        .getOrElse { "مقدرتش أشوف التحديثات دلوقتي" }, "⬆️ التحديث")
+                }
+            }
+            "/auto" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.AUTO); say("الوضع: تلقائي") }
+            "/talk" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.TALK); say("الوضع: كلام بس") }
+            "/phone" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.PHONE); say("الوضع: التحكم في الموبايل") }
+            "/code" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.CODE); say("الوضع: OpenCode") }
+            else -> say("مفيش أمر اسمه $cmd. اكتب / علشان تشوف الأوامر.")
         }
     }
 
-    /** Chat commands that open a page ("/blockapps" …). */
-    fun runCommand(text: String) {
-        val cmd = text.trim().substringBefore(' ').lowercase()
+    /** A line from a /command (or the app itself) that stays in the chat like any answer. */
+    private fun say(text: String, from: String = "⚙️ أمر") {
+        if (text.isNotBlank()) log(ChatMessage(role = Role.ASSISTANT, text = text.trim(), providerName = from))
+    }
 
-        when (SlashCommands.all.firstOrNull { it.command == cmd }?.command) {
-            "/new" -> newChat()
-            "/chats" -> screen = Screen.Chats
-            "/models" -> modelPickerRequest = true
-            "/modules" -> screen = Screen.Modules
-            "/tasks" -> { setupSection = "tasks"; screen = Screen.Settings }
-            "/backup" -> { setupSection = "backup"; screen = Screen.Settings }
-            "/memory" -> screen = Screen.Memory
-            "/learned" -> screen = Screen.Learned
-            "/permissions" -> screen = Screen.Permissions
-            "/telegram" -> screen = Screen.TelegramShield
-            "/health" -> openPage("health")
-            "/adb" -> notice = com.myassistant.app.admin.BankPause.openAdb(getApplication())
-            "/bank" -> {
-                notice = null
-                messages += ChatMessage(role = Role.ASSISTANT, text = com.myassistant.app.admin.BankPause.setup(getApplication()), providerName = "🏦 البنوك")
-            }
-            "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat }
-            "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings }
-            "/update" -> {
-                notice = "بدوّر على تحديث…"
-                viewModelScope.launch {
-                    notice = runCatching { com.myassistant.app.update.Updater.checkAndInstall(getApplication()) }
-                        .getOrElse { "مقدرتش أشوف التحديثات دلوقتي" }
-                }
-            }
-            "/auto" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.AUTO); notice = "الوضع: تلقائي" }
-            "/talk" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.TALK); notice = "الوضع: كلام بس" }
-            "/phone" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.PHONE); notice = "الوضع: التحكم في الموبايل" }
-            "/code" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.CODE); notice = "الوضع: OpenCode" }
-            else -> notice = "مفيش أمر اسمه $cmd. اكتب / علشان تشوف الأوامر."
-        }
+    /** Lets messages logged one after another be saved in the same order. */
+    private val logLock = kotlinx.coroutines.sync.Mutex()
+
+    /** Shows [m] in the chat now and saves it (in the background, in order). */
+    private fun log(m: ChatMessage) {
+        messages += m
+        viewModelScope.launch { logLock.withLock { persist(mainId(), m) } }
     }
 
     /** "/models" asks the chat screen to open the model menu. */
@@ -452,19 +521,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         withContext(Dispatchers.IO) { runCatching { graph.chats.addMessage(convId, m) } }
     }
 
-    /** Starts a fresh chat (the old one stays saved in the chat list). */
-    fun newChat() {
-        settings.sessionChat.value = ""
-        settings.sessionAction.value = ""
-        settings.sessionOpencode.value = ""
-        stop()
-        finishCurrent()
-        messages.clear()
-        error = null
-        currentConversation = null
-        graph.toolContext.currentConversation = null
-    }
-
     /** True while the OpenCode model list is being read from Termux. */
     var opencodeLoading by mutableStateOf(false)
         private set
@@ -481,34 +537,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (list.isEmpty()) opencodeError = "مقدرتش أجيب الموديلات. اتأكد إن OpenCode متجهّز في Termux."
             else settings.setOpencodeModels(list)
             opencodeLoading = false
-        }
-    }
-
-    fun openConversation(id: Long) {
-        stop()
-        finishCurrent()
-        error = null
-        viewModelScope.launch {
-            val loaded = withContext(Dispatchers.IO) { graph.chats.messages(id) }
-            messages.clear()
-            messages.addAll(loaded)
-            currentConversation = id
-            graph.toolContext.currentConversation = id
-            screen = Screen.Chat
-        }
-    }
-
-    /** When leaving a chat, pull lasting facts from it into memory (in the background). */
-    private fun finishCurrent() {
-        val convId = currentConversation ?: return
-        val snapshot = messages.toList()
-        if (!settings.autoMemory.value || snapshot.count { it.role == Role.USER } < 2) return
-        graph.appScope.launch {
-            val already = runCatching { graph.chats.conversations().firstOrNull { it.id == convId }?.extracted }.getOrNull()
-            if (already == true) return@launch
-            val saved = runCatching { graph.memoryExtractor.extract(snapshot) }.getOrNull() ?: return@launch
-            runCatching { graph.chats.markExtracted(convId) }
-            if (saved > 0) withContext(Dispatchers.Main) { notice = "اتحفظ $saved معلومة جديدة في الذاكرة" }
         }
     }
 
@@ -586,11 +614,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             val ctx = getApplication<Application>()
             val msg = try {
                 com.myassistant.app.mail.DailyReport.deliver(ctx, com.myassistant.app.mail.DailyReport.build(ctx))
-                "التقرير جاهز — هتلاقيه في الإشعارات وفي المحادثات"
+                "التقرير جاهز — هتلاقيه في الإشعارات وفي الشات"
             } catch (e: Exception) {
                 "معرفتش أعمل التقرير: ${e.message}"
             }
-            withContext(Dispatchers.Main) { notice = msg; loadConversations() }
+            withContext(Dispatchers.Main) { notice = msg }
         }
     }
 
@@ -691,27 +719,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         "OK:$n"
     } catch (e: Exception) {
         "ERR:${e.message}"
-    }
-
-    // ---- Chats ----
-
-    fun loadConversations() {
-        viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { graph.chats.conversations() }
-            conversations.clear()
-            conversations.addAll(list)
-        }
-    }
-
-    fun deleteConversation(id: Long) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { graph.chats.delete(id) }
-            conversations.removeAll { it.id == id }
-            if (currentConversation == id) {
-                messages.clear()
-                currentConversation = null
-            }
-        }
     }
 
     // ---- What the fast brain learned ----

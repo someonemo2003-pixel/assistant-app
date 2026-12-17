@@ -221,15 +221,10 @@ Rules:
         return reply.text.ifBlank { "التقرير طلع فاضي." }
     }
 
-    /** Saves the report as a chat (so it can be opened and discussed) and shows a notification. */
+    /** Writes the report in Nova's one chat (so it can be discussed there) and shows a notification. */
     suspend fun deliver(ctx: Context, text: String) {
-        val graph = (ctx.applicationContext as AssistantApp).graph
         val title = "تقرير " + SimpleDateFormat("EEEE d MMMM", Locale("ar", "EG")).format(Date())
-        withContext(Dispatchers.IO) {
-            val conv = graph.chats.newConversation(title)
-            graph.chats.addMessage(conv, ChatMessage(role = Role.USER, text = "التقرير اليومي"))
-            graph.chats.addMessage(conv, ChatMessage(role = Role.ASSISTANT, text = text, providerName = "تقرير"))
-        }
+        com.myassistant.app.data.ChatLog.post(ctx, title + "\n\n" + text, "تقرير")
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -238,7 +233,7 @@ Rules:
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "التقرير اليومي", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val open = PendingIntent.getActivity(
-            ctx, 1, Intent(ctx, MainActivity::class.java).putExtra("open_chats", true),
+            ctx, 1, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
@@ -248,6 +243,7 @@ Rules:
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .addExtras(android.os.Bundle().apply { putBoolean(com.myassistant.app.data.ChatLog.IN_CHAT, true) })
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(4242, n) }
     }

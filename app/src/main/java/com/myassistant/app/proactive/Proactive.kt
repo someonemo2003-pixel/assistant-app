@@ -124,15 +124,9 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
         return text
     }
 
-    /** Saves the nudge as a chat (so the user can reply to it) and shows a notification. */
+    /** Writes the nudge in Nova's one chat (so the user can reply to it) and shows a notification. */
     private suspend fun deliver(ctx: Context, text: String) {
-        val g = (ctx.applicationContext as AssistantApp).graph
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val conv = g.chats.newConversation("نوفا: " + text.take(40))
-                g.chats.addMessage(conv, ChatMessage(role = Role.ASSISTANT, text = text, providerName = "نوفا"))
-            }
-        }
+        com.myassistant.app.data.ChatLog.post(ctx, text, "نوفا")
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
@@ -141,7 +135,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "اقتراحات نوفا", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val open = PendingIntent.getActivity(
-            ctx, 7, Intent(ctx, MainActivity::class.java).putExtra("open_chats", true),
+            ctx, 7, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
         val n = NotificationCompat.Builder(ctx, CHANNEL)
@@ -151,6 +145,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setAutoCancel(true)
+            .addExtras(android.os.Bundle().apply { putBoolean(com.myassistant.app.data.ChatLog.IN_CHAT, true) })
             .build()
         runCatching { NotificationManagerCompat.from(ctx).notify(4343, n) }
     }

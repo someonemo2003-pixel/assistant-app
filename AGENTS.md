@@ -16,6 +16,9 @@ If a build fails, the log is force-pushed to the `ci-logs` branch as `last-build
 - `ProviderRouter` tries enabled providers in order and falls back on any error.
 - Secrets go through `security/SecretStore` (Android Keystore AES-GCM), never plain prefs.
 - UI is Arabic and forced RTL; keep strings short and Egyptian-friendly.
+- **One chat** → Nova has a single chat that is never deleted (`ChatStore.mainConversation()`). Anything that
+  should appear in it from outside the chat screen goes through `data/ChatLog.post`; the screen loads it 100 messages
+  at a time (`ChatStore.page`). `scripts/one_chat_bench.py` times that on 100k messages.
 - The signing key in `app/signing/` must stay the same, or users can't update without losing data.
 - **Fast + big brain together** → `fast/MessageIntent` recognises "message X on WhatsApp"; the big brain only writes the
   words (one call, no tools) and `WhatsAppSender` does the steps. Anything it can't finish falls back to the normal agent.

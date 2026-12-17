@@ -137,12 +137,33 @@ fun ChatScreen(vm: AppViewModel) {
     }
     LaunchedEffect(vm.listenRequest) { if (vm.listenRequest > 0) onMic() }
     LaunchedEffect(listen.error) { listen.error?.let { vm.notice = it } }
-    val visible = vm.messages.filter {
-        (it.role != Role.ASSISTANT || it.text.isNotBlank()) &&
-            !(it.role == Role.TOOL && vm.tools[it.toolName.orEmpty()]?.background == true)
-    }.asReversed()
+    // Worked out again only when the messages change (not on every streamed word), so a long chat stays smooth.
+    val rows by remember {
+        androidx.compose.runtime.derivedStateOf {
+            val visible = vm.messages.filter {
+                (it.role != Role.ASSISTANT || it.text.isNotBlank()) &&
+                    !(it.role == Role.TOOL && vm.tools[it.toolName.orEmpty()]?.background == true)
+            }.asReversed()
+            // Steps the assistant ran are folded into one small line per task (tap to see them).
+            val out = ArrayList<MutableList<com.myassistant.app.core.ChatMessage>>()
+            for (m in visible) {
+                val lastGroup = out.lastOrNull()
+                if (m.role == Role.TOOL && lastGroup != null && lastGroup.first().role == Role.TOOL) lastGroup += m
+                else out += mutableListOf(m)
+            }
+            out.map { it.toList() }
+        }
+    }
     val listState = rememberLazyListState()
-    LaunchedEffect(vm.messages.size, vm.busy, vm.error) { listState.animateScrollToItem(0) }
+    // Down to the newest when something new arrives (not when older messages load above).
+    LaunchedEffect(vm.messages.lastOrNull()?.id, vm.busy, vm.error) { listState.animateScrollToItem(0) }
+    // Scrolled up near the oldest loaded message: load the 100 before it.
+    LaunchedEffect(listState) {
+        androidx.compose.runtime.snapshotFlow {
+            val info = listState.layoutInfo
+            (info.visibleItemsInfo.lastOrNull()?.index ?: 0) >= info.totalItemsCount - 15 && info.totalItemsCount > 0
+        }.collect { nearTop -> if (nearTop && vm.hasOlder) vm.loadOlder() }
+    }
 
     var sendFlashKey by remember { mutableIntStateOf(0) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -172,11 +193,6 @@ fun ChatScreen(vm: AppViewModel) {
         topBar = {
             androidx.compose.material3.TopAppBar(
                 modifier = Modifier.hazeEffect(state = haze, style = glass),
-                navigationIcon = {
-                    IconButton(onClick = { vm.screen = Screen.Chats }) {
-                        Icon(Icons.Filled.Menu, "المحادثات", tint = MaterialTheme.colorScheme.onSurface)
-                    }
-                },
                 title = {
                     // Tap the model's name to switch (like Gemini's model menu).
                     val sChat by vm.settings.sessionChat.collectAsState()
@@ -198,9 +214,6 @@ fun ChatScreen(vm: AppViewModel) {
                     }
                 },
                 actions = {
-                    IconButton(onClick = { vm.newChat() }) {
-                        Icon(Icons.Filled.Edit, "محادثة جديدة", tint = MaterialTheme.colorScheme.onSurface)
-                    }
                     Box {
                         IconButton(onClick = { menuOpen = true }) {
                             Icon(Icons.Filled.MoreVert, "القايمة", tint = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -277,17 +290,6 @@ fun ChatScreen(vm: AppViewModel) {
                 vm.error?.let { err -> item(key = "error") { ErrorCard(err) } }
                 if (vm.busy && vm.streaming.isNotBlank()) item(key = "stream") { Bubble(vm.streaming, mine = false) }
                 else if (vm.busy) item(key = "typing") { WorkingLine() }
-                // Steps the assistant ran are folded into one small line per task (tap to see them).
-                val rows = buildList<List<com.myassistant.app.core.ChatMessage>> {
-                    for (m in visible) {
-                        val lastGroup = lastOrNull()
-                        if (m.role == Role.TOOL && lastGroup != null && lastGroup.first().role == Role.TOOL) {
-                            set(size - 1, lastGroup + m)
-                        } else {
-                            add(listOf(m))
-                        }
-                    }
-                }
                 items(rows, key = { it.first().id }) { group ->
                     val msg = group.first()
                     Box(Modifier.fillMaxWidth().animateItem(

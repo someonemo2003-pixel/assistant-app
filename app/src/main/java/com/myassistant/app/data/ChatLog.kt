@@ -1,0 +1,50 @@
+package com.myassistant.app.data
+
+import android.content.Context
+import com.myassistant.app.AssistantApp
+import com.myassistant.app.core.ChatMessage
+import com.myassistant.app.core.Role
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.launch
+
+/**
+ * Writes into Nova's one chat from anywhere (a notification Nova showed, a daily report, a proactive note), as if it
+ * were part of the conversation. Saved first, then shown live if the chat is open. Never blocks the caller.
+ */
+object ChatLog {
+    /** Put on a notification (extras) that its text is already in the chat, so it isn't written twice. */
+    const val IN_CHAT = "com.myassistant.app.IN_CHAT"
+
+    private val _added = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 64)
+    /** Messages added from outside the chat screen, for the open chat to show. */
+    val added: SharedFlow<ChatMessage> = _added.asSharedFlow()
+
+    /** Adds [text] to the chat as a message from Nova; [from] is the small label under it (e.g. "🔔 تذكير"). */
+    fun post(ctx: Context, text: String, from: String, role: Role = Role.ASSISTANT) {
+        val t = text.trim()
+        if (t.isEmpty()) return
+        val g = (ctx.applicationContext as? AssistantApp)?.graph ?: return
+        val m = ChatMessage(role = role, text = t.take(4000), providerName = from)
+        g.appScope.launch(Dispatchers.IO) {
+            runCatching { g.chats.addMessage(g.chats.mainConversation(), m) }.onSuccess { _added.tryEmit(m) }
+        }
+    }
+
+    // ---------- Nova's own notifications ----------
+
+    private val lastText = java.util.concurrent.ConcurrentHashMap<String, String>()
+
+    /**
+     * One of Nova's own notifications was shown (seen by the notification listener): its title and text go in the
+     * chat once. Updates of the same notification with the same words are skipped.
+     */
+    fun fromNotification(ctx: Context, key: String, title: String, text: String) {
+        val body = listOf(title.trim(), text.trim()).filter { it.isNotEmpty() }.distinct().joinToString("\n")
+        if (body.isEmpty() || lastText.put(key, body) == body) return
+        if (lastText.size > 200) lastText.clear()
+        post(ctx, body, "🔔 إشعار")
+    }
+}

@@ -53,7 +53,6 @@ class MainActivity : ComponentActivity() {
         val listen = intent?.action == ACTION_LISTEN || intent?.action == Intent.ACTION_ASSIST ||
             intent?.action == Intent.ACTION_VOICE_COMMAND || intent?.getBooleanExtra(EXTRA_LISTEN, false) == true
         if (listen) vm.listenRequest++
-        if (intent?.getBooleanExtra("open_chats", false) == true) vm.screen = com.myassistant.app.ui.Screen.Chats
         intent?.getStringExtra("open_screen")?.let { com.myassistant.app.ui.UiRequests.open(it) }
         if ((intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
@@ -70,7 +69,6 @@ class MainActivity : ComponentActivity() {
             if (!fromRecents && fresh) {
                 prefs.edit().putLong("last_ask", token).apply()
                 vm.screen = com.myassistant.app.ui.Screen.Chat
-                vm.newChat()
                 vm.send(ask)
             }
         }
@@ -86,7 +84,6 @@ class MainActivity : ComponentActivity() {
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
             .filter { it.isNotBlank() }.distinct().joinToString("\n")
         vm.screen = com.myassistant.app.ui.Screen.Chat
-        if (!vm.busy) vm.newChat()
         if (uris.isNotEmpty()) vm.attach(uris)
         vm.draft = when {
             text.isNotBlank() -> text + "\n"
