@@ -181,6 +181,11 @@ class AppGraph(context: Context) {
 
     fun startBackground() {
         runCatching { com.myassistant.app.setup.Setup.migrate(appContext) }
+        // Expense tracking was removed: its saved data goes too (the database and its settings).
+        runCatching {
+            appContext.deleteDatabase("expenses.db")
+            if (android.os.Build.VERSION.SDK_INT >= 24) appContext.deleteSharedPreferences("expenses")
+        }
         runCatching { com.myassistant.app.update.Reporter.sendPending(appContext) }
         runCatching { com.myassistant.app.focus.WeeklyReport.schedule(appContext); com.myassistant.app.focus.WeeklyReport.roll(appContext) }
         if (com.myassistant.app.telegram.TgShield.linked(appContext)) runCatching {
