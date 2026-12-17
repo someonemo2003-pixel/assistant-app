@@ -189,6 +189,7 @@ class AppGraph(context: Context) {
             com.myassistant.app.telegram.TgShieldWorker.schedule(appContext)
         }
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
+        runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }
         runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
         runCatching { com.myassistant.app.mail.DailyReport.schedule(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.seedDefaults(appContext) }

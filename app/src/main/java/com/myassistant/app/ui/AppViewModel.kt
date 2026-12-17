@@ -346,6 +346,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/permissions" -> screen = Screen.Permissions
             "/telegram" -> screen = Screen.TelegramShield
             "/health" -> openPage("health")
+            "/bank" -> {
+                notice = null
+                messages += ChatMessage(role = Role.ASSISTANT, text = com.myassistant.app.admin.BankPause.setup(getApplication()), providerName = "🏦 البنوك")
+            }
             "/setup" -> { getApplication<android.app.Application>().getSharedPreferences("setup", android.content.Context.MODE_PRIVATE).edit().putInt("step", 0).apply(); setupDone = false; screen = Screen.Chat }
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings }
             "/update" -> {

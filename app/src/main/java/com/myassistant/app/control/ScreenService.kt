@@ -656,10 +656,44 @@ class ScreenService : AccessibilityService() {
             }
             return
         }
+        if (runCatching { bankGuard(event) }.getOrDefault(false)) return
         runCatching { guard(event) }
         if (event.packageName?.toString()?.startsWith("com.whatsapp") == true && event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             runCatching { WhatsAppWatcher.onScreen(applicationContext, rootInActiveWindow) }
         }
+    }
+
+    /** Labels of the bank apps on the phone (for a tap on their icon), refreshed now and then. */
+    private var bankLabels: Set<String> = emptySet()
+    private var bankLabelsAt = 0L
+
+    /**
+     * Bank apps refuse to open while this (sideloaded) service is on: on a tap on a bank app's icon, or a bank app's
+     * screen, Nova turns the service off until the bank app leaves (see BankPause). True when it did.
+     */
+    private fun bankGuard(event: AccessibilityEvent): Boolean {
+        if (!com.myassistant.app.admin.BankPause.canToggle(this)) return false
+        val pkg = event.packageName?.toString() ?: return false
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && com.myassistant.app.admin.BankPause.isBank(pkg)) {
+            com.myassistant.app.admin.BankPause.pause(applicationContext, pkg)
+            return true
+        }
+        if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return false
+        val now = SystemClock.uptimeMillis()
+        if (now - bankLabelsAt > 10 * 60_000L || bankLabelsAt == 0L) {
+            bankLabelsAt = now
+            bankLabels = runCatching {
+                val pm = packageManager
+                pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                    .filter { com.myassistant.app.admin.BankPause.isBank(it.activityInfo.packageName) }
+                    .map { it.loadLabel(pm).toString().trim().lowercase() }.filter { it.length >= 2 }.toSet()
+            }.getOrDefault(emptySet())
+        }
+        if (bankLabels.isEmpty()) return false
+        val label = (event.text.joinToString(" ") + " " + (event.contentDescription ?: "")).trim().lowercase()
+        if (label.isEmpty() || bankLabels.none { label == it || label.startsWith("$it ") || label.startsWith(it) && label.length <= it.length + 3 }) return false
+        com.myassistant.app.admin.BankPause.pause(applicationContext, pkg)
+        return true
     }
 
     private val main = android.os.Handler(android.os.Looper.getMainLooper())

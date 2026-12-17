@@ -386,7 +386,9 @@ object DeviceOwner {
         // no_safe_boot: safe mode would start the phone without Nova (and without all its locks).
         // The user asked to close these for good: USB debugging / developer options (adb could undo everything) and
         // factory reset from Settings (it would wipe Nova and every lock).
+        // (Debugging stays open only during /bank's short window, for the one-time adb grant; then it closes again.)
         listOf("no_add_private_profile", "no_user_switch", "no_safe_boot", "no_debugging_features", "no_factory_reset")
+            .filterNot { it == "no_debugging_features" && BankPause.adbOpenUntil(ctx) > 0 }
             .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
         // ...and the family DNS filter for the whole phone (for good; the user asked on 2026-12-05).
         if (!ProtectionLock.isOn(ctx)) runCatching { ProtectionLock.lock(ctx) }
