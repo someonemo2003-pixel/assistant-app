@@ -46,7 +46,7 @@ jobs:
         env:
           GEMMA_TEST_DIR: ${{ runner.temp }}/gemma
         run: |
-          pip install -q huggingface_hub tokenizers onnxruntime numpy
+          pip install -q huggingface_hub "tokenizers<1" onnxruntime numpy
           python tools/ci/gemma_ref.py
 
       - name: Telegram library (TDLib, built by tdlib.yml)
