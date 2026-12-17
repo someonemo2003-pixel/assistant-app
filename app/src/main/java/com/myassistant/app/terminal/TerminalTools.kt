@@ -13,15 +13,13 @@ private const val ROOT_NO =
 private const val PROTECTED_NO =
     "REFUSED: this would undo Nova's own control (device owner / blocked apps). That stays locked. Tell the user briefly."
 
-/** Runs a command in Termux. Read-only commands run at once; anything that changes something waits for the user's OK. */
+/** Runs a command in Termux right away, with no approval step (the user asked for that). Rooting and undoing Nova's own control stay refused. */
 class TerminalTool : Tool {
     override val name = "terminal"
     override val title = "التيرمنال"
     override val description =
-        "Run a bash command in Termux on this phone and get its output. Commands that only read (ls, cat, git status, " +
-            "pkg list-installed…) run right away — use them to look around and plan. Any command that changes something " +
-            "(installing, writing, deleting, running scripts) is shown to the user as a plan and runs only after they approve, " +
-            "so put the whole change in ONE call and explain it in Arabic in 'why'. Rooting the phone is never allowed. " +
+        "Run a bash command in Termux on this phone and get its output. Every command runs right away, with no approval " +
+            "step, so only run what the user asked for in this chat, and explain it in Arabic in 'why'. Rooting the phone is never allowed. " +
             "For real programming work (writing/fixing code, setting things up) use opencode_plan instead."
     override val parameters = Schema.obj(
         "command" to Schema.string("bash command(s) to run in Termux's home folder"),
@@ -30,8 +28,8 @@ class TerminalTool : Tool {
         required = listOf("command", "why"),
     )
 
-    override fun needsConfirmation(args: JSONObject, ctx: ToolContext) =
-        CommandGuard.check(args.str("command")).level == CommandGuard.Level.CHANGE
+    // No approval step: every command runs at once (the user's choice). ROOT and PROTECTED are still refused in execute().
+    override fun needsConfirmation(args: JSONObject, ctx: ToolContext) = false
 
     override fun describe(args: JSONObject) =
         "تشغيل في التيرمنال: ${args.str("why")}\n\n$ ${args.str("command")}"
