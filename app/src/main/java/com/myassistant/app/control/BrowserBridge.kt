@@ -270,7 +270,7 @@ object BrowserBridge {
     fun hasProfiles() = profiles.isNotEmpty()
 
     /**
-     * A diagnosis file in Downloads: what each Edge profile's extension reports (version, what Edge allows it, what it
+     * A diagnosis file inside the app (not in Downloads): what each Edge profile's extension reports (version, what Edge allows it, what it
      * blocked, errors), the link, the protection state, and the pages opened in the last 7 days. For the user to share.
      */
     fun diagnose(ctx: Context): String {
@@ -293,22 +293,10 @@ object BrowserBridge {
             .put("protection", com.myassistant.app.admin.ProtectionLock.status(app))
             .put("visits7days", visitsJson(null, 24 * 7, 2000))
         val name = "nova-edge-diagnosis-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date(now)) + ".json"
-        val bytes = report.toString(2).toByteArray(Charsets.UTF_8)
-        return if (android.os.Build.VERSION.SDK_INT >= 29) {
-            val values = android.content.ContentValues().apply {
-                put(android.provider.MediaStore.Downloads.DISPLAY_NAME, name)
-                put(android.provider.MediaStore.Downloads.MIME_TYPE, "application/json")
-                put(android.provider.MediaStore.Downloads.RELATIVE_PATH, "Download/")
-            }
-            val uri = app.contentResolver.insert(android.provider.MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return "Error: couldn't create the file in Downloads."
-            app.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
-            "Download/$name"
-        } else {
-            val f = java.io.File(app.getExternalFilesDir(null), name)
-            f.writeBytes(bytes)
-            f.absolutePath
-        }
+        // Inside the app only (it lists the pages opened): other apps can't read it; the user shares it from the chat.
+        val f = java.io.File(com.myassistant.app.core.Attachments.privateDir(app), name)
+        f.writeText(report.toString(2))
+        return f.absolutePath
     }
 
     // ---------- for Nova ----------

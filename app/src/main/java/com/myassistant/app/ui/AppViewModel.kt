@@ -240,23 +240,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         notice = null
         attachments.clear()
+        // Busy right away (before the work starts), so a second tap can't start a second answer on the same chat.
+        busy = true
         job = viewModelScope.launch {
-            busy = true
-            val userMsg = if (files.isEmpty()) ChatMessage(role = Role.USER, text = t) else {
-                val A = com.myassistant.app.core.Attachments
-                val pics = withContext(Dispatchers.IO) { A.images(getApplication(), files) }
-                val forModel = withContext(Dispatchers.IO) { A.forModel(t, files) }
-                ChatMessage(
-                    role = Role.USER, text = forModel,
-                    raw = buildMap {
-                        put(com.myassistant.app.core.SHOWN_KEY, t)
-                        put(com.myassistant.app.core.FILES_KEY, A.filesJson(files))
-                        if (pics.isNotEmpty()) put(com.myassistant.app.core.IMAGES_KEY, org.json.JSONArray(pics.map { it.absolutePath }).toString())
-                    },
-                )
-            }
-            messages += userMsg
             try {
+                val userMsg = if (files.isEmpty()) ChatMessage(role = Role.USER, text = t) else {
+                    val A = com.myassistant.app.core.Attachments
+                    val pics = withContext(Dispatchers.IO) { A.images(getApplication(), files) }
+                    val forModel = withContext(Dispatchers.IO) { A.forModel(t, files) }
+                    ChatMessage(
+                        role = Role.USER, text = forModel,
+                        raw = buildMap {
+                            put(com.myassistant.app.core.SHOWN_KEY, t)
+                            put(com.myassistant.app.core.FILES_KEY, A.filesJson(files))
+                            if (pics.isNotEmpty()) put(com.myassistant.app.core.IMAGES_KEY, org.json.JSONArray(pics.map { it.absolutePath }).toString())
+                        },
+                    )
+                }
+                messages += userMsg
                 val convId = mainId()
                 persist(convId, userMsg)
                 runAgent(convId)
@@ -333,8 +334,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val name = q.tool ?: return
         if (busy) { notice = "نوفا لسه شغال على اللي قبلها"; return }
         val tool = graph.tools[name] ?: run { notice = "«${q.label}» مش متاح (الموديول بتاعه مقفول؟)"; return }
+        busy = true
         job = viewModelScope.launch {
-            busy = true
             streaming = ""
             com.myassistant.app.agent.AgentStatus.start()
             com.myassistant.app.agent.AgentStatus.set(q.label + "…")
@@ -366,8 +367,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         if (busy) return
         val last = messages.lastOrNull { it.role == Role.USER } ?: return
         error = null
+        busy = true
         job = viewModelScope.launch {
-            val convId = mainId()
+            val convId = try { mainId() } catch (e: Throwable) { busy = false; throw e }
             val again = last.copy(id = java.util.UUID.randomUUID().toString(), createdAt = System.currentTimeMillis())
             messages += again
             persist(convId, again)

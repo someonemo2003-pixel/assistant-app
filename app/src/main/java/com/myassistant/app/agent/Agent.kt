@@ -196,7 +196,8 @@ class Agent(
                 return
             }
             if (reply.toolCalls.any { tools[it.name]?.group == "screen" }) usedScreen = true
-            if (reply.toolCalls.any { it.name.startsWith("web_") && it.name != "web_search" }) usedWeb = true
+            // Browser work goes through Edge now (edge_*); web_search alone isn't browsing.
+            if (reply.toolCalls.any { (it.name.startsWith("web_") || it.name.startsWith("edge_")) && it.name != "web_search" }) usedWeb = true
 
             for (call in reply.toolCalls) {
                 if (call.name == FIND_TOOLS.name) {

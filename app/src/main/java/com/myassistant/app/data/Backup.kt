@@ -70,6 +70,10 @@ object Backup {
         val allowedPrefs = prefs.map { "$it.xml" }.toSet() - neverReplace
         val prefsDir = File(ctx.applicationInfo.dataDir, "shared_prefs")
         var count = 0
+        // Everything is read into ".restore" files first and only swapped in at the end, all at once, right before the
+        // app restarts: a broken or half-read file never replaces data, and the window where Nova could write to a
+        // database being replaced is as short as possible.
+        val staged = mutableListOf<Pair<File, File>>()
         ctx.contentResolver.openInputStream(source)?.use { input ->
             ZipInputStream(input).use { zip ->
                 while (true) {
@@ -95,11 +99,7 @@ object Backup {
                         target.parentFile?.mkdirs()
                         val tmp = File(target.path + ".restore")
                         tmp.outputStream().use { zip.copyTo(it) }
-                        File(target.path + "-wal").delete()
-                        File(target.path + "-shm").delete()
-                        if (!tmp.renameTo(target)) {
-                            target.delete(); tmp.renameTo(target)
-                        }
+                        staged += tmp to target
                         count++
                     }
                     zip.closeEntry()
@@ -107,6 +107,13 @@ object Backup {
             }
         } ?: error("Cannot read the file")
         if (count == 0) error("This file is not an assistant backup")
+        for ((tmp, target) in staged) {
+            File(target.path + "-wal").delete()
+            File(target.path + "-shm").delete()
+            if (!tmp.renameTo(target)) {
+                target.delete(); tmp.renameTo(target)
+            }
+        }
         return count
     }
 

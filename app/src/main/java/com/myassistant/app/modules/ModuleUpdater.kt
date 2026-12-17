@@ -98,8 +98,15 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
         ModuleScript(id, File(tmp, "main.js").readText()) { _, _, _ -> "{}" } // must at least compile
         val cur = File(root, "current")
         val prev = File(root, "prev")
-        if (cur.exists()) { prev.deleteRecursively(); cur.renameTo(prev) }
-        tmp.renameTo(cur)
+        if (cur.exists()) {
+            prev.deleteRecursively()
+            check(cur.renameTo(prev)) { "couldn't move the old version of $id aside" }
+        }
+        // If the new one can't take its place, the old one goes back: a module never ends up with no current version.
+        if (!tmp.renameTo(cur)) {
+            if (prev.exists() && !cur.exists()) prev.renameTo(cur)
+            error("couldn't install $id")
+        }
     }
 
     private fun installExtension(e: JSONObject) {
@@ -119,7 +126,7 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
         require(JSONObject(File(tmp, "manifest.json").readText()).optString("version") == version) { "version mismatch" }
         val cur = com.myassistant.app.control.EdgeExtension.downloadedDir(context)
         cur.deleteRecursively()
-        tmp.renameTo(cur)
+        check(tmp.renameTo(cur)) { "couldn't put the new extension in place" }
         com.myassistant.app.control.EdgeUpdater.markPending(context, version)
     }
 
@@ -132,7 +139,9 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
         installedVersion(id)?.let { prefs.edit().putString("bad_$id", it).apply() }
         val swap = File(root, "swap")
         swap.deleteRecursively()
-        cur.renameTo(swap); prev.renameTo(cur); swap.deleteRecursively()
+        if (!cur.renameTo(swap)) return false
+        if (!prev.renameTo(cur)) { swap.renameTo(cur); return false }
+        swap.deleteRecursively()
         host.reload()
         return true
     }

@@ -21,42 +21,6 @@ class BlockAppTool : Tool {
         DeviceOwner.block(ctx.app, args.str("app"), args.str("package").ifBlank { null })
 }
 
-class AllowAppForTool : Tool {
-    override val name = "allow_app_for"
-    override val title = "سماح مؤقت لبرنامج"
-    override val description =
-        "Temporarily allow a BLOCKED app (e.g. Instagram for photos while travelling) for 1-24 hours. The block stays and " +
-            "comes back by itself when the time ends (the app gets removed again). Use only when the user asks for it. If the user " +
-            "gives no duration, ask how many hours. If it answers REFUSED (the user locked allowing), never look for another way to open the app."
-    override val parameters = Schema.obj(
-        "app" to Schema.string("App name as the user said it, e.g. انستا"),
-        "hours" to Schema.string("Hours to allow, 1-24"),
-        required = listOf("app", "hours"),
-    )
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val h = args.str("hours").filter { it.isDigit() }.toIntOrNull() ?: return "How many hours? (1-24)"
-        return DeviceOwner.allowFor(ctx.app, args.str("app"), h)
-    }
-}
-
-class LockAllowancesTool : Tool {
-    override val name = "lock_app_allowances"
-    override val title = "قفل السماح المؤقت"
-    override val description =
-        "The user locks THEMSELVES out of temporarily allowing blocked apps (allow_app_for) for some days, e.g. to fight " +
-            "phone addiction. Apps allowed right now get blocked again immediately. It can only be extended later: there is NO " +
-            "way to undo or shorten it, so say that plainly before confirming. If the user gives no duration, ask how many days."
-    override val parameters = Schema.obj(
-        "days" to Schema.string("Days to lock, 1-365"),
-        required = listOf("days"),
-    )
-    override val requiresConfirmation = true
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val d = args.str("days").filter { it.isDigit() }.toIntOrNull() ?: return "How many days? (1-365)"
-        return DeviceOwner.lockAllowances(ctx.app, d)
-    }
-}
-
 class ListBlockedTool : Tool {
     override val name = "list_blocked_apps"
     override val title = "البرامج الممنوعة"

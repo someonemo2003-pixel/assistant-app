@@ -39,6 +39,9 @@ object Attachments {
     fun dir(ctx: Context) = File(ctx.filesDir, "attachments").apply { mkdirs() }
     fun reportsDir(ctx: Context) = File(ctx.getExternalFilesDir(null) ?: ctx.filesDir, "reports").apply { mkdirs() }
 
+    /** Files only Nova can read (diagnosis files): inside the app, shared only when the user taps «شارك». */
+    fun privateDir(ctx: Context) = File(ctx.filesDir, "private").apply { mkdirs() }
+
     /** Copies a picked file into the app. */
     fun import(ctx: Context, uri: Uri): Attachment {
         val r = ctx.contentResolver

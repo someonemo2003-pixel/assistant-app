@@ -58,8 +58,8 @@ class NovaDiagnosisTool : Tool {
     override val title = "تشخيص نوفا"
     override val description =
         "Make a diagnosis file of the whole of Nova (recent tasks with brains, tools, failures and times; auto-reply log; " +
-            "modules and their errors; providers without keys; permissions; Termux; Edge link; protection) in Downloads/Nova, " +
-            "for the user to send to the developer (Claude) to analyse. Tell the user the file name."
+            "modules and their errors; providers without keys; permissions; Termux; Edge link; protection), kept inside Nova and " +
+            "shown in the chat, for the user to share with the developer (Claude) to analyse."
     override val parameters = Schema.obj()
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val app = ctx.app
@@ -91,9 +91,9 @@ class NovaDiagnosisTool : Tool {
             .put("autoReplyLog", JSONArray(runCatching { com.myassistant.app.control.AutoReply.log(app).takeLast(60) }.getOrDefault(emptyList())))
             .put("tasks", TaskLog.recent(app, 150))
         val fileName = "nova-diagnosis-${NovaFiles.stamp()}.json"
-        val where = NovaFiles.saveToDownloads(app, fileName, r.toString(2).toByteArray())
-        val local = java.io.File(com.myassistant.app.core.Attachments.reportsDir(app), fileName).apply { writeText(r.toString(2)) }
-        "Saved $where.\n${com.myassistant.app.core.FILE_MARK}${local.absolutePath}\nTell the user (Arabic): ملف التشخيص جاهز تحت (وكمان في التنزيلات ← Nova)، دوس «شارك» وابعته لـ Claude يحلله."
+        // Inside the app only: other apps can't read it; the user shares it from the file card in the chat.
+        val local = java.io.File(com.myassistant.app.core.Attachments.privateDir(app), fileName).apply { writeText(r.toString(2)) }
+        "Saved.\n${com.myassistant.app.core.FILE_MARK}${local.absolutePath}\nTell the user (Arabic): ملف التشخيص جاهز تحت، متحفظ جوه نوفا بس. دوس «شارك» وابعته لـ Claude يحلله."
     }
 }
 
