@@ -378,7 +378,6 @@ val QUICK_ACTIONS = listOf(
     QuickAction("strict", "🔒", "الوضع الحازم"),
     QuickAction("watch", "🎬", "أتفرج على إيه", tool = "watch_suggestions"),
     QuickAction("diag", "🩺", "تشخيص نوفا (ملف)", ask = "اعمل تشخيص لنوفا"),
-    QuickAction("backup", "💾", "نسخة احتياطية", command = "/backup"),
     QuickAction("update", "⬇️", "شوف فيه تحديث لنوفا", command = "/update"),
     QuickAction("telegram", "🛡️", "حماية تليجرام", command = "/telegram"),
     QuickAction("health", "💚", "الصحة (الأكل والنوم)", command = "/health"),
