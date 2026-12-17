@@ -10,8 +10,6 @@ sealed interface LocalIntent {
     data class Timer(val seconds: Int) : LocalIntent
     data class OpenApp(val names: List<String>) : LocalIntent
     data class Remember(val fact: String) : LocalIntent
-    data class Steps(val period: String) : LocalIntent
-    data class Walk(val start: Boolean) : LocalIntent
     /** Where the user went on a day (places log). */
     data class Places(val day: String) : LocalIntent
     /** "صليت العصر" — prayer may be null (= the current one). */
@@ -87,12 +85,6 @@ object FastParser {
 
         // Health & places
         val day = if ("امبارح" in words || "امس" in words) "yesterday" else "today"
-        if (words.any { it.startsWith("خطو") } && words.any { it in setOf("كام", "كم", "عدد", "قد") }) {
-            return LocalIntent.Steps(if ("الاسبوع" in words || "اسبوع" in words) "week" else day)
-        }
-        val aboutWalk = words.any { it == "المشي" || it == "مشي" || it == "تتبع" || it == "المشوار" }
-        if (aboutWalk && words.any { it in setOf("ابدا", "ابدء", "شغل", "start") }) return LocalIntent.Walk(true)
-        if (aboutWalk && words.any { it in setOf("وقف", "اقفل", "خلص", "stop", "انهي") }) return LocalIntent.Walk(false)
         val startsWithOpen = words.firstOrNull()?.let { it in openWords } == true
         if ("مشيت فين" in t || "رحت فين" in t || "روحت فين" in t || "كنت فين" in t || t == "انا فين" || "انا فين دلوقتي" in t ||
             (!startsWithOpen && words.any { it == "خريطه" || it == "الخريطه" || it == "خريطتي" })

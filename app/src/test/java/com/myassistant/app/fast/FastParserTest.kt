@@ -48,10 +48,6 @@ class FastParserTest {
     }
 
     @Test fun health() {
-        assertEquals(LocalIntent.Steps("today"), p("مشيت كام خطوة النهارده؟"))
-        assertEquals(LocalIntent.Steps("yesterday"), p("مشيت كام خطوة امبارح"))
-        assertEquals(LocalIntent.Walk(true), p("ابدأ تتبع المشي"))
-        assertEquals(LocalIntent.Walk(false), p("وقف المشي"))
         assertEquals(LocalIntent.Places("today"), p("وريني أنا مشيت فين النهارده"))
         assertEquals(LocalIntent.Places("yesterday"), p("ارسملي الخريطة بتاعة امبارح"))
         assertEquals(LocalIntent.SavePlace("الجامعة"), p("سجل المكان ده باسم الجامعة"))
