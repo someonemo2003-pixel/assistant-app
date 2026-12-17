@@ -346,6 +346,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/permissions" -> screen = Screen.Permissions
             "/telegram" -> screen = Screen.TelegramShield
             "/health" -> openPage("health")
+            "/adb" -> notice = com.myassistant.app.admin.BankPause.openAdb(getApplication())
             "/bank" -> {
                 notice = null
                 messages += ChatMessage(role = Role.ASSISTANT, text = com.myassistant.app.admin.BankPause.setup(getApplication()), providerName = "🏦 البنوك")

@@ -41,6 +41,8 @@ object BankPause {
     private const val MAX_PAUSE_MS = 30 * 60_000L
     /** How long another app must stay in front before the protection comes back (copying an SMS code and back is fine). */
     private const val LEAVE_GRACE_MS = 8_000L
+    /** On the home screen / recents: longer, so a bank app that showed its error can be closed and opened again. */
+    private const val HOME_GRACE_MS = 25_000L
     private const val ADB_WINDOW_MIN = 20L
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("bank_pause", Context.MODE_PRIVATE)
@@ -118,17 +120,34 @@ object BankPause {
         val screenOff = runCatching { !ctx.getSystemService(android.os.PowerManager::class.java).isInteractive }.getOrDefault(false)
         if (!away && !screenOff) { leftAt[0] = 0; return false }
         if (leftAt[0] == 0L) leftAt[0] = now
-        if (now - leftAt[0] >= LEAVE_GRACE_MS) { resume(ctx); return true }
+        val home = fg != null && (fg.contains("launcher") || fg == homePackage(ctx))
+        if (now - leftAt[0] >= (if (home && !screenOff) HOME_GRACE_MS else LEAVE_GRACE_MS)) { resume(ctx); return true }
         return false
     }
 
+    private fun homePackage(ctx: Context): String? = runCatching {
+        ctx.packageManager.resolveActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), 0)?.activityInfo?.packageName
+    }.getOrNull()
+
+    /** /adb: opens USB / wireless debugging for [ADB_WINDOW_MIN] minutes (the owner's own laptop), then it locks again. */
+    fun openAdb(ctx: Context): String {
+        if (!DeviceOwner.isOwner(ctx)) return "نوفا مش مدير الجهاز على الموبايل ده."
+        prefs(ctx).edit().putLong("adb_until", System.currentTimeMillis() + ADB_WINDOW_MIN * 60_000).putBoolean("adb_manual", true).apply()
+        val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
+        runCatching { dpm.clearUserRestriction(DeviceOwner.admin(ctx), "no_debugging_features") }
+        RelockWorker.schedule(ctx, ADB_WINDOW_MIN + 1)
+        return "خيارات المطوّر والـ USB debugging مفتوحين لمدة $ADB_WINDOW_MIN دقيقة، وبعدها بيتقفلوا لوحدهم."
+    }
+
     // ---------- one-time setup (the adb grant) ----------
+
+    fun manualAdb(ctx: Context) = prefs(ctx).getBoolean("adb_manual", false)
 
     fun adbOpenUntil(ctx: Context): Long = prefs(ctx).getLong("adb_until", 0).takeIf { it > System.currentTimeMillis() } ?: 0
 
     /** Closes debugging again (the grant is in, or the window ran out). */
     fun closeAdb(ctx: Context) {
-        prefs(ctx).edit().remove("adb_until").apply()
+        prefs(ctx).edit().remove("adb_until").remove("adb_manual").apply()
         if (!DeviceOwner.isOwner(ctx)) return
         val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
         runCatching { dpm.addUserRestriction(DeviceOwner.admin(ctx), "no_debugging_features") }
@@ -137,7 +156,7 @@ object BankPause {
     /** /bank: ready, or opens debugging for a few minutes and says how to give the permission. */
     fun setup(ctx: Context): String {
         if (canToggle(ctx)) {
-            closeAdb(ctx)
+            if (!manualAdb(ctx)) closeAdb(ctx)
             return "✅ جاهز: أول ما تفتح تطبيق بنك (إنستاباي، المشرق …) نوفا بتوقف خدمة إمكانية الوصول، وبترجعها لوحدها " +
                 "بعد ما تخرج منه بـ٨ ثواني (أو بعد نص ساعة بالكتير). لو البنك طلّع رسالة الخطأ، اقفله خالص وافتحه تاني."
         }
@@ -195,7 +214,7 @@ class BankPauseService : Service() {
                     Thread.sleep(1000)
                     val paused = BankPause.pausedSince(this) > 0
                     // Debugging window: closed as soon as the grant is in, or when it runs out.
-                    if (BankPause.canToggle(this) && BankPause.adbOpenUntil(this) > 0) BankPause.closeAdb(this)
+                    if (BankPause.canToggle(this) && BankPause.adbOpenUntil(this) > 0 && !BankPause.manualAdb(this)) BankPause.closeAdb(this)
                     if (!paused && BankPause.adbOpenUntil(this) == 0L) {
                         if (prefsHasAdb()) BankPause.closeAdb(this)
                         break

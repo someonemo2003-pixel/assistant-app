@@ -675,7 +675,12 @@ class ScreenService : AccessibilityService() {
         if (!com.myassistant.app.admin.BankPause.canToggle(this)) return false
         val pkg = event.packageName?.toString() ?: return false
         if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && com.myassistant.app.admin.BankPause.isBank(pkg)) {
-            com.myassistant.app.admin.BankPause.pause(applicationContext, pkg)
+            // Seen only once the bank app is already up: it may have caught the service in time (Mashreq checks as it
+            // starts). The pause stays on a bit longer on the home screen, so closing it and opening it again works.
+            if (com.myassistant.app.admin.BankPause.pausedSince(this) == 0L) {
+                com.myassistant.app.admin.BankPause.pause(applicationContext, pkg)
+                toast("لو البنك طلّع رسالة خطأ: اقفله وافتحه تاني على طول")
+            }
             return true
         }
         if (event.eventType != AccessibilityEvent.TYPE_VIEW_CLICKED) return false
@@ -691,7 +696,7 @@ class ScreenService : AccessibilityService() {
         }
         if (bankLabels.isEmpty()) return false
         val label = (event.text.joinToString(" ") + " " + (event.contentDescription ?: "")).trim().lowercase()
-        if (label.isEmpty() || bankLabels.none { label == it || label.startsWith("$it ") || label.startsWith(it) && label.length <= it.length + 3 }) return false
+        if (label.length < 3 || bankLabels.none { label.contains(it) || (label.length >= 4 && it.contains(label)) }) return false
         com.myassistant.app.admin.BankPause.pause(applicationContext, pkg)
         return true
     }
