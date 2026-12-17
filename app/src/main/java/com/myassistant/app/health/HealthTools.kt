@@ -108,28 +108,3 @@ class PlacesTool : Tool {
     }
 }
 
-class NavigateTool : Tool {
-    override val name = "navigate"
-    override val title = "الطريق"
-    override val description =
-        "Open Google Maps with the way to a place from where the user is now (a name or address, e.g. 'Cairo Festival City' " +
-            "or a saved place's address). start=true begins turn-by-turn navigation right away."
-    override val parameters = Schema.obj(
-        "destination" to Schema.string("Place name or address"),
-        "mode" to Schema.string("driving | walking | transit | bicycling | two-wheeler (default driving)"),
-        "start" to Schema.string("'true' to start navigation now, else just show the route"),
-        required = listOf("destination"),
-    )
-    override val learnable = true
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val dest = args.str("destination").ifBlank { return "Missing destination" }
-        // A saved place ("البيت") → its coordinates.
-        val saved = withContext(Dispatchers.IO) {
-            com.myassistant.app.reminders.ReminderStore.get(ctx.app).places().firstOrNull { it.name.equals(dest.trim(), true) }
-        }
-        val target = saved?.let { String.format(Locale.US, "%.6f,%.6f", it.lat, it.lng) } ?: dest
-        val ok = GoogleMaps.directions(ctx.app, target, args.str("mode").ifBlank { "driving" }, args.str("start") == "true")
-        return if (ok) "Opened Google Maps to $dest" else "Couldn't open Google Maps"
-    }
-}
