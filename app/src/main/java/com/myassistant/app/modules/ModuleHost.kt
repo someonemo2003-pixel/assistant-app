@@ -68,8 +68,8 @@ class ModuleHost(
     /** Installed modules, for the /modules screen. */
     val list: StateFlow<List<Info>> = _list.asStateFlow()
 
-    /** Modules that can't be switched off (the shared block list is part of the protection). */
-    private val REQUIRED = setOf("blocklist", "tgshield")
+    /** Modules that can't be switched off (the shared block list and the strict mode are part of the protection). */
+    private val REQUIRED = setOf("blocklist", "tgshield", "strict")
 
     fun enabled(id: String) = id in REQUIRED || prefs.getBoolean("on_$id", true)
 
