@@ -12,7 +12,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * A weekly record of the protection, kept inside Nova and sent only inside the diagnosis file (the user shares it
- * himself): how many porn searches Nova caught, how many 18+ things were removed from Telegram, and how
+ * himself): how many times strict mode started by itself, how many 18+ things were removed from Telegram, and how
  * many times the Telegram shield was unlinked. No words, sites or names. The last 12 weeks are kept.
  */
 object WeeklyReport {
@@ -30,7 +30,7 @@ object WeeklyReport {
         val (a, t, r) = counters(ctx)
         return JSONObject()
             .put("from", p.getLong("week_start", now)).put("to", now)
-            .put("adult_caught", a - p.getInt("base_adult", a))
+            .put("strict_by_itself", a - p.getInt("base_adult", a))
             .put("telegram_removed", t - p.getInt("base_tg", t))
             .put("telegram_unlinked", r - p.getInt("base_revoked", r))
             .put("protection_on", com.myassistant.app.admin.ProtectionLock.isOn(ctx))

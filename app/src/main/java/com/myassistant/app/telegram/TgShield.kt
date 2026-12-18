@@ -228,7 +228,7 @@ object TgShield {
 
     /**
      * Checks one chat; leaves it (or blocks the bot) if it's 18+. Returns its title when it acted. A live hit (just
-     * joined / just marked) is counted for the weekly record.
+     * joined / just marked) also starts the strict mode: that's the weak moment.
      */
     private suspend fun checkChat(id: Long, live: Boolean, force: Boolean = false): String? {
         val now = System.currentTimeMillis()

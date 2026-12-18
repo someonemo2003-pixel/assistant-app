@@ -121,7 +121,7 @@ object BrowserBridge {
             "POST" to "/visits" -> visits(json)
             "POST" to "/update" -> updateRequest(json)
             "POST" to "/alert" -> {
-                // The extension saw a porn site or search: counted for the weekly record.
+                // The extension saw a porn site or search: strict mode (the user asked for it).
                 if (json.optString("why") == "adult") com.myassistant.app.focus.AdultTrigger.fire(app, "edge")
                 JSONObject().put("ok", true)
             }

@@ -29,7 +29,9 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
+    <!-- The Quran mp3s in the strict mode's player. -->
     <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+    <!-- Turning Bluetooth on for the headset from the strict mode (device owner may). -->
     <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
     <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
@@ -178,6 +180,14 @@
             </intent-filter>
         </receiver>
 
+        <activity
+            android:name=".focus.StrictLockActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:lockTaskMode="if_whitelisted"
+            android:taskAffinity="com.myassistant.app.strict"
+            android:theme="@style/Theme.Assistant" />
 
         <activity
             android:name=".prayer.PrayerLockActivity"
