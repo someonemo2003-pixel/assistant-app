@@ -38,10 +38,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.myassistant.app.admin.DeviceOwner
-import com.myassistant.app.tools.Schema
-import com.myassistant.app.tools.Tool
-import com.myassistant.app.tools.ToolContext
-import com.myassistant.app.tools.int
 import kotlinx.coroutines.delay
 import org.json.JSONObject
 

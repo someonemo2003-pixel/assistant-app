@@ -45,20 +45,6 @@ object BrowserPolicy {
     /** Ad blocker for the whole phone: the device's Private DNS set to AdGuard's public ad-blocking DNS. */
     const val AD_DNS = "dns.adguard-dns.com"
 
-    /** Ad and tracker hosts Nova's own browser never loads (also covered by the DNS when it's on). */
-    val AD_HOSTS = listOf(
-        "doubleclick.net", "googlesyndication.com", "googleadservices.com", "adservice.google.com", "googletagservices.com",
-        "adnxs.com", "taboola.com", "outbrain.com", "criteo.com", "criteo.net", "pubmatic.com", "rubiconproject.com",
-        "amazon-adsystem.com", "adsrvr.org", "openx.net", "smartadserver.com", "moatads.com", "scorecardresearch.com",
-        "popads.net", "popcash.net", "propellerads.com", "mgid.com", "exoclick.com", "adsterra.com", "onclickads.net",
-        "applovin.com", "unityads.unity3d.com", "adcolony.com", "inmobi.com", "yieldmo.com", "media.net",
-    )
-
-    fun isAdHost(host: String): Boolean {
-        val h = host.lowercase()
-        return AD_HOSTS.any { h == it || h.endsWith(".$it") }
-    }
-
     /** Applies the phone-wide ad blocker (Android 10+, device owner). Runs off the main thread; result saved for the UI. */
     fun applyAdBlock(ctx: Context) {
         val app = ctx.applicationContext

@@ -149,8 +149,6 @@ class ModuleHost(
         runCatching { l.script(bridge).invoke(fn, argsJson) }.getOrElse { JSONObject().put("error", it.message).toString() }
     }
 
-    fun withPage(): List<String> = loaded.values.filter { it.manifest.page != null && enabled(it.manifest.id) }.map { it.manifest.id }
-
     /** The few status lines a module shows on top of its settings page (null if it has none). */
     suspend fun status(id: String): String? = withContext(Dispatchers.IO) {
         val l = loaded[id] ?: return@withContext null

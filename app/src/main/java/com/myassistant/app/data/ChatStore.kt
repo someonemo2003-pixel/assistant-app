@@ -211,10 +211,6 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
             buildList { while (c.moveToNext()) add(Conversation(c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3) == 1)) }
         }
 
-    fun markExtracted(convId: Long) {
-        writableDatabase.execSQL("UPDATE conversations SET extracted = 1 WHERE id = ?", arrayOf<Any>(convId))
-    }
-
     /** Full-text search across all past chats (user and assistant messages). */
     fun search(query: String, limit: Int = 8, excludeConv: Long? = null, before: Long? = null): List<ChatHit> {
         val terms = ArabicText.terms(query)

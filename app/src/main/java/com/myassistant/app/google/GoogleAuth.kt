@@ -63,5 +63,4 @@ object GoogleAuth {
         is Auth.Failed -> throw java.io.IOException(a.why)
     }
 
-    fun setAccount(ctx: Context, s: Service, email: String) = prefs(ctx, s).edit().putString("account", email).apply()
 }

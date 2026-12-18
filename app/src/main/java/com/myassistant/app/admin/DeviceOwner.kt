@@ -52,8 +52,6 @@ object DeviceOwner {
 
     // ---------- temporary allow (the block itself stays; it comes back on its own) ----------
 
-    const val MAX_ALLOW_HOURS = 24
-
     private fun allowKey(b: BlockedApp) = b.pkg ?: ("name:" + b.name.lowercase())
 
     /** Until when each blocked app is allowed (epoch ms); expired entries are dropped. */
@@ -61,15 +59,6 @@ object DeviceOwner {
         // No allowing at all any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
         if (prefs(ctx).contains("allow")) prefs(ctx).edit().remove("allow").apply()
         return emptyMap()
-    }
-
-    @Suppress("unused")
-    private fun oldAllowances(ctx: Context): Map<String, Long> {
-        val now = System.currentTimeMillis()
-        return prefs(ctx).getStringSet("allow", emptySet()).orEmpty().mapNotNull {
-            val p = it.split('\u0001'); val until = p.getOrNull(1)?.toLongOrNull() ?: return@mapNotNull null
-            if (until > now) p[0] to until else null
-        }.toMap()
     }
 
     fun isAllowedNow(ctx: Context, b: BlockedApp) = allowances(ctx).containsKey(allowKey(b))
@@ -81,55 +70,6 @@ object DeviceOwner {
     /** Until when temporary allowing is locked (the user locked themselves out of it); 0 = not locked. */
     fun allowLockedUntil(ctx: Context): Long =
         prefs(ctx).getLong("allow_lock_until", 0).takeIf { it > System.currentTimeMillis() } ?: 0
-
-    /**
-     * Locks temporary allowing for [days]: no app can be allowed until then, and any allowed now is blocked again.
-     * It can only be made longer — there is deliberately no way to undo or shorten it.
-     */
-    fun lockAllowances(ctx: Context, days: Int): String {
-        val now = System.currentTimeMillis()
-        val wanted = now + days.coerceIn(1, 365) * 86_400_000L
-        val until = maxOf(wanted, allowLockedUntil(ctx))
-        prefs(ctx).edit().putLong("allow_lock_until", until).remove("allow").apply()
-        runCatching { enforce(ctx) }
-        val at = java.text.SimpleDateFormat("EEEE d MMMM، h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
-        val longer = if (until > wanted) " (كان مقفول لمدة أطول، فسبته زي ما هو)" else ""
-        return "Locked. Tell the user: السماح المؤقت مقفول لحد $at$longer. أي برنامج كان مسموح اتقفل تاني دلوقتي، " +
-            "ومحدش يقدر يلغي القفل ده أو يقصّره لحد ما المدة تخلص."
-    }
-
-    /** Allows a blocked app for some hours (max 24); after that it is removed again automatically. */
-    fun allowFor(ctx: Context, nameOrPkg: String, hours: Int): String {
-        if (nameOrPkg.isNotEmpty() || hours >= 0) return "REFUSED: blocked apps can't be allowed at all on this phone, not even for an hour. " +
-            "Tell the user kindly in one line, and don't suggest any other way to open the app."
-        allowLockedUntil(ctx).takeIf { it > 0 }?.let { until ->
-            val at = java.text.SimpleDateFormat("EEEE d MMMM، h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
-            return "REFUSED: the user locked temporary allowing until $at (their own choice, it can't be undone). " +
-                "Tell them kindly in one line, and don't suggest any other way to open the app."
-        }
-        val q = nameOrPkg.trim()
-        val pkg = knownPkg(q) ?: findInstalled(ctx, q)?.second ?: q.takeIf { it.contains('.') }
-        val list = blocked(ctx)
-        val hits = list.filter { b ->
-            (pkg != null && b.pkg == pkg) || b.name.equals(q, true) || norm(b.name) == norm(q) ||
-                (b.pkg != null && KNOWN[b.pkg]?.any { norm(it) == norm(q) } == true)
-        }
-        if (hits.isEmpty()) return "$q مش ممنوع أصلًا"
-        if (hits.any { isMandatory(ctx, it) }) return "REFUSED: social apps, reels, short videos and live streaming are blocked for good on this phone " +
-            "and can't be allowed even for a while. Tell the user kindly in one line, and don't suggest any other way to open it."
-        val h = hours.coerceIn(1, MAX_ALLOW_HOURS)
-        val until = System.currentTimeMillis() + h * 3_600_000L
-        val keep = allowances(ctx).filterKeys { k -> hits.none { allowKey(it) == k } }
-        val all = keep + hits.associate { allowKey(it) to until }
-        prefs(ctx).edit().putStringSet("allow", all.map { it.key + '\u0001' + it.value }.toSet()).apply()
-        if (isOwner(ctx)) hits.mapNotNull { it.pkg }.forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, false) } }
-        RelockWorker.schedule(ctx, h * 60L + 1)
-        val at = java.text.SimpleDateFormat("h:mm a", java.util.Locale("ar")).format(java.util.Date(until))
-        val name = hits.first().name
-        val installedNow = hits.mapNotNull { it.pkg }.any { installed(ctx, it) }
-        return "$name مسموح لمدة $h ساعة (لحد $at)، وبعدها هيتمنع ويتشال تاني لوحده." +
-            if (!installedNow) " نزّله من المتجر دلوقتي." else ""
-    }
 
     /** Finds an installed app by its name or package. */
     fun findInstalled(ctx: Context, query: String): Pair<String, String>? {
@@ -555,11 +495,6 @@ object DeviceOwner {
         ctx.packageManager.queryIntentActivities(i, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.toSet()
     }.getOrDefault(emptySet())
 
-    private fun isSystemApp(ctx: Context, pkg: String) = runCatching {
-        val f = ctx.packageManager.getApplicationInfo(pkg, 0).flags
-        f and android.content.pm.ApplicationInfo.FLAG_SYSTEM != 0 || f and android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP != 0
-    }.getOrDefault(true)
-
     /** Any browser but Edge Canary — the phone's own built-in browser too (it gets hidden; system apps can't be removed). */
     fun isForbiddenBrowser(ctx: Context, pkg: String): Boolean =
         pkg != ctx.packageName && pkg !in ALLOWED_BROWSERS && pkg != "android" &&
@@ -696,29 +631,6 @@ object DeviceOwner {
     // ---------- notifications of other apps ----------
 
     fun mutedApps(ctx: Context): Set<String> = prefs(ctx).getStringSet("muted", emptySet()).orEmpty()
-
-    /**
-     * Turns an app's notifications off (or back on) without opening Settings. As device owner on Android 13+ this
-     * takes away the app's notification permission (silent, survives reboots); otherwise Nova's notification
-     * reader removes them as they arrive.
-     */
-    fun muteNotifications(ctx: Context, pkg: String, mute: Boolean): String {
-        val set = mutedApps(ctx).toMutableSet().apply { if (mute) add(pkg) else remove(pkg) }
-        prefs(ctx).edit().putStringSet("muted", set).apply()
-        var system = false
-        if (isOwner(ctx) && Build.VERSION.SDK_INT >= 33) {
-            system = runCatching {
-                dpm(ctx).setPermissionGrantState(
-                    admin(ctx), pkg, android.Manifest.permission.POST_NOTIFICATIONS,
-                    if (mute) DevicePolicyManager.PERMISSION_GRANT_STATE_DENIED else DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED,
-                )
-            }.getOrDefault(false)
-            if (!mute && system) runCatching {
-                dpm(ctx).setPermissionGrantState(admin(ctx), pkg, android.Manifest.permission.POST_NOTIFICATIONS, DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT)
-            }
-        }
-        return if (system) "system" else "listener"
-    }
 
     fun lockNow(ctx: Context) = runCatching { dpm(ctx).lockNow() }.isSuccess
 

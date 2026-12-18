@@ -5,7 +5,6 @@ import com.myassistant.app.tools.OpenAppTool
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
-import com.myassistant.app.tools.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
