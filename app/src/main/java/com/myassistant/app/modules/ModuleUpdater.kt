@@ -115,7 +115,7 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
         if (have.isNotBlank() && !ModuleManifest.newer(version, have)) return
         val files = e.getJSONObject("files")
         require(files.has("manifest.json") && files.has("background.js")) { "incomplete extension" }
-        val root = com.myassistant.app.control.EdgeExtension.downloadedDir(context).parentFile!!
+        val root = com.myassistant.app.control.EdgeExtension.downloadedDir(context).parentFile ?: error("no extension folder")
         val tmp = File(root, "tmp").apply { deleteRecursively(); mkdirs() }
         for (name in files.keys()) {
             require(name.matches(Regex("^[a-zA-Z0-9_.-]{1,60}$")) && !name.startsWith(".")) { "bad file name" }

@@ -48,7 +48,7 @@ object BrowserPolicy {
     /** Applies the phone-wide ad blocker (Android 10+, device owner). Runs off the main thread; result saved for the UI. */
     fun applyAdBlock(ctx: Context) {
         val app = ctx.applicationContext
-        Thread {
+        com.myassistant.app.core.Background.run(app, "مانع الإعلانات") {
             val msg = when {
                 android.os.Build.VERSION.SDK_INT < 29 -> "محتاج أندرويد 10 أو أحدث"
                 !DeviceOwner.isOwner(app) -> "التحكم الكامل مش شغال"
@@ -68,7 +68,7 @@ object BrowserPolicy {
                 }.getOrElse { "ما اشتغلش: ${it.message}" }
             }
             prefs(app).edit().putString("ad_block_status", msg).apply()
-        }.start()
+        }
     }
 
     /** "https://www.TikTok.com/" -> "tiktok.com"; null when it isn't a site. */

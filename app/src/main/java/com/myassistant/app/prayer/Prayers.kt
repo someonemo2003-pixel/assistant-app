@@ -263,8 +263,7 @@ object Prayers {
 class PrayerReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val pending = goAsync()
-        Thread {
-            try {
+        com.myassistant.app.core.Background.finish(ctx, "منبّه الصلاة", pending) {
                 val p = Prayer.of(intent.getStringExtra("p") ?: "")
                 val adhan = intent.getLongExtra("adhan", 0); val end = intent.getLongExtra("end", 0)
                 when (intent.action) {
@@ -273,9 +272,6 @@ class PrayerReceiver : BroadcastReceiver() {
                     Prayers.ACTION_HALF -> if (p != null) Prayers.onHalf(ctx, p, adhan)
                     else -> Prayers.scheduleNext(ctx)
                 }
-            } finally {
-                pending.finish()
-            }
-        }.start()
+        }
     }
 }

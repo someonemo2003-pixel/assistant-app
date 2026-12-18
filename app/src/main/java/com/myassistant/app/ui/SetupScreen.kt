@@ -77,10 +77,11 @@ fun SetupScreen(vm: AppViewModel) {
                 else -> DoneStep(onBack = { go(4) }) {
                     Setup.finish(ctx)
                     runCatching { DeviceOwner.seedDefaults(ctx) }
-                    Thread {
+                    com.myassistant.app.core.Background.run(ctx, "إعداد التحكم الكامل") {
                         runCatching { DeviceOwner.protectSelf(ctx); DeviceOwner.enforce(ctx) }
-                        runCatching { com.myassistant.app.admin.BrowserPolicy.apply(ctx) }
-                    }.start()
+                            .onFailure { com.myassistant.app.update.Reporter.report(ctx, "التحكم الكامل ما اتطبقش في الإعداد", it) }
+                        com.myassistant.app.admin.BrowserPolicy.apply(ctx)
+                    }
                     vm.setupDone = true
                 }
             }

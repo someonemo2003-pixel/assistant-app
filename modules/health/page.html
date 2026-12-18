@@ -49,8 +49,12 @@
 
 <script>
   var FULL = [['light', 'خفيف'], ['full', 'شبعت'], ['heavy', 'زيادة']];
-  function call(fn, args) {
-    try { return JSON.parse(NovaPage.call(fn, JSON.stringify(args || {}))); } catch (e) { return null; }
+  // Asks the module without freezing the page (novaCall); older apps only have the waiting NovaPage.call.
+  function call(fn, args, done) {
+    if (window.novaCall) { window.novaCall(fn, args).then(done, function () { done(null); }); return; }
+    var r = null;
+    try { r = JSON.parse(NovaPage.call(fn, JSON.stringify(args || {}))); } catch (e) {}
+    done(r);
   }
   function btns(el, items, cur, fn) {
     el.innerHTML = '';
@@ -58,7 +62,7 @@
       var b = document.createElement('button');
       b.className = 'opt' + (String(cur) === String(it[0]) ? ' on' : '');
       b.textContent = it[1];
-      b.onclick = function () { render(call(fn, { value: it[0] })); };
+      b.onclick = function () { call(fn, { value: it[0] }, render); };
       el.appendChild(b);
     });
   }
@@ -90,7 +94,7 @@
       return '<div class="cell"><b>' + (x.dot || '·') + '</b>' + (x.meals || '') + '<div>' + x.day.split('-')[1] + '</div></div>';
     }).join('');
   }
-  render(call('page_data'));
+  call('page_data', {}, render);
 </script>
 </body>
 </html>

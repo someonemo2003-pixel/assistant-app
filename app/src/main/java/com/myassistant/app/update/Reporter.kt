@@ -35,7 +35,7 @@ object Reporter {
 
     fun report(ctx: Context, kind: String, details: String) {
         val app = ctx.applicationContext
-        Thread { runCatching { save(app, kind, details) } }.start()
+        com.myassistant.app.core.Background.quiet { save(app, kind, details) }
     }
 
     private fun save(ctx: Context, kind: String, details: String) {
@@ -68,3 +68,9 @@ object Reporter {
 
     fun clear(files: List<File>) = files.forEach { runCatching { it.delete() } }
 }
+
+/**
+ * For the steps that matter (phone control, modules, protection): a failure that was caught is still kept as a
+ * fault for the 3-day report, instead of vanishing. The same fault is kept once a day at most.
+ */
+fun <T> Result<T>.reportTo(ctx: Context, kind: String): Result<T> = onFailure { Reporter.report(ctx, kind, it) }

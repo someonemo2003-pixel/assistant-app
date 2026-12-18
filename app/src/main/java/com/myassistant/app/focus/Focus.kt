@@ -69,7 +69,7 @@ object Focus {
         val hasWindow = minutes(from) != null && minutes(to) != null
         if (!hasWindow && limitMin <= 0) return "محتاج ميعاد (من/لحد بصيغة HH:mm) أو حد دقايق في اليوم"
         val rule = FocusRule(System.currentTimeMillis(), name.ifBlank { "تركيز" }, ok.map { it.second }, ok.map { it.first },
-            if (hasWindow) from!!.trim() else null, if (hasWindow) to!!.trim() else null, limitMin.coerceAtLeast(0))
+            if (hasWindow) from?.trim() else null, if (hasWindow) to?.trim() else null, limitMin.coerceAtLeast(0))
         save(ctx, rules(ctx) + rule)
         apply(ctx)
         return buildString {
@@ -171,6 +171,6 @@ object Focus {
 class FocusReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val p = goAsync()
-        Thread { try { Focus.apply(ctx) } finally { p.finish() } }.start()
+        com.myassistant.app.core.Background.finish(ctx, "التركيز ما اتطبقش", p) { Focus.apply(ctx) }
     }
 }

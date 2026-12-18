@@ -239,10 +239,10 @@ object PlaceTracker {
         if (unlockWatcher == null) {
             val w = object : android.content.BroadcastReceiver() {
                 override fun onReceive(c: Context, i: Intent) {
-                    Thread {
+                    com.myassistant.app.core.Background.run(app, "فتح القفل") {
                         runCatching { com.myassistant.app.prayer.Prayers.onUserPresent(app) }
                         runCatching { com.myassistant.app.reading.Reading.onUnlock(app) }
-                    }.start()
+                    }
                 }
             }
             if (runCatching { ContextCompat.registerReceiver(app, w, android.content.IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED) }.isSuccess)
@@ -285,10 +285,9 @@ class PlaceFixReceiver : android.content.BroadcastReceiver() {
         val loc: Location = intent.getParcelableExtra(LocationManager.KEY_LOCATION_CHANGED) ?: return
         val acc = if (loc.hasAccuracy()) loc.accuracy else 100f
         val done = goAsync()
-        Thread {
-            try { runCatching { PlaceTracker.onFix(app, loc.latitude, loc.longitude, acc, loc.time.takeIf { it > 0 } ?: System.currentTimeMillis()) } }
-            finally { done.finish() }
-        }.start()
+        com.myassistant.app.core.Background.finish(app, "المكان ما اتسجلش", done) {
+            PlaceTracker.onFix(app, loc.latitude, loc.longitude, acc, loc.time.takeIf { it > 0 } ?: System.currentTimeMillis())
+        }
     }
 }
 
@@ -311,10 +310,10 @@ class PlaceService : Service(), LocationListener {
         requestUpdates()
         unlockWatcher = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                Thread {
+                com.myassistant.app.core.Background.run(applicationContext, "فتح القفل") {
                     runCatching { com.myassistant.app.prayer.Prayers.onUserPresent(applicationContext) }
                     runCatching { com.myassistant.app.reading.Reading.onUnlock(applicationContext) }
-                }.start()
+                }
             }
         }
         runCatching { ContextCompat.registerReceiver(this, unlockWatcher, android.content.IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED) }
@@ -351,7 +350,7 @@ class PlaceService : Service(), LocationListener {
     override fun onLocationChanged(loc: Location) {
         if (intervalNow() != currentEvery) handler.post { requestUpdates() } // the rate period changed while asleep
         val acc = if (loc.hasAccuracy()) loc.accuracy else 100f
-        Thread { runCatching { PlaceTracker.onFix(applicationContext, loc.latitude, loc.longitude, acc, loc.time.takeIf { it > 0 } ?: System.currentTimeMillis()) } }.start()
+        com.myassistant.app.core.Background.run(applicationContext, "المكان ما اتسجلش") { PlaceTracker.onFix(applicationContext, loc.latitude, loc.longitude, acc, loc.time.takeIf { it > 0 } ?: System.currentTimeMillis()) }
     }
 
     override fun onDestroy() {

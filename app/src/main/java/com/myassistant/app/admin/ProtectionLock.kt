@@ -1,5 +1,6 @@
 package com.myassistant.app.admin
 
+import com.myassistant.app.update.reportTo
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
@@ -47,11 +48,11 @@ object ProtectionLock {
         // a moment while Nova sets it (the rule can block Nova too on some phones), keep the error, and retry later.
         // With other users on the phone (the Twin space) Android refuses the phone-wide DNS: the local DNS-filter VPN
         // does the same job then. Never both at once (with both, every lookup failed — no internet).
-        runCatching { DnsFilterVpn.ensure(ctx) }
+        runCatching { DnsFilterVpn.ensure(ctx) }.reportTo(ctx, "فلتر الـ DNS ما اشتغلش")
         val mode = runCatching { dpm.getGlobalPrivateDnsMode(admin) }.getOrDefault(-1)
         val host = runCatching { dpm.getGlobalPrivateDnsHost(admin) }.getOrNull()
         if (mode != android.app.admin.DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME || host != DNS_HOST) {
-            Thread {
+            com.myassistant.app.core.Background.run(ctx, "حماية الـ DNS") {
                 var err = ""
                 val r = runCatching {
                     runCatching { dpm.clearUserRestriction(admin, "disallow_config_private_dns") }
@@ -61,7 +62,8 @@ object ProtectionLock {
                 // Phone-wide DNS took: the VPN steps aside (both together break every lookup).
                 if (r == android.app.admin.DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) runCatching { DnsFilterVpn.stop(ctx) }
                 prefs(ctx).edit().putInt("dns_result", r).putString("dns_error", err.take(300)).putLong("dns_at", System.currentTimeMillis()).apply()
-            }.start()
+                if (err.isNotEmpty()) com.myassistant.app.update.Reporter.report(ctx, "DNS الموبايل ما اتضبطش", err)
+            }
         }
     }
 

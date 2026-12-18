@@ -19,7 +19,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import com.myassistant.app.MainActivity
-import java.util.Calendar
 
 data class Reminder(
     val id: Long,
@@ -115,9 +114,20 @@ object ReminderScheduler {
     private const val CHANNEL = "reminders"
 
     private fun pending(ctx: Context, id: Long, place: Boolean): PendingIntent {
-        val i = Intent(ctx, ReminderReceiver::class.java).setAction(if (place) "place" else "time").putExtra("id", id)
+        val i = Intent(ctx, ReminderAlarmReceiver::class.java).setAction(if (place) "place" else "time").putExtra("id", id)
         val mutability = if (place && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(ctx, (id * 2 + if (place) 1 else 0).toInt(), i, mutability or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+    /** Alarms set by versions before 7.7.29 went to [ReminderReceiver]: taken off so each reminder fires once. */
+    @SuppressLint("MissingPermission")
+    private fun dropOld(ctx: Context, r: Reminder) {
+        val i = Intent(ctx, ReminderReceiver::class.java).setAction(if (r.isPlace) "place" else "time").putExtra("id", r.id)
+        val mutability = if (r.isPlace && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+        val old = PendingIntent.getBroadcast(ctx, (r.id * 2 + if (r.isPlace) 1 else 0).toInt(), i, mutability or PendingIntent.FLAG_NO_CREATE) ?: return
+        if (r.isPlace) runCatching { (ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeProximityAlert(old) }
+        else ctx.getSystemService(AlarmManager::class.java).cancel(old)
+        old.cancel()
     }
 
     fun canExact(ctx: Context): Boolean {
@@ -131,7 +141,9 @@ object ReminderScheduler {
         if (r.isPlace) {
             if (ContextCompat.checkSelfPermission(ctx, Manifest.permission.ACCESS_FINE_LOCATION) != PackageManager.PERMISSION_GRANTED) return
             val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-            runCatching { lm.addProximityAlert(r.lat!!, r.lng!!, RADIUS_M, -1, pending(ctx, r.id, true)) }
+            val lat = r.lat ?: return
+            val lng = r.lng ?: return
+            runCatching { lm.addProximityAlert(lat, lng, RADIUS_M, -1, pending(ctx, r.id, true)) }
         } else {
             val am = ctx.getSystemService(AlarmManager::class.java)
             val pi = pending(ctx, r.id, false)
@@ -150,6 +162,7 @@ object ReminderScheduler {
         val store = ReminderStore.get(ctx)
         val now = System.currentTimeMillis()
         for (r in store.active()) {
+            runCatching { dropOld(ctx, r) }
             if (!r.isPlace && r.at < now) {
                 if (r.repeat == "none") { notify(ctx, r); store.markDone(r.id); continue }
                 val next = next(r.at, r.repeat, now)
@@ -162,18 +175,7 @@ object ReminderScheduler {
     }
 
     /** Next occurrence after [after]. */
-    fun next(at: Long, repeat: String, after: Long): Long {
-        val c = Calendar.getInstance().apply { timeInMillis = at }
-        do {
-            when (repeat) {
-                "daily" -> c.add(Calendar.DAY_OF_MONTH, 1)
-                "weekly" -> c.add(Calendar.WEEK_OF_YEAR, 1)
-                "monthly" -> c.add(Calendar.MONTH, 1)
-                else -> return at
-            }
-        } while (c.timeInMillis <= after)
-        return c.timeInMillis
-    }
+    fun next(at: Long, repeat: String, after: Long): Long = Repeat.next(at, repeat, after)
 
     fun notify(ctx: Context, r: Reminder) {
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -199,30 +201,37 @@ object ReminderScheduler {
     }
 }
 
+/**
+ * Boot and app update only (open to the system's broadcasts). It puts every alarm back; the alarms themselves go to
+ * [ReminderAlarmReceiver], which other apps can't reach.
+ */
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        val pending = goAsync()
-        Thread {
-            try {
-                handle(ctx, intent)
-            } finally {
-                pending.finish()
-            }
-        }.start()
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON", Intent.ACTION_MY_PACKAGE_REPLACED -> Unit
+            else -> return // anything else here came from outside Nova
+        }
+        com.myassistant.app.core.Background.finish(ctx, "إعادة ضبط التذكيرات بعد التشغيل", goAsync()) {
+            ReminderScheduler.rescheduleAll(ctx)
+            runCatching { com.myassistant.app.health.Health.schedule(ctx) }
+            runCatching { com.myassistant.app.mail.NovaReport.schedule(ctx) }
+            runCatching { com.myassistant.app.focus.Focus.apply(ctx) }
+            runCatching { com.myassistant.app.places.PlaceTracker.start(ctx) }
+            runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(ctx) }
+            runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(ctx) }
+        }
+    }
+}
+
+/** A reminder's time came, or its place was reached. Not exported: only Nova's own alarms land here. */
+class ReminderAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(ctx: Context, intent: Intent) {
+        com.myassistant.app.core.Background.finish(ctx, "التذكير ما اشتغلش", goAsync()) { handle(ctx, intent) }
     }
 
     private fun handle(ctx: Context, intent: Intent) {
         val store = ReminderStore.get(ctx)
         when (intent.action) {
-            Intent.ACTION_BOOT_COMPLETED, "android.intent.action.QUICKBOOT_POWERON", Intent.ACTION_MY_PACKAGE_REPLACED -> {
-                ReminderScheduler.rescheduleAll(ctx)
-                runCatching { com.myassistant.app.health.Health.schedule(ctx) }
-                runCatching { com.myassistant.app.mail.NovaReport.schedule(ctx) }
-                runCatching { com.myassistant.app.focus.Focus.apply(ctx) }
-                runCatching { com.myassistant.app.places.PlaceTracker.start(ctx) }
-                runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(ctx) }
-                runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(ctx) }
-            }
             "time" -> {
                 val r = store.get(intent.getLongExtra("id", -1)) ?: return
                 if (r.done) return

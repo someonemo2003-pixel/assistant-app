@@ -1,5 +1,6 @@
 package com.myassistant.app.admin
 
+import com.myassistant.app.update.reportTo
 import android.app.PendingIntent
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
@@ -82,90 +83,18 @@ object DeviceOwner {
             ?: apps.firstOrNull { it.first.contains(q, true) }
     }
 
-    /** Popular apps: package → names the stores show, plus Arabic/English spellings people use. */
-    private val KNOWN = mapOf(
-        // Facebook / Meta
-        "com.facebook.katana" to listOf("Facebook", "فيسبوك", "فيس بوك", "فيس"),
-        "com.facebook.lite" to listOf("Facebook Lite", "فيسبوك لايت", "فيس لايت"),
-        "com.facebook.orca" to listOf("Messenger", "ماسنجر", "مسنجر"),
-        "com.instagram.android" to listOf("Instagram", "انستجرام", "إنستجرام", "انستا"),
-        // App cloners (a second copy of a blocked app would get around the block)
-        "com.lbe.parallel.intl" to listOf("Parallel Space", "بارالل سبيس"),
-        "com.lbe.parallel.intl.arm64" to listOf("Parallel Space 64"),
-        "com.parallel.space.lite" to listOf("Parallel Space Lite"),
-        "com.parallel.space.pro" to listOf("Parallel Space Pro"),
-        "com.excelliance.dualaid" to listOf("Dual Space"),
-        "com.ludashi.dualspace" to listOf("Dual Space Lite"),
-        "com.applisto.appcloner" to listOf("App Cloner"),
-        "com.polestar.multiaccount" to listOf("Multi Accounts"),
-        "do.multiple.cloner" to listOf("Multiple Accounts"),
-        "com.jumobile.multiapp" to listOf("Multi App"),
-        "com.instagram.lite" to listOf("Instagram Lite", "انستجرام لايت", "انستا لايت"),
-        "com.instagram.barcelona" to listOf("Threads", "ثريدز"),
-        // TikTok
-        "com.zhiliaoapp.musically" to listOf("TikTok", "تيك توك", "تيكتوك"),
-        "com.ss.android.ugc.trill" to listOf("TikTok", "تيك توك"),
-        "com.zhiliaoapp.musically.go" to listOf("TikTok Lite", "تيك توك لايت", "تيكتوك لايت"),
-        "com.ss.android.ugc.tiktok.lite" to listOf("TikTok Lite", "تيك توك لايت"),
-        // Others
-        "com.snapchat.android" to listOf("Snapchat", "سناب شات", "سناب"),
-        "com.anghami" to listOf("Anghami", "أنغامي", "انغامي"),
-        "com.spotify.music" to listOf("Spotify", "سبوتيفاي", "سبوتفاي"),
-        "com.spotify.lite" to listOf("Spotify Lite", "سبوتيفاي لايت"),
-        // Live streaming (Bigo Live and the like)
-        "sg.bigo.live" to listOf("BIGO LIVE", "Bigo Live", "بيجو لايف", "بيجو"),
-        "sg.bigo.live.lite" to listOf("BIGO LIVE Lite", "Bigo Live Lite", "بيجو لايف لايت"),
-        "video.like" to listOf("Likee", "لايكي"),
-        "video.like.lite" to listOf("Likee Lite", "لايكي لايت"),
-        "com.sgiggle.production" to listOf("Tango", "Tango Live", "تانجو"),
-        "com.asiainno.uplive" to listOf("Uplive", "أب لايف", "اب لايف"),
-        "com.cmcm.live" to listOf("LiveMe", "Live.me", "لايف مي"),
-        "com.mico" to listOf("MICO", "ميكو"),
-        "com.yy.hiyo" to listOf("Hago", "هاجو"),
-        // Short dramas / reels
-        "com.storymatrix.drama" to listOf("DramaBox", "Drama Box", "دراما بوكس", "دراما بوكس"),
-        "com.deepvision.shortdrama" to listOf("Drama Pops", "دراما بوبس"),
-        "com.netshort.abroad" to listOf("NetShort", "نت شورت"),
-        // Not requested but common
-        "com.twitter.android" to listOf("X", "Twitter", "تويتر"),
-        "com.google.android.youtube" to listOf("YouTube", "يوتيوب"),
-        "org.telegram.messenger" to listOf("Telegram", "تيليجرام", "تليجرام"),
-        "com.tencent.ig" to listOf("PUBG MOBILE", "ببجي", "PUBG"),
-    )
+    private val KNOWN = AppLists.KNOWN
 
-    /** Live-streaming apps found only by their store name (package not known for sure). */
-    private val LIVE_NAMES = listOf("StreamKar", "Poppo Live", "BuzzCast", "Soulchill", "Kumu", "Ligo", "Yalla Live", "Chamet", "Tumile", "MeYo")
+    private val LIVE_NAMES = AppLists.LIVE_NAMES
 
-    /** Short-drama and reels apps the user asked to block (2nd list, added once). */
-    private val REELS_PKGS = listOf("com.storymatrix.drama", "com.deepvision.shortdrama", "com.netshort.abroad")
-    private val REELS_NAMES = listOf(
-        "ReelShort", "ShortMax", "GoodShort", "FlexTV", "DramaWave", "MoboReels", "Playlet", "ShortTV", "StardustTV",
-        "Kalos TV", "DramaShorts", "My Drama", "TopShort", "iDrama", "FreeReels", "Kwai", "Snack Video", "Moj", "Josh",
-        "Triller", "Lemon8", "Chingari", "Zili", "Vigo Video",
-    )
+    private val REELS_PKGS = AppLists.REELS_PKGS
+    private val REELS_NAMES = AppLists.REELS_NAMES
 
-    /**
-     * Short videos and live streaming (TikTok, Likee, Bigo…): blocked on every phone, no choice, and never allowed even
-     * for an hour (the owner's rule: "الريلزات محظورة إجباري").
-     */
-    private val SHORT_VIDEO_PKGS = listOf(
-        "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go", "com.ss.android.ugc.tiktok.lite",
-        "sg.bigo.live", "sg.bigo.live.lite", "video.like", "video.like.lite", "com.sgiggle.production",
-        "com.asiainno.uplive", "com.cmcm.live", "com.mico", "com.yy.hiyo",
-    )
+    private val SHORT_VIDEO_PKGS = AppLists.SHORT_VIDEO_PKGS
 
-    /** Social apps (Facebook, Instagram, Snapchat, Threads): every phone, no choice, never allowed (the owner's rule). */
-    private val SOCIAL_PKGS = listOf(
-        // Telegram apps other than the official one (they show what Telegram hides, and skip Nova's Telegram guard)
-        "org.thunderdog.challegram", "org.telegram.plus", "nekox.messenger", "tw.nekomimi.nekogram", "com.exteragram.messenger",
-        "org.forkgram.messenger", "app.nicegram", "uz.unnarsx.cherrygram", "org.telegram.mdgram", "ir.ilmili.telegraph",
-        "com.iMe.android", "org.telegram.bgram", "com.radolyn.ayugram", "com.xplus.messenger", "org.telegram.messenger.alpha",
-        "com.facebook.katana", "com.facebook.lite",
-        "com.snapchat.android", "com.instagram.android", "com.instagram.lite", "com.instagram.barcelona",
-    )
+    private val SOCIAL_PKGS = AppLists.SOCIAL_PKGS
 
-    /** The rest of the owner's list (music, chess): on every phone too, so friends get an exact copy of his blocks. */
-    private val DEFAULT_BLOCKED = listOf("com.anghami", "com.spotify.music", "com.spotify.lite", "com.chess", "org.lichess.mobileapp")
+    private val DEFAULT_BLOCKED = AppLists.DEFAULT_BLOCKED
 
     private val MANDATORY_PKGS = (SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS).toSet()
     private val MANDATORY_NAMES = (REELS_NAMES + LIVE_NAMES + listOf(
@@ -211,31 +140,10 @@ object DeviceOwner {
 
     // ---------- a blocked app's website is blocked too (in Edge), always ----------
 
-    private val SITE_OF = mapOf(
-        "com.facebook.katana" to listOf("facebook.com", "fb.com", "fb.watch"), "com.facebook.lite" to listOf("facebook.com", "fb.com"),
-        "com.facebook.orca" to listOf("messenger.com"),
-        "com.instagram.android" to listOf("instagram.com"), "com.instagram.lite" to listOf("instagram.com"),
-        "com.instagram.barcelona" to listOf("threads.net", "threads.com"),
-        "com.snapchat.android" to listOf("snapchat.com"),
-        "com.zhiliaoapp.musically" to listOf("tiktok.com"), "com.ss.android.ugc.trill" to listOf("tiktok.com"),
-        "com.zhiliaoapp.musically.go" to listOf("tiktok.com"), "com.ss.android.ugc.tiktok.lite" to listOf("tiktok.com"),
-        "video.like" to listOf("likee.video"), "video.like.lite" to listOf("likee.video"),
-        "sg.bigo.live" to listOf("bigo.tv"), "sg.bigo.live.lite" to listOf("bigo.tv"),
-        "com.kwai.video" to listOf("kwai.com"), "com.storymatrix.drama" to listOf("reelshort.com"),
-        "com.anghami" to listOf("anghami.com"), "com.spotify.music" to listOf("spotify.com"), "com.spotify.lite" to listOf("spotify.com"),
-        "com.chess" to listOf("chess.com"), "org.lichess.mobileapp" to listOf("lichess.org"),
-        "com.twitter.android" to listOf("x.com", "twitter.com"), "com.reddit.frontpage" to listOf("reddit.com"),
-        "com.pinterest" to listOf("pinterest.com"), "tv.twitch.android.app" to listOf("twitch.tv"),
-        "com.netflix.mediaclient" to listOf("netflix.com"), "com.discord" to listOf("discord.com"),
-    )
+    private val SITE_OF = AppLists.SITE_OF
 
-    /** Owners whose domain is the whole internet's plumbing (google.com, microsoft.com…): never guessed from a package. */
-    private val NO_GUESS = setOf(
-        "google", "android", "microsoft", "samsung", "sec", "hihonor", "huawei", "honor", "xiaomi", "miui", "oppo", "coloros",
-        "heytap", "vivo", "oneplus", "motorola", "sony", "lge", "mediatek", "qualcomm", "whatsapp", "myassistant", "apple",
-        "transsion", "realme", "nothing", "asus", "lenovo", "zte", "tcl", "nokia", "hmd", "facebook",
-    )
-    private val TLDS = setOf("com", "org", "net", "io", "app", "tv", "co", "me", "video", "live", "gg", "ai", "fm")
+    private val NO_GUESS = AppLists.NO_GUESS
+    private val TLDS = AppLists.TLDS
 
     /** The website(s) of an app: from the table, else from its package (com.chess → chess.com), else none. */
     fun sitesOf(pkg: String): List<String> {
@@ -254,8 +162,8 @@ object DeviceOwner {
     /** Sends sites to the Nova extension in every Edge profile that is open now (the blocklist module repeats it later). */
     fun pushSites(ctx: Context, sites: List<String>) {
         if (sites.isEmpty()) return
-        Thread {
-            val profiles = runCatching { com.myassistant.app.control.BrowserBridge.profilesJson() }.getOrNull() ?: return@Thread
+        com.myassistant.app.core.Background.run(ctx, "إرسال المواقع لـ Edge") {
+            val profiles = runCatching { com.myassistant.app.control.BrowserBridge.profilesJson() }.getOrNull() ?: return@run
             for (i in 0 until profiles.length()) {
                 val p = profiles.getJSONObject(i)
                 if (!p.optBoolean("online")) continue
@@ -263,7 +171,7 @@ object DeviceOwner {
                     com.myassistant.app.control.BrowserBridge.command(p.optString("id"), "block_site", org.json.JSONObject().put("site", s), 10_000)
                 }
             }
-        }.start()
+        }
     }
 
     /** A reels / short-video / live / social app, or one from the shared list: can't be allowed, not even for a while. */
@@ -297,7 +205,7 @@ object DeviceOwner {
             if (isOwner(ctx)) CLONER_PKGS.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
             p.edit().putBoolean("unseeded_v4_cloners", true).apply()
         }
-        runCatching { lockProfiles(ctx) }
+        runCatching { lockProfiles(ctx) }.reportTo(ctx, "قفل البروفايلات فشل")
     }
 
     val SPACE_PKGS = listOf(
@@ -345,7 +253,7 @@ object DeviceOwner {
         // The system apps behind a whole second space (Honor Parallel Space / PrivateSpace): hidden, and hidden again if
         // someone re-enables them. App Twin (the WhatsApp/Telegram copies) is a different app and stays.
         SPACE_PKGS.forEach { pk -> runCatching { d.setApplicationHidden(a, pk, true) } }
-        runCatching { ProtectionLock.apply(ctx) }
+        runCatching { ProtectionLock.apply(ctx) }.reportTo(ctx, "الحماية ما اتطبقتش")
     }
 
     private fun seed(ctx: Context, pkgs: List<String>, names: List<String>) {
@@ -457,8 +365,8 @@ object DeviceOwner {
         forced(ctx).filter { it in UNBLOCKED_LOWER }.takeIf { it.isNotEmpty() }?.let { f ->
             prefs(ctx).edit().putStringSet("forced", forced(ctx) - f.toSet()).apply()
         }
-        runCatching { lockDefaultBrowser(ctx) }
-        runCatching { telegramPause(ctx) }
+        runCatching { lockDefaultBrowser(ctx) }.reportTo(ctx, "قفل المتصفح الأساسي فشل")
+        runCatching { telegramPause(ctx) }.reportTo(ctx, "إيقاف تليجرام فشل")
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
         // A new phone without Edge Canary yet keeps its browser until Canary is in (else no browser at all). Once Canary
         // is installed it can't be uninstalled, so this can't be used to get the other browsers back.
@@ -466,7 +374,7 @@ object DeviceOwner {
         if (canaryIn) runCatching { dpm(ctx).setUninstallBlocked(admin(ctx), "com.microsoft.emmx.canary", true) }
         if (browsersOnly(ctx) && canaryIn) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
             .forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, true) } } // hidden, not deleted: their data stays
-        runCatching { lockProfiles(ctx) }
+        runCatching { lockProfiles(ctx) }.reportTo(ctx, "قفل البروفايلات فشل")
     }
 
     // ---------- browsers: only Chrome, Edge (and Edge Canary, for extensions) and the phone's own ----------
@@ -475,15 +383,7 @@ object DeviceOwner {
     // Only Edge Canary (it has Nova's extension). The Google app stays (search and the assistant need it).
     private val ALLOWED_BROWSERS = setOf("com.microsoft.emmx.canary", "com.google.android.googlequicksearchbox")
 
-    /** Store names of other browsers, so their install button gets covered in the store. */
-    private val BROWSER_NAMES = listOf(
-        "Firefox", "Firefox Focus", "Firefox Nightly", "Firefox Beta", "Opera", "Opera Mini", "Opera GX", "Opera Touch",
-        "Brave", "DuckDuckGo", "Samsung Internet", "UC Browser", "UC Mini", "Vivaldi", "Tor Browser", "Yandex", "Yandex Browser",
-        "Kiwi Browser", "Mi Browser", "Puffin", "Dolphin", "Via Browser", "Ecosia", "Aloha", "Phoenix Browser", "Mint Browser",
-        "Chrome Beta", "Chrome Dev", "Chrome Canary", "Edge Beta", "Edge Dev", "Mull", "Cromite", "Bromite",
-        "Hermit", "Lemur Browser", "Quetta", "Maxthon", "Avast Secure Browser", "AVG Secure Browser", "Aloha Browser",
-        "Google Chrome", "Chrome",
-    )
+    private val BROWSER_NAMES = AppLists.BROWSER_NAMES
 
     /** Always on: other browsers are never allowed. */
     @Suppress("UNUSED_PARAMETER")
@@ -501,21 +401,7 @@ object DeviceOwner {
             (!pkg.startsWith("com.android.") || pkg == "com.android.browser") &&
             (pkg in browserPackages(ctx) || pkg in KNOWN_BROWSERS)
 
-    /** Browsers that may not show up as "can open any link" (hidden, or the phone's own). */
-    private val KNOWN_BROWSERS = setOf(
-        "com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary",
-        "com.microsoft.emmx", "com.microsoft.emmx.beta", "com.microsoft.emmx.dev",
-        "com.hihonor.baidu.browser", "com.hihonor.browser", "com.huawei.browser", "com.sec.android.app.sbrowser",
-        "org.mozilla.firefox", "org.mozilla.focus", "com.opera.browser", "com.opera.mini.native", "com.brave.browser",
-        "com.duckduckgo.mobile.android", "com.UCMobile.intl", "com.kiwibrowser.browser", "com.vivaldi.browser",
-        "com.yandex.browser", "mark.via.gp", "com.mi.globalbrowser", "com.ecosia.android",
-        "com.android.browser", "com.sec.android.app.sbrowser.beta", "org.mozilla.firefox_beta", "org.mozilla.fenix",
-        "com.opera.gx", "com.opera.browser.beta", "com.opera.mini.native.beta", "com.microsoft.bing", "com.cloudmosa.puffinFree",
-        "com.aloha.browser", "com.brave.browser_beta", "com.brave.browser_nightly", "org.torproject.torbrowser",
-        "com.ucmobile.lite", "com.qwant.liberty", "com.mycompany.app.soulbrowser", "com.stoutner.privacybrowser.standard",
-        "com.microsoft.emmx.local", "com.coloros.browser", "com.heytap.browser", "com.vivo.browser", "com.oppo.browser",
-        "com.transsion.phoenix", "com.android.chrome.beta",
-    )
+    private val KNOWN_BROWSERS = AppLists.KNOWN_BROWSERS
 
     fun forbiddenBrowsers(ctx: Context) = browserPackages(ctx).filter { isForbiddenBrowser(ctx, it) }
 
@@ -577,7 +463,7 @@ object DeviceOwner {
                 override fun onProgressChanged(sessionId: Int, progress: Float) { if (!pkgOf.containsKey(sessionId)) learn(sessionId) }
                 override fun onFinished(sessionId: Int, success: Boolean) {
                     val pkg = pkgOf.remove(sessionId) ?: return
-                    if (success) Thread { runCatching { onInstalled(app, pkg) } }.start()
+                    if (success) com.myassistant.app.core.Background.run(app, "قواعد التطبيق الجديد") { onInstalled(app, pkg) }
                 }
             }, android.os.Handler(android.os.Looper.getMainLooper()))
         }

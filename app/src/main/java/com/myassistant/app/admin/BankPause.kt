@@ -1,5 +1,6 @@
 package com.myassistant.app.admin
 
+import com.myassistant.app.update.reportTo
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
@@ -101,7 +102,7 @@ object BankPause {
                 Settings.Secure.putString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
                     cur.split(':').filter { it.isNotBlank() && !isOurs(ctx, it) }.joinToString(":"))
                 resume(ctx)
-            }
+            }.reportTo(ctx, "تشغيل خدمة الوصول فشل")
         }, 20_000)
     }
 

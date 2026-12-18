@@ -124,11 +124,11 @@ class PrayerLockActivity : ComponentActivity() {
     private fun done(confirmed: Boolean) {
         if (finished) return
         finished = true
-        Thread {
+        com.myassistant.app.core.Background.run(applicationContext, "تسجيل الصلاة") {
             val day = Prayers.dayKey(adhan)
             if (confirmed) Prayers.confirm(applicationContext, prayer)
             else HabitStore.get(applicationContext).mark(day, prayer, PrayerStatus.UNSURE)
-        }.start()
+        }
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
             if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
