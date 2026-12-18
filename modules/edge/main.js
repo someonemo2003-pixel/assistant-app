@@ -112,6 +112,10 @@ function diagnosis() {
   if (!nova.browser.diagnose) return 'Error: needs Nova 5.9 or newer.';
   var r = nova.browser.diagnose();
   if (!r || !r.file || /^Error/.test(r.file)) return 'Error: ' + (r && r.file || 'no file');
+  // Newer Nova keeps the file inside the app and shows it in the chat (FILE: line); older ones saved it in Downloads.
+  if (r.file.charAt(0) === '/') {
+    return 'Diagnosis file saved.\nFILE:' + r.file + '\nTell the user (Arabic): ملف تشخيص Edge جاهز تحت، متحفظ جوه نوفا بس. دوس «شارك» وابعته لـ Claude يحلله.';
+  }
   return 'Diagnosis file saved: ' + r.file + '. Tell the user (Arabic): الملف اتحفظ في التنزيلات باسم ' + r.file.replace('Download/', '') +
     '، ابعته لـ Claude عشان يحلله.';
 }

@@ -9,19 +9,21 @@ import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 
 /**
- * Saves everything the assistant knows (memory, chats, what it learned, reminders, expenses, places,
+ * Saves everything the assistant knows (memory, chats, what it learned, reminders, places,
  * settings) into one .zip, and restores it. API keys and the Gmail password are NOT included: they are
  * locked to this phone's hardware key, so they must be typed again after restoring on a new phone.
  */
 object Backup {
     private val databases = listOf(
-        "memory.db", "chats.db", "experience.db", "notifications.db", "activity.db", "reminders.db", "expenses.db", "visits.db", "habits.db", "brainlog.db",
+        "memory.db", "chats.db", "experience.db", "notifications.db", "activity.db", "reminders.db", "visits.db", "habits.db", "brainlog.db",
         "reply_memory.db",
     )
     private val prefs = listOf(
-        "settings", "providers", "mail", "report", "health", "expenses", "accounts", "guard", "focus", "updates", "prayer", "reading", "teacher",
+        "settings", "providers", "mail", "report", "health", "accounts", "guard", "focus", "updates", "prayer", "reading", "teacher",
         // auto reply (people, ready replies), modules (characters like Omar, rules, settings), routines, Edge link, places
         "auto_reply", "modules", "routines", "browser_bridge", "place_tracker", "dispatcher", "app_sections", "proactive",
+        // which conversation is the one chat, and how far memory has read it
+        "one_chat",
     )
 
     /** Fixed list + every module's own settings/storage (module_<id>). */
@@ -68,6 +70,10 @@ object Backup {
         val allowedPrefs = prefs.map { "$it.xml" }.toSet() - neverReplace
         val prefsDir = File(ctx.applicationInfo.dataDir, "shared_prefs")
         var count = 0
+        // Everything is read into ".restore" files first and only swapped in at the end, all at once, right before the
+        // app restarts: a broken or half-read file never replaces data, and the window where Nova could write to a
+        // database being replaced is as short as possible.
+        val staged = mutableListOf<Pair<File, File>>()
         ctx.contentResolver.openInputStream(source)?.use { input ->
             ZipInputStream(input).use { zip ->
                 while (true) {
@@ -93,11 +99,7 @@ object Backup {
                         target.parentFile?.mkdirs()
                         val tmp = File(target.path + ".restore")
                         tmp.outputStream().use { zip.copyTo(it) }
-                        File(target.path + "-wal").delete()
-                        File(target.path + "-shm").delete()
-                        if (!tmp.renameTo(target)) {
-                            target.delete(); tmp.renameTo(target)
-                        }
+                        staged += tmp to target
                         count++
                     }
                     zip.closeEntry()
@@ -105,6 +107,13 @@ object Backup {
             }
         } ?: error("Cannot read the file")
         if (count == 0) error("This file is not an assistant backup")
+        for ((tmp, target) in staged) {
+            File(target.path + "-wal").delete()
+            File(target.path + "-shm").delete()
+            if (!tmp.renameTo(target)) {
+                target.delete(); tmp.renameTo(target)
+            }
+        }
         return count
     }
 

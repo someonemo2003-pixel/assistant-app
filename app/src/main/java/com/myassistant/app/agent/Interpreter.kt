@@ -91,7 +91,7 @@ object Interpreter {
     // ---- "قوله" / "ابعتلها" → the last person in this chat ----
 
     private val PRONOUN_ASK = Regex("(^|\\s)(قوله|قولها|قولهم|ابعتله|ابعتلها|ابعت له|ابعت لها|رد عليه|رد عليها|رديله|ردلها|كلمه|كلمها|بلغه|بلغها|اسالها|اساله|فكره|فكرها|طمنه|طمنها|اتصل بيه|اتصل بيها|كلمني عليه)(\\s|$)")
-    private val PERSON_TOOLS = setOf("send_whatsapp", "reply_message", "send_sms", "call", "find_contact", "draft_sms", "missed_messages")
+    private val PERSON_TOOLS = setOf("send_whatsapp", "reply_message", "find_contact", "missed_messages")
     private val PERSON_KEYS = listOf("contact", "to", "name", "person", "chat", "recipient", "who")
 
     private fun person(t: String, before: List<ChatMessage>): Pair<String, String?>? {

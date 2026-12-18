@@ -258,11 +258,6 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
-        <service
-            android:name=".health.WalkService"
-            android:exported="false"
-            android:foregroundServiceType="location" />
-
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

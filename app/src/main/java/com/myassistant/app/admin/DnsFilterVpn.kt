@@ -104,7 +104,8 @@ class DnsFilterVpn : VpnService() {
                 val n = try { input.read(buf) } catch (e: Exception) { if (running) problem("read: ${e.message}"); break }
                 if (n <= 0) continue
                 val pkt = buf.copyOf(n)
-                pool.execute { runCatching { answer(pkt, output) } }
+                // After stopAll() the pool is shut down: a packet read in that moment is dropped, not a crash.
+                try { pool.execute { runCatching { answer(pkt, output) } } } catch (e: java.util.concurrent.RejectedExecutionException) { break }
             }
         }.apply { name = "nova-dns"; start() }
         watchdog()

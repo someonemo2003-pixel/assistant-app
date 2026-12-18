@@ -38,20 +38,11 @@ object ToolUsage {
             .sortedWith(compareByDescending<Row> { it.times }.thenBy { it.name })
         return rows to g.chats.firstMessageAt()
     }
-}
 
-/** A file listing every tool: how often it ran, when last, and which never ran. */
-class ToolsReportTool : Tool {
-    override val name = "tools_report"
-    override val title = "تقرير الأدوات"
-    override val description = "Report of Nova's own tools: how often each one was used in chats (and when last), and which were never used — " +
-        "as a file the user can open/share. Use when the user asks which tools are used / to clean up tools. Then offer tools_put_away."
-    override val parameters = Schema.obj("days" to Schema.integer("Look back this many days (0 = all history, default)"))
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
-        val days = args.int("days") ?: 0
-        val (rows, first) = ToolUsage.rows(ctx.app, days)
-        val hidden = ToolUsage.hidden(ctx.app)
+    /** The tools report as text, with the rows and the never-used ones (for the tool and for the 3-day report). */
+    fun report(ctx: Context, days: Int): Triple<String, List<Row>, List<Row>> {
+        val (rows, first) = this.rows(ctx, days)
+        val hidden = hidden(ctx)
         val df = SimpleDateFormat("d/M/yyyy", Locale("ar"))
         val used = rows.filter { it.times > 0 }
         // Tools of modules the user turned on stay (that's why they're on); only Nova's own unused ones are suggested.
@@ -74,6 +65,23 @@ class ToolsReportTool : Tool {
             appendLine()
             appendLine("ملحوظة: العدّ من المحادثات المحفوظة، والأوامر السريعة (⚡ والجمل الجاهزة) مش متحسوبة. الأدوات الأساسية والحماية مش بتتشال.")
         }
+        return Triple(text, rows, never)
+    }
+
+    fun reportText(ctx: Context, days: Int): String = report(ctx, days).first
+}
+
+/** A file listing every tool: how often it ran, when last, and which never ran. */
+class ToolsReportTool : Tool {
+    override val name = "tools_report"
+    override val title = "تقرير الأدوات"
+    override val description = "Report of Nova's own tools: how often each one was used in chats (and when last), and which were never used — " +
+        "as a file the user can open/share. Use when the user asks which tools are used / to clean up tools. Then offer tools_put_away."
+    override val parameters = Schema.obj("days" to Schema.integer("Look back this many days (0 = all history, default)"))
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
+        val (text, rows, never) = ToolUsage.report(ctx.app, args.int("days") ?: 0)
+        val used = rows.filter { it.times > 0 }
         val f = Attachments.writeReport(ctx.app, "تقرير-الأدوات.txt", text)
         "Tools: ${rows.size}, used: ${used.size}, never used and removable: ${never.size} (e.g. ${never.take(8).joinToString { it.title }}). " +
             "Tell the user briefly in Arabic and offer to put the unused ones away (tools_put_away, reversible).\n$FILE_MARK${f.absolutePath}"

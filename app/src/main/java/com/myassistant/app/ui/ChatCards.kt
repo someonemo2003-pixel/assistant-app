@@ -375,18 +375,10 @@ fun StrictModeDialog(onDismiss: () -> Unit) {
 data class QuickAction(val id: String, val emoji: String, val label: String, val tool: String? = null, val ask: String? = null, val command: String? = null)
 
 val QUICK_ACTIONS = listOf(
-    QuickAction("edge", "🧩", "حدّث إضافة Edge", tool = "edge_update_extension"),
-    QuickAction("teach_edge", "🎓", "علّم نوفا طريق تحديث Edge", tool = "edge_teach_update"),
     QuickAction("strict", "🔒", "الوضع الحازم"),
     QuickAction("watch", "🎬", "أتفرج على إيه", tool = "watch_suggestions"),
-    QuickAction("week", "📊", "تقرير وقتي الأسبوع ده", ask = "اعملي تقرير وقتي الأسبوع ده في ملف"),
-    QuickAction("history", "📺", "اتفرجت على إيه الأسبوع ده", ask = "اتفرجت على إيه الأسبوع ده؟"),
-    QuickAction("pair", "🔑", "كود ربط Edge", tool = "edge_pair_code"),
     QuickAction("diag", "🩺", "تشخيص نوفا (ملف)", ask = "اعمل تشخيص لنوفا"),
-    QuickAction("tools", "🧰", "تقرير الأدوات", ask = "اعملي تقرير الأدوات"),
-    QuickAction("backup", "💾", "نسخة احتياطية", command = "/backup"),
     QuickAction("update", "⬇️", "شوف فيه تحديث لنوفا", command = "/update"),
-    QuickAction("setup", "🧭", "إعداد نوفا (مفاتيح وصلاحيات)", command = "/setup"),
     QuickAction("telegram", "🛡️", "حماية تليجرام", command = "/telegram"),
     QuickAction("health", "💚", "الصحة (الأكل والنوم)", command = "/health"),
 )

@@ -37,11 +37,12 @@ class Recall(
 
     // ---------- past chats ----------
 
-    suspend fun chats(query: String, limit: Int = 8, excludeConv: Long?): List<ChatHit> {
-        val keyword = withContext(Dispatchers.IO) { chats.search(query, limit, excludeConv) }
+    /** Past chat messages about [query]; [before] leaves out what the model already sees (the newest part of the chat). */
+    suspend fun chats(query: String, limit: Int = 8, excludeConv: Long?, before: Long? = null): List<ChatHit> {
+        val keyword = withContext(Dispatchers.IO) { chats.search(query, limit, excludeConv, before) }
         val q = model.embed(query, EmbedKind.QUERY) ?: return keyword
         val byMeaning = withContext(Dispatchers.IO) {
-            chats.searchByVector({ Vectors.dot(q, Vectors.fromBytes(it)) }, limit, excludeConv)
+            chats.searchByVector({ Vectors.dot(q, Vectors.fromBytes(it)) }, limit, excludeConv, before = before)
         }.filter { it.first >= CHAT_MIN }.map { it.second }
         return (byMeaning + keyword).distinctBy { it.text + it.createdAt }.take(limit)
     }

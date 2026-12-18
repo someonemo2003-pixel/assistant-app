@@ -11,7 +11,6 @@ object SlashCommands {
         Command("/backup", "نسخة احتياطية"),
         Command("/models", "اختار العقل اللي يرد"),
         Command("/update", "شوف فيه تحديث"),
-        Command("/setup", "إعداد نوفا من الأول"),
         Command("/telegram", "حماية تليجرام"),
         Command("/health", "الصحة: الأكل والنوم"),
         Command("/bank", "تطبيقات البنوك (إنستاباي، المشرق)"),

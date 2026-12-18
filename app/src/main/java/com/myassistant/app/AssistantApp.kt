@@ -15,25 +15,17 @@ import com.myassistant.app.security.SecretStore
 import com.myassistant.app.semantic.MeaningModel
 import com.myassistant.app.semantic.Recall
 import com.myassistant.app.control.PhoneButtonTool
-import com.myassistant.app.control.ClearNotificationsTool
 import com.myassistant.app.control.MissedMessagesTool
-import com.myassistant.app.control.NotificationAlertTool
 import com.myassistant.app.control.ReadNotificationsTool
 import com.myassistant.app.control.ReplyNotificationTool
 import com.myassistant.app.control.DoStepsTool
 import com.myassistant.app.control.ReadScreenTool
 import com.myassistant.app.control.RunRecipeTool
-import com.myassistant.app.control.SaveStepsTool
 import com.myassistant.app.control.ScrollTool
 import com.myassistant.app.control.TapTool
 import com.myassistant.app.control.TypeTextTool
 import com.myassistant.app.tools.AddEventTool
-import com.myassistant.app.tools.BrightnessTool
-import com.myassistant.app.tools.CallTool
-import com.myassistant.app.tools.DeviceStatusTool
-import com.myassistant.app.tools.DraftSmsTool
 import com.myassistant.app.tools.FindContactTool
-import com.myassistant.app.tools.FlashlightTool
 import com.myassistant.app.tools.ListAppsTool
 import com.myassistant.app.tools.ListEventsTool
 import com.myassistant.app.tools.ListFilesTool
@@ -42,11 +34,7 @@ import com.myassistant.app.tools.OpenFileTool
 import com.myassistant.app.tools.OpenSettingsTool
 import com.myassistant.app.tools.OpenUrlTool
 import com.myassistant.app.tools.ReadFileTool
-import com.myassistant.app.tools.ReadSmsTool
-import com.myassistant.app.tools.RecentCallsTool
 import com.myassistant.app.tools.SearchFilesTool
-import com.myassistant.app.tools.SendSmsTool
-import com.myassistant.app.tools.SetVolumeTool
 import com.myassistant.app.tools.ScreenTimeTool
 import com.myassistant.app.tools.OpenAppTool
 import com.myassistant.app.tools.RememberTool
@@ -107,7 +95,7 @@ class AppGraph(context: Context) {
 
     /** Tools that do things on the phone. Add a new capability here. */
     private val actionTools = listOf(
-        SetAlarmTool(), SetTimerTool(), OpenAppTool(), DraftSmsTool(),
+        SetAlarmTool(), SetTimerTool(), OpenAppTool(),
         // screen control
         ReadScreenTool(), DoStepsTool(), TapTool(), TypeTextTool(), ScrollTool(), PhoneButtonTool(), RunRecipeTool(),
         // phone data
@@ -119,7 +107,7 @@ class AppGraph(context: Context) {
         com.myassistant.app.admin.RemoveExtraUsersTool(), com.myassistant.app.admin.ListBlockedTool(),
         com.myassistant.app.admin.TelegramAllowTool(), com.myassistant.app.admin.TelegramAllowedTool(),
         com.myassistant.app.admin.TelegramShieldTool(),
-        com.myassistant.app.admin.SuspendAppTool(), com.myassistant.app.admin.LockPhoneTool(), com.myassistant.app.admin.MuteNotificationsTool(),
+       
         com.myassistant.app.terminal.TerminalTool(), com.myassistant.app.terminal.OpenCodePlanTool(), com.myassistant.app.terminal.OpenCodeDoTool(), com.myassistant.app.terminal.OpenCodeModelsTool(),
         com.myassistant.app.settings.AppStatusTool(), com.myassistant.app.settings.ChangeSettingTool(),
         com.myassistant.app.settings.CheckUpdateTool(), com.myassistant.app.settings.OpenSetupTool(),
@@ -127,8 +115,8 @@ class AppGraph(context: Context) {
         com.myassistant.app.prayer.PrayedTool(), com.myassistant.app.prayer.PrayerLockPlacesTool(), com.myassistant.app.prayer.PrayerReportTool(),
         com.myassistant.app.prayer.LogHabitTool(), com.myassistant.app.prayer.HabitReportTool(), com.myassistant.app.reading.ReadingReportTool(),
         com.myassistant.app.focus.FocusAddTool(), com.myassistant.app.focus.FocusListTool(), com.myassistant.app.focus.FocusRemoveTool(),
-        ReadNotificationsTool(), MissedMessagesTool(), ReplyNotificationTool(), com.myassistant.app.control.AutoReplyTool(), com.myassistant.app.control.SendWhatsAppTool(), ClearNotificationsTool(), NotificationAlertTool(),
-        FindContactTool(), CallTool(), SendSmsTool(), ReadSmsTool(), RecentCallsTool(),
+        ReadNotificationsTool(), MissedMessagesTool(), ReplyNotificationTool(), com.myassistant.app.control.AutoReplyTool(), com.myassistant.app.control.SendWhatsAppTool(),
+        FindContactTool(),
         ListEventsTool(), AddEventTool(), LocationTool(),
         ListFilesTool(), SearchFilesTool(), ReadFileTool(), OpenFileTool(),
         // device
@@ -136,13 +124,11 @@ class AppGraph(context: Context) {
         com.myassistant.app.mail.MarkEmailReadTool(), com.myassistant.app.mail.DraftEmailTool(), com.myassistant.app.mail.SendEmailTool(),
         // Nova's own browser is gone (the user's choice): every page opens in Edge Canary, where the protection is.
         com.myassistant.app.web.WebSearchTool(), com.myassistant.app.bridge.MediaFlowTool(),
-        com.myassistant.app.gtasks.TasksListTool(), com.myassistant.app.gtasks.TasksAddTool(), com.myassistant.app.gtasks.TasksDoneTool(),
+        com.myassistant.app.gtasks.TasksListTool(),
         com.myassistant.app.reminders.AddReminderTool(), com.myassistant.app.reminders.ListRemindersTool(),
         com.myassistant.app.reminders.CancelReminderTool(), com.myassistant.app.reminders.SavePlaceTool(),
-        com.myassistant.app.finance.ExpensesTool(),
-        com.myassistant.app.health.StepsTool(), com.myassistant.app.health.WalkTool(),
-        com.myassistant.app.health.NavigateTool(), com.myassistant.app.health.PlacesTool(),
-        ScreenTimeTool(), DeviceStatusTool(), SetVolumeTool(), FlashlightTool(), BrightnessTool(), OpenSettingsTool(), ListAppsTool(), OpenUrlTool(),
+        com.myassistant.app.health.PlacesTool(),
+        ScreenTimeTool(), OpenSettingsTool(), ListAppsTool(), OpenUrlTool(),
     )
 
     val tools = ToolRegistry(
@@ -151,7 +137,6 @@ class AppGraph(context: Context) {
             SearchMemoryTool(),
             SearchChatsTool(),
             TeachShortcutTool(actionTools.filter { it.learnable && it.name != "run_recipe" }.associate { it.name to it.description }),
-            SaveStepsTool(),
         ),
     ).also { it.hidden = com.myassistant.app.tools.ToolUsage.hidden(context.applicationContext) }
 
@@ -182,7 +167,12 @@ class AppGraph(context: Context) {
 
     fun startBackground() {
         runCatching { com.myassistant.app.setup.Setup.migrate(appContext) }
-        runCatching { com.myassistant.app.update.Reporter.sendPending(appContext) }
+        // Expense tracking was removed: its saved data goes too (the database and its settings).
+        runCatching {
+            appContext.deleteDatabase("expenses.db")
+            if (android.os.Build.VERSION.SDK_INT >= 24) appContext.deleteSharedPreferences("expenses")
+        }
+        runCatching { com.myassistant.app.update.Reporter.prune(appContext) }
         runCatching { com.myassistant.app.focus.WeeklyReport.schedule(appContext); com.myassistant.app.focus.WeeklyReport.roll(appContext) }
         if (com.myassistant.app.telegram.TgShield.linked(appContext)) runCatching {
             com.myassistant.app.telegram.TgShield.start(appContext)
@@ -190,8 +180,9 @@ class AppGraph(context: Context) {
         }
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
         runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }
+        runCatching { com.myassistant.app.admin.BankPause.keepOn(appContext) }
         runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
-        runCatching { com.myassistant.app.mail.DailyReport.schedule(appContext) }
+        runCatching { com.myassistant.app.mail.NovaReport.schedule(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.seedDefaults(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.protectSelf(appContext); com.myassistant.app.admin.DeviceOwner.enforce(appContext) }
         runCatching { com.myassistant.app.focus.Focus.apply(appContext) }
@@ -207,10 +198,8 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.proactive.Proactive.schedule(appContext) }
         runCatching { com.myassistant.app.update.Updater.schedule(appContext) }
         runCatching { com.myassistant.app.health.Health.schedule(appContext) }
-        appScope.launch { runCatching { com.myassistant.app.health.Health.sampleSteps(appContext) } }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.myassistant.app.reminders.ReminderScheduler.rescheduleAll(appContext) }
-            runCatching { com.myassistant.app.finance.ExpenseSync.scanSms(appContext) }
         }
         appScope.launch {
             meaning.warmUp()

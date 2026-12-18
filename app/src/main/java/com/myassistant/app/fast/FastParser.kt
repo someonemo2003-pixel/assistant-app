@@ -10,9 +10,6 @@ sealed interface LocalIntent {
     data class Timer(val seconds: Int) : LocalIntent
     data class OpenApp(val names: List<String>) : LocalIntent
     data class Remember(val fact: String) : LocalIntent
-    data class Flashlight(val on: Boolean) : LocalIntent
-    data class Steps(val period: String) : LocalIntent
-    data class Walk(val start: Boolean) : LocalIntent
     /** Where the user went on a day (places log). */
     data class Places(val day: String) : LocalIntent
     /** "صليت العصر" — prayer may be null (= the current one). */
@@ -23,9 +20,7 @@ sealed interface LocalIntent {
     data class Habit(val habit: String, val amount: Double, val unit: String) : LocalIntent
     /** "سجل المكان ده باسم الجامعة". */
     data class SavePlace(val name: String) : LocalIntent
-    data class Silent(val on: Boolean) : LocalIntent
     data object Battery : LocalIntent
-    data object LockPhone : LocalIntent
     data object CheckUpdate : LocalIntent
     data object AskTime : LocalIntent
     data object AskDate : LocalIntent
@@ -74,12 +69,7 @@ object FastParser {
         habit(t, words)?.let { return it }
 
         // Phone basics
-        if (words.any { it.endsWith("صامت") || it.endsWith("سايلنت") || it == "silent" }) {
-            val off = words.any { it in setOf("شيل", "الغي", "اقفل", "رجع", "ارجع", "بطل") }
-            return LocalIntent.Silent(!off)
-        }
         if (hasAny(t, "البطاريه كام", "كام البطاريه", "الشحن كام", "كام الشحن", "البطاريه فيها كام", "battery")) return LocalIntent.Battery
-        if (hasAny(t, "اقفل الشاشه", "قفل الشاشه", "اقفل الموبايل", "lock screen")) return LocalIntent.LockPhone
         if (hasAny(t, "فيه تحديث", "في تحديث", "حدث نفسك", "اخر نسخه", "شوف التحديث", "دور علي تحديث", "check update")) return LocalIntent.CheckUpdate
 
         // "What do you know about me?" (before remember, which also matches "فاكر").
@@ -93,20 +83,8 @@ object FastParser {
             if (fact.length >= 3) return LocalIntent.Remember(fact)
         }
 
-        if (words.any { it == "كشاف" || it == "الكشاف" || it == "فلاش" || it == "الفلاش" || it == "flashlight" }) {
-            val off = words.any { it in setOf("اقفل", "اقفلي", "طفي", "اطفي", "وقف", "off") }
-            val on = words.any { it in setOf("شغل", "شغلي", "افتح", "ولع", "نور", "on") }
-            if (off != on) return LocalIntent.Flashlight(on)
-        }
-
         // Health & places
         val day = if ("امبارح" in words || "امس" in words) "yesterday" else "today"
-        if (words.any { it.startsWith("خطو") } && words.any { it in setOf("كام", "كم", "عدد", "قد") }) {
-            return LocalIntent.Steps(if ("الاسبوع" in words || "اسبوع" in words) "week" else day)
-        }
-        val aboutWalk = words.any { it == "المشي" || it == "مشي" || it == "تتبع" || it == "المشوار" }
-        if (aboutWalk && words.any { it in setOf("ابدا", "ابدء", "شغل", "start") }) return LocalIntent.Walk(true)
-        if (aboutWalk && words.any { it in setOf("وقف", "اقفل", "خلص", "stop", "انهي") }) return LocalIntent.Walk(false)
         val startsWithOpen = words.firstOrNull()?.let { it in openWords } == true
         if ("مشيت فين" in t || "رحت فين" in t || "روحت فين" in t || "كنت فين" in t || t == "انا فين" || "انا فين دلوقتي" in t ||
             (!startsWithOpen && words.any { it == "خريطه" || it == "الخريطه" || it == "خريطتي" })

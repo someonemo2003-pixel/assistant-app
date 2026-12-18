@@ -209,13 +209,16 @@ class ModuleHost(
     fun dispatch(event: String, payload: JSONObject) {
         val targets = loaded.values.flatMap { l -> l.manifest.events.filter { it.on == event }.map { l to it } }
         if (targets.isEmpty()) return
-        Thread {
+        eventPool.execute {
             for ((l, e) in targets) {
                 runCatching { l.script(bridge).invoke(e.function, payload.toString(), 60_000) }
                     .onFailure { Log.w("Modules", "${l.manifest.id}.${e.function}: ${it.message}") }
             }
-        }.start()
+        }
     }
+
+    /** At most 4 events handled at once (a burst of WhatsApp messages waits its turn instead of starting a thread each). */
+    private val eventPool = java.util.concurrent.Executors.newFixedThreadPool(4)
 
     fun handles(event: String) = loaded.values.any { l -> l.manifest.events.any { it.on == event } }
 

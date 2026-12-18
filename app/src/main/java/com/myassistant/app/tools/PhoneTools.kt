@@ -115,22 +115,3 @@ class OpenAppTool : Tool {
     }
 }
 
-class DraftSmsTool : Tool {
-    override val name = "draft_sms"
-    override val title = "رسالة SMS"
-    override val description =
-        "Open the messaging app with an SMS ready to send. The user presses send themselves. " +
-            "Phone number is optional."
-    override val parameters = Schema.obj(
-        "phone" to Schema.string("Recipient phone number, digits only, optional"),
-        "message" to Schema.string("The SMS text"),
-        required = listOf("message"),
-    )
-
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
-        val phone = args.str("phone").filter { it.isDigit() || it == '+' }
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$phone"))
-            .putExtra("sms_body", args.str("message"))
-        return if (ctx.launch(intent)) "SMS draft opened; the user will press send" else "No SMS app found"
-    }
-}

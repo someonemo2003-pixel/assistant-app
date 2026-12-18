@@ -89,7 +89,7 @@ object Permissions {
         runtime("calendar", "الكالندر", "يقرا مواعيدك ويضيف مواعيد جديدة.", Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         runtime("location", "الموقع", "يعرف إنت فين.", Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
         if (Build.VERSION.SDK_INT >= 29) {
-            runtime("steps", "عدّاد الخطوات", "يعدّ خطواتك بنفسه من غير أي تطبيق تاني.", Manifest.permission.ACTIVITY_RECOGNITION)
+            runtime("steps", "النشاط البدني", "صلاحية الحركة والمشي (موجودة لو احتاجها نوفا).", Manifest.permission.ACTIVITY_RECOGNITION)
             runtime(
                 "bg_location", "الموقع طول الوقت",
                 "عشان يسجّل الأماكن اللي رحتها ويرسملك خريطة. فعّل \"الموقع\" الأول، وبعدين اختار \"السماح طول الوقت\".",

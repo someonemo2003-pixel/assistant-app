@@ -36,7 +36,6 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 Screen.Chat -> if (vm.setupDone) ChatScreen(vm) else SetupScreen(vm)
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Memory -> MemoryScreen(vm)
-                Screen.Chats -> ChatsScreen(vm)
                 Screen.Learned -> LearnedScreen(vm)
                 Screen.Permissions -> PermissionsScreen(vm)
                 Screen.TelegramShield -> TelegramShieldScreen(vm)

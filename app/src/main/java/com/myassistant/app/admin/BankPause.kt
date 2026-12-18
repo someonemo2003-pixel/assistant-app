@@ -87,6 +87,25 @@ object BankPause {
         }
     }
 
+    /**
+     * On start-up and after an update: some phones (Honor among them) switch an app's accessibility service off when
+     * the app is updated. Outside a bank pause, Nova turns its screen control back on. If it's listed as on but never
+     * connected, it's switched off and on once so Android binds it again.
+     */
+    fun keepOn(ctx: Context) {
+        if (!canToggle(ctx) || pausedSince(ctx) > 0) return
+        if (!serviceOn(ctx)) { resume(ctx); return }
+        android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+            runCatching {
+                if (pausedSince(ctx) > 0 || com.myassistant.app.control.ScreenService.current != null || !serviceOn(ctx)) return@runCatching
+                val cur = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+                Settings.Secure.putString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+                    cur.split(':').filter { it.isNotBlank() && !isOurs(ctx, it) }.joinToString(":"))
+                resume(ctx)
+            }
+        }, 20_000)
+    }
+
     /** On start-up: a pause that outlived its bank visit (the phone restarted, Nova was killed) ends now. */
     fun recover(ctx: Context) {
         val since = pausedSince(ctx)

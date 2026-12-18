@@ -68,14 +68,15 @@ object Updater {
         return false
     }
 
-    data class Release(val version: String, val apkUrl: String, val notes: String)
+    /** [size] is the APK's size in bytes as GitHub lists it (0 = unknown). */
+    data class Release(val version: String, val apkUrl: String, val notes: String, val size: Long = 0L)
 
     suspend fun latest(): Release? = withContext(Dispatchers.IO) {
         val j: JSONObject = Http.getJson("https://api.github.com/repos/$REPO/releases/latest", mapOf("Accept" to "application/vnd.github+json"))
         val assets = j.optJSONArray("assets") ?: return@withContext null
         val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
             .firstOrNull { it.optString("name").endsWith(".apk") } ?: return@withContext null
-        Release(j.optString("tag_name").removePrefix("v"), apk.getString("browser_download_url"), j.optString("body"))
+        Release(j.optString("tag_name").removePrefix("v"), apk.getString("browser_download_url"), j.optString("body"), apk.optLong("size", 0L))
     }
 
     private fun onWifi(ctx: Context): Boolean = runCatching {
@@ -113,16 +114,41 @@ object Updater {
             ?: return "مفيش نسخ منشورة"
         val cur = current(ctx)
         if (!newer(r.version, cur)) return "عندك آخر نسخة ($cur)"
-        val file = withContext(Dispatchers.IO) {
-            val f = File(ctx.cacheDir, "update.apk")
-            Http.client.newCall(Request.Builder().url(r.apkUrl).build()).execute().use { resp ->
-                if (!resp.isSuccessful) error("download ${resp.code}")
-                f.outputStream().use { out -> resp.body!!.byteStream().copyTo(out) }
-            }
-            f
-        }
+        val file = withContext(Dispatchers.IO) { download(ctx, r) }
         withContext(Dispatchers.IO) { install(ctx, file, r.version) }
         return "بيتسطب ${r.version}…"
+    }
+
+    /**
+     * Downloads the APK, carrying on from where a cut download stopped (HTTP Range) instead of starting over, and
+     * checks the finished file's size against GitHub's before it may be installed.
+     */
+    private fun download(ctx: Context, r: Release): File {
+        val dir = ctx.cacheDir
+        val part = File(dir, "update-${r.version}.apk.part")
+        // A part of another version is no use.
+        dir.listFiles { f -> f.name.startsWith("update-") && f.name.endsWith(".apk.part") && f != part }?.forEach { it.delete() }
+        if (!ApkDownload.keepPart(part.length(), r.size)) part.delete()
+        if (ApkDownload.needsMore(part.length(), r.size)) {
+            val have = part.length()
+            val req = Request.Builder().url(r.apkUrl).apply { ApkDownload.range(have)?.let { header("Range", it) } }.build()
+            Http.client.newCall(req).execute().use { resp ->
+                when {
+                    resp.code == 206 -> java.io.FileOutputStream(part, true).use { out -> resp.body!!.byteStream().copyTo(out) }
+                    resp.code == 416 && have > 0 -> Unit // already all there
+                    resp.isSuccessful -> part.outputStream().use { out -> resp.body!!.byteStream().copyTo(out) } // no resume: from the start
+                    else -> error("download ${resp.code}")
+                }
+            }
+        }
+        if (!ApkDownload.isComplete(part.length(), r.size)) {
+            if (!ApkDownload.keepPart(part.length(), r.size)) part.delete()
+            error("download incomplete (${part.length()} of ${r.size} bytes)")
+        }
+        val apk = File(dir, "update.apk")
+        apk.delete()
+        if (!part.renameTo(apk)) { part.copyTo(apk, overwrite = true); part.delete() }
+        return apk
     }
 
     private fun install(ctx: Context, apk: File, version: String) {

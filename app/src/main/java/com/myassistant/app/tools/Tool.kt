@@ -62,6 +62,9 @@ class ToolContext(
     /** Id of the conversation in progress (so chat search can skip it). */
     @Volatile var currentConversation: Long? = null
 
+    /** Nova has one chat: searching it skips messages from this time on (the part the model already sees). */
+    @Volatile var recallBefore: Long? = null
+
     /** Screen steps done during the current request, by stable selector (saved as a replayable recipe). */
     @Volatile var recorder: MutableList<String>? = null
     @Volatile var recordFailed = false
