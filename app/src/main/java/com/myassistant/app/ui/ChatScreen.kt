@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
@@ -240,6 +241,7 @@ fun ChatScreen(vm: AppViewModel) {
             }
             SlashSuggestions(input) { cmd -> input = ""; vm.runCommand(cmd) }
             PendingFiles(vm.attachments) { vm.attachments.remove(it) }
+            vm.replyTo?.let { r -> ReplyBar(vm.quoteOf(r)) { vm.replyTo = null } }
             ModeBadge(vm)
             VoiceBar(
                 listening = listen.listening,
@@ -310,12 +312,14 @@ fun ChatScreen(vm: AppViewModel) {
                                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
                                     onClick = {}, onLongClick = { if (!vm.busy) menu = true },
                                 )) {
-                                    Bubble(shown, mine = true)
+                                    Bubble(shown, mine = true, quote = com.myassistant.app.core.ReplyQuote.parse(msg.raw[com.myassistant.app.core.REPLY_KEY]))
                                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                         DropdownMenuItem(text = { Text("عدّل وابعت تاني") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
                                             onClick = { menu = false; vm.editMessage(msg) })
                                         DropdownMenuItem(text = { Text("انسخ") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
                                             onClick = { menu = false; FileActions.copy(context, shown) })
+                                        DropdownMenuItem(text = { Text("رد") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, null) },
+                                            onClick = { menu = false; vm.reply(msg) })
                                     }
                                 }
                             }
@@ -328,7 +332,8 @@ fun ChatScreen(vm: AppViewModel) {
                             com.myassistant.app.core.Attachments.filesOf(msg).map { java.io.File(it.path) }.filter { it.exists() }.forEach { FileCard(it) }
                             val isLast = msg.id == vm.messages.lastOrNull { it.role == Role.ASSISTANT }?.id
                             if (words.isNotBlank() && (!vm.busy || msg.id != vm.messages.lastOrNull()?.id))
-                                AnswerActions(words, onAgain = if (isLast && !vm.busy && vm.messages.lastOrNull()?.id == msg.id) ({ vm.regenerate() }) else null)
+                                AnswerActions(words, onAgain = if (isLast && !vm.busy && vm.messages.lastOrNull()?.id == msg.id) ({ vm.regenerate() }) else null,
+                                    onReply = { vm.reply(msg) })
                         }
                         Role.TOOL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val texts = group.map { it.text }

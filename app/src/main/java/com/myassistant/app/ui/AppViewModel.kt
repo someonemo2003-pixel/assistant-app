@@ -240,18 +240,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         error = null
         notice = null
         attachments.clear()
+        val quote = replyTo?.let { quoteOf(it) }
+        replyTo = null
         // Busy right away (before the work starts), so a second tap can't start a second answer on the same chat.
         busy = true
         job = viewModelScope.launch {
             try {
-                val userMsg = if (files.isEmpty()) ChatMessage(role = Role.USER, text = t) else {
+                val R = com.myassistant.app.core.ReplyQuote
+                val userMsg = if (files.isEmpty() && quote == null) ChatMessage(role = Role.USER, text = t)
+                else if (files.isEmpty()) ChatMessage(
+                    role = Role.USER, text = R.forModel(t, quote!!),
+                    raw = mapOf(com.myassistant.app.core.SHOWN_KEY to t, com.myassistant.app.core.REPLY_KEY to R.json(quote)),
+                ) else {
                     val A = com.myassistant.app.core.Attachments
                     val pics = withContext(Dispatchers.IO) { A.images(getApplication(), files) }
-                    val forModel = withContext(Dispatchers.IO) { A.forModel(t, files) }
+                    val forModel = withContext(Dispatchers.IO) { A.forModel(t, files) }.let { if (quote != null) R.forModel(it, quote) else it }
                     ChatMessage(
                         role = Role.USER, text = forModel,
                         raw = buildMap {
                             put(com.myassistant.app.core.SHOWN_KEY, t)
+                            if (quote != null) put(com.myassistant.app.core.REPLY_KEY, R.json(quote))
                             put(com.myassistant.app.core.FILES_KEY, A.filesJson(files))
                             if (pics.isNotEmpty()) put(com.myassistant.app.core.IMAGES_KEY, org.json.JSONArray(pics.map { it.absolutePath }).toString())
                         },
@@ -375,6 +383,19 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             persist(convId, again)
             runAgent(convId)
         }
+    }
+
+    /** «رد» on a message: the next message you send answers it (cleared after sending, or with ✕). */
+    var replyTo by mutableStateOf<ChatMessage?>(null)
+
+    fun reply(m: ChatMessage) {
+        replyTo = m
+    }
+
+    /** The words of a message as the chat shows them (without a quote it already carried, or the videos list). */
+    fun quoteOf(m: ChatMessage): com.myassistant.app.core.ReplyQuote.Quote {
+        val words = if (m.role == Role.USER) m.raw[com.myassistant.app.core.SHOWN_KEY] ?: m.text else splitVideos(m.text).first
+        return com.myassistant.app.core.ReplyQuote.Quote(fromNova = m.role != Role.USER, text = words, at = m.createdAt)
     }
 
     /** Text to put back in the input box (editing a message). */

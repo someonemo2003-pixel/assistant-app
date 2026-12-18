@@ -111,7 +111,7 @@ import kotlin.math.sin
 // The chat's messages: bubbles, folded tool steps, errors and the "working" line.
 
 @Composable
-internal fun Bubble(text: String, mine: Boolean, footer: String? = null, thinking: String? = null) {
+internal fun Bubble(text: String, mine: Boolean, footer: String? = null, thinking: String? = null, quote: com.myassistant.app.core.ReplyQuote.Quote? = null) {
     var showThinking by remember { mutableStateOf(false) }
     Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
         val shape = RoundedCornerShape(
@@ -125,7 +125,18 @@ internal fun Bubble(text: String, mine: Boolean, footer: String? = null, thinkin
             Modifier.widthIn(max = if (mine) 320.dp else 600.dp).clip(shape).then(bg)
                 .padding(horizontal = if (mine) 16.dp else 4.dp, vertical = if (mine) 11.dp else 4.dp),
         ) {
-            // Your own messages: long-press opens «عدّل / انسخ» (so no text selection there).
+            // A reply: the message it answers, as a short quote on top.
+            if (quote != null) Row(
+                Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(10.dp))
+                    .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)).padding(horizontal = 10.dp, vertical = 6.dp),
+            ) {
+                Column {
+                    Text(if (quote.fromNova) "نوفا" else "انت", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary)
+                    Text(com.myassistant.app.core.ReplyQuote.snippet(quote.text, 100), style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                }
+            }
+            // Your own messages: long-press opens «عدّل / انسخ / رد» (so no text selection there).
             if (mine) Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
             else SelectionContainer {
                 Text(richText(text), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
