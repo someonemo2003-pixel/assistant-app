@@ -21,6 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
@@ -162,9 +163,12 @@ fun PendingFiles(list: List<Attachment>, onRemove: (Attachment) -> Unit) {
 
 /** Copy and share under Nova's answer. */
 @Composable
-fun AnswerActions(text: String, onAgain: (() -> Unit)? = null) {
+fun AnswerActions(text: String, onAgain: (() -> Unit)? = null, onReply: (() -> Unit)? = null) {
     val ctx = LocalContext.current
     Row(Modifier.padding(top = 2.dp)) {
+        if (onReply != null) IconButton(onClick = onReply, modifier = Modifier.size(36.dp)) {
+            Icon(Icons.AutoMirrored.Filled.Reply, "رد", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         if (onAgain != null) IconButton(onClick = onAgain, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Filled.Refresh, "رد تاني", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }

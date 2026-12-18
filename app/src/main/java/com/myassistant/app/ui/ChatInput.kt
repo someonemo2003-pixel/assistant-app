@@ -34,6 +34,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Close
@@ -455,5 +456,28 @@ internal fun EmptyState(
             Spacer(Modifier.height(20.dp))
             androidx.compose.material3.TextButton(onClick = openSettings) { Text("حط مفتاح API الأول", color = MaterialTheme.colorScheme.primary) }
         }
+    }
+}
+
+/** Above the input while answering a message: whose message and its first words, with ✕ to stop replying. */
+@Composable
+internal fun ReplyBar(q: com.myassistant.app.core.ReplyQuote.Quote, onClose: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 4.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(Icons.AutoMirrored.Filled.Reply, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+            Text(if (q.fromNova) "بترد على نوفا" else "بترد على رسالتك", style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary)
+            Text(com.myassistant.app.core.ReplyQuote.snippet(q.text, 90), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+        }
+        IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "متردش", modifier = Modifier.size(18.dp)) }
     }
 }

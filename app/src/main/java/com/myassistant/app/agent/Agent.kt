@@ -43,7 +43,8 @@ class Agent(
         // One long chat: "search past chats" looks only at what's older than the part the model sees.
         toolContext.recallBefore = history.getOrNull(windowStart(history))?.createdAt
         // With files attached, the message carries their text: the quick paths only see what the user typed, and stay off.
-        val withFiles = lastMsg?.raw?.containsKey(com.myassistant.app.core.FILES_KEY) == true
+        // A reply to an earlier message too: its meaning depends on the quoted message, which the quick paths don't read.
+        val withFiles = lastMsg?.raw?.let { it.containsKey(com.myassistant.app.core.FILES_KEY) || it.containsKey(com.myassistant.app.core.REPLY_KEY) } == true
         val lastUser = lastMsg?.let { it.raw[com.myassistant.app.core.SHOWN_KEY] ?: it.text }.orEmpty()
 
         // OpenCode mode: the message goes straight to OpenCode ("نفّذ" carries out its last plan).
