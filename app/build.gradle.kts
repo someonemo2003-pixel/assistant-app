@@ -30,12 +30,14 @@ android {
     }
 
     // One fixed key so every new APK installs as an update (your memory and settings are kept).
+    // CI reads it from the repo's secrets (SIGNING_*); the file in signing/ is only the fallback until it is removed.
+    fun env(name: String) = System.getenv(name)?.ifBlank { null }
     signingConfigs {
         create("stable") {
-            storeFile = file("signing/assistant.keystore")
-            storePassword = "assistant"
-            keyAlias = "assistant"
-            keyPassword = "assistant"
+            storeFile = env("SIGNING_KEYSTORE")?.let { file(it) } ?: file("signing/assistant.keystore")
+            storePassword = env("SIGNING_STORE_PASSWORD") ?: "assistant"
+            keyAlias = env("SIGNING_KEY_ALIAS") ?: "assistant"
+            keyPassword = env("SIGNING_KEY_PASSWORD") ?: "assistant"
         }
     }
 
