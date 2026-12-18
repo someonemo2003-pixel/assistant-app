@@ -1,5 +1,6 @@
 package com.myassistant.app.modules
 
+import com.myassistant.app.update.reportTo
 import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -23,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
@@ -95,7 +97,7 @@ class ModuleHost(
                     l.script(bridge) // compile now so a broken module is reported, not used
                     loaded[m.id] = l
                 }.onFailure {
-                    err = it.message ?: "خطأ"; errors[m.id] = err!!
+                    val why = it.message ?: "خطأ"; err = why; errors[m.id] = why
                     com.myassistant.app.update.Reporter.report(context, "قطعة ${m.id} ${m.version} مش شغالة", it)
                 }
             }
@@ -211,6 +213,7 @@ class ModuleHost(
             for ((l, e) in targets) {
                 runCatching { l.script(bridge).invoke(e.function, payload.toString(), 60_000) }
                     .onFailure { Log.w("Modules", "${l.manifest.id}.${e.function}: ${it.message}") }
+                    .reportTo(context, "قطعة ${l.manifest.id}: ${e.function} فشلت")
             }
         }
     }
@@ -244,6 +247,7 @@ class ModuleHost(
             prefs.edit().putLong(key, now).apply()
             withContext(Dispatchers.IO) { runCatching { l.script(bridge).invoke(s.function) } }
                 .onFailure { Log.w("Modules", "${l.manifest.id}.${s.function}: ${it.message}") }
+                .reportTo(context, "قطعة ${l.manifest.id}: ${s.function} فشلت")
         }
     }
 
@@ -280,7 +284,7 @@ class ModuleHost(
                 p.apply(); "true"
             }
             "memory" -> if (!m.may("memory")) deny("memory") else {
-                val items = runBlocking { toolContext.recall.memories(a.optString("query"), a.optInt("limit", 8).coerceIn(1, 20)) }
+                val items = runBlocking { withTimeoutOrNull(15_000) { toolContext.recall.memories(a.optString("query"), a.optInt("limit", 8).coerceIn(1, 20)) } }.orEmpty()
                 JSONArray(items.map { it.text }).toString()
             }
             "notify" -> if (!m.may("notify")) deny("notifications") else { notify(m, a.optString("title"), a.optString("text"), a.optJSONObject("opts")); "true" }
@@ -329,7 +333,8 @@ class ModuleHost(
             }
             "block.sites" -> if (!m.may("block")) deny("the block list") else
                 JSONArray(com.myassistant.app.admin.DeviceOwner.blockedSites(context)).toString()
-            "sleep" -> { Thread.sleep(a.optLong("ms", 0).coerceIn(0, 120_000)); "true" } // modules run on background threads
+            // Modules run on background threads, but one long wait holds one of the 4 event threads: longer waits go in steps.
+            "sleep" -> { Thread.sleep(a.optLong("ms", 0).coerceIn(0, MAX_SLEEP_MS)); "true" }
             "reply.answered" -> if (!m.may("reply")) deny("replying") else {
                 // Did the user answer this chat themselves since [since]? (a message from them, or they opened the chat)
                 val chat = com.myassistant.app.control.AutoReply.norm(a.optString("chat"))
@@ -495,6 +500,7 @@ class ModuleHost(
 
     companion object {
         private const val CHANNEL = "modules"
+        private const val MAX_SLEEP_MS = 15_000L
 
         /** Core settings a module's settings page may show and edit (read, write as JSON text). */
         val BINDINGS: Map<String, Pair<(Context) -> String, (Context, String) -> Unit>> = mapOf(

@@ -134,9 +134,9 @@ object Updater {
             val req = Request.Builder().url(r.apkUrl).apply { ApkDownload.range(have)?.let { header("Range", it) } }.build()
             Http.client.newCall(req).execute().use { resp ->
                 when {
-                    resp.code == 206 -> java.io.FileOutputStream(part, true).use { out -> resp.body!!.byteStream().copyTo(out) }
+                    resp.code == 206 -> java.io.FileOutputStream(part, true).use { out -> (resp.body ?: error("empty download")).byteStream().copyTo(out) }
                     resp.code == 416 && have > 0 -> Unit // already all there
-                    resp.isSuccessful -> part.outputStream().use { out -> resp.body!!.byteStream().copyTo(out) } // no resume: from the start
+                    resp.isSuccessful -> part.outputStream().use { out -> (resp.body ?: error("empty download")).byteStream().copyTo(out) } // no resume: from the start
                     else -> error("download ${resp.code}")
                 }
             }

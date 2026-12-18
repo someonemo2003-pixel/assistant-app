@@ -1,5 +1,6 @@
 package com.myassistant.app
 
+import com.myassistant.app.update.reportTo
 import android.app.Application
 import android.content.Context
 import com.myassistant.app.agent.Agent
@@ -181,8 +182,8 @@ class AppGraph(context: Context) {
             com.myassistant.app.telegram.TgShieldWorker.schedule(appContext)
         }
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
-        runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }
-        runCatching { com.myassistant.app.admin.BankPause.keepOn(appContext) }
+        runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }.reportTo(appContext, "رجوع الحماية بعد البنك فشل")
+        runCatching { com.myassistant.app.admin.BankPause.keepOn(appContext) }.reportTo(appContext, "تشغيل خدمة الوصول فشل")
         runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
         runCatching { com.myassistant.app.mail.NovaReport.schedule(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.seedDefaults(appContext) }
@@ -192,7 +193,10 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(appContext) }
         runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(appContext) }
         // Browser rules (no InPrivate, no new profiles) and only Edge Canary, every time Nova starts.
-        Thread { runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }; runCatching { com.myassistant.app.admin.DeviceOwner.enforce(appContext) } }.start()
+        com.myassistant.app.core.Background.run(appContext, "تطبيق قواعد الموبايل عند التشغيل") {
+            runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }.onFailure { com.myassistant.app.update.Reporter.report(appContext, "قواعد المتصفح ما اتطبقتش", it) }
+            com.myassistant.app.admin.DeviceOwner.enforce(appContext)
+        }
         runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
         runCatching { modules.reload() }
         runCatching { com.myassistant.app.modules.ModuleUpdater.schedule(appContext) }

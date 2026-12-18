@@ -142,7 +142,7 @@ internal fun BackupCard(vm: AppViewModel) {
                         val r = vm.importBackup(uri)
                         if (r.startsWith("OK")) {
                             val intent = ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)
-                            val restart = android.content.Intent.makeRestartActivityTask(intent!!.component)
+                            val restart = android.content.Intent.makeRestartActivityTask(intent?.component ?: android.content.ComponentName(ctx, com.myassistant.app.MainActivity::class.java))
                             ctx.startActivity(restart)
                             Runtime.getRuntime().exit(0)
                         } else {

@@ -248,8 +248,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val R = com.myassistant.app.core.ReplyQuote
                 val userMsg = if (files.isEmpty() && quote == null) ChatMessage(role = Role.USER, text = t)
-                else if (files.isEmpty()) ChatMessage(
-                    role = Role.USER, text = R.forModel(t, quote!!),
+                else if (files.isEmpty() && quote != null) ChatMessage(
+                    role = Role.USER, text = R.forModel(t, quote),
                     raw = mapOf(com.myassistant.app.core.SHOWN_KEY to t, com.myassistant.app.core.REPLY_KEY to R.json(quote)),
                 ) else {
                     val A = com.myassistant.app.core.Attachments
@@ -305,7 +305,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {
-            // Never let a bug in one answer close the app.
+            // Never let a bug in one answer close the app. Throwable on purpose: a huge picture can run out of memory
+            // (OutOfMemoryError) for this one answer only, and the chat must stay usable after it.
             error = (e.message ?: e.javaClass.simpleName).ifBlank { "حصل خطأ" }
             if (e !is com.myassistant.app.ai.NoProvidersException) com.myassistant.app.update.Reporter.report(getApplication(), "الرد فشل", e)
         } finally {
@@ -361,8 +362,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 persist(convId, m)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 error = e.message ?: "حصل خطأ"
+                com.myassistant.app.update.Reporter.report(getApplication(), "الأمر السريع فشل", e)
             } finally {
                 busy = false
                 com.myassistant.app.agent.AgentStatus.done()

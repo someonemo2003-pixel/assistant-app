@@ -8,6 +8,7 @@ import com.myassistant.app.AssistantApp
 import com.myassistant.app.semantic.EmbedKind
 import com.myassistant.app.semantic.Vectors
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.ByteBuffer
@@ -78,7 +79,7 @@ class ReplyMemory private constructor(private val context: Context) :
 
     private fun embed(id: Long, text: String) {
         val m = meaning() ?: return
-        val v = runBlocking { m.embed(text, EmbedKind.SIMILARITY) } ?: return
+        val v = runBlocking { withTimeoutOrNull(EMBED_MS) { m.embed(text, EmbedKind.SIMILARITY) } } ?: return
         writableDatabase.update("pairs", ContentValues().apply { put("vec", toBytes(v)) }, "id = ?", arrayOf(id.toString()))
     }
 
@@ -97,7 +98,7 @@ class ReplyMemory private constructor(private val context: Context) :
     fun similar(chat: String, text: String, n: Int = 5): List<Exchange> {
         val target = AutoReply.norm(chat)
         val m = meaning()
-        val q = m?.let { runBlocking { it.embed(text, EmbedKind.SIMILARITY) } }
+        val q = m?.let { runBlocking { withTimeoutOrNull(EMBED_MS) { it.embed(text, EmbedKind.SIMILARITY) } } }
         if (q != null) io.execute { runCatching { backfill() } }
         val words = AutoReply.norm(text).split(' ').filter { it.length > 1 }.toSet()
         val rows = readableDatabase.rawQuery("SELECT chat, incoming, reply, time, vec FROM pairs ORDER BY time DESC LIMIT 3000", null).use { c ->
@@ -132,6 +133,7 @@ class ReplyMemory private constructor(private val context: Context) :
     }
 
     companion object {
+        private const val EMBED_MS = 10_000L
         @Volatile private var instance: ReplyMemory? = null
         fun get(ctx: Context) = instance ?: synchronized(this) { instance ?: ReplyMemory(ctx.applicationContext).also { instance = it } }
     }

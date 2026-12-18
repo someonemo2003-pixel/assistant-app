@@ -240,6 +240,10 @@
             </intent-filter>
         </receiver>
 
+        <receiver
+            android:name=".reminders.ReminderAlarmReceiver"
+            android:exported="false" />
+
         <service
             android:name=".admin.BankPauseService"
             android:exported="false"

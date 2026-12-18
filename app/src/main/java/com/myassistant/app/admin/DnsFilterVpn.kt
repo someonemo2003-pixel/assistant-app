@@ -91,11 +91,12 @@ class DnsFilterVpn : VpnService() {
             .setBlocking(true)
         runCatching { b.addDisallowedApplication(packageName) } // Nova's own lookups go straight out
         if (android.os.Build.VERSION.SDK_INT >= 29) b.setMetered(false)
-        tun = runCatching { b.establish() }.getOrNull() ?: run { problem("establish failed"); stopSelf(); return }
+        val t = runCatching { b.establish() }.getOrNull() ?: run { problem("establish failed"); stopSelf(); return }
+        tun = t
         running = true
         ok.set(System.currentTimeMillis())
         fails.set(0)
-        val fd = tun!!.fileDescriptor
+        val fd = t.fileDescriptor
         val input = FileInputStream(fd)
         val output = FileOutputStream(fd)
         reader = Thread {
@@ -170,6 +171,8 @@ class DnsFilterVpn : VpnService() {
                     runCatching {
                         getSystemService(DevicePolicyManager::class.java).setAlwaysOnVpnPackage(DeviceOwner.admin(this), null, false)
                     }
+                    com.myassistant.app.update.Reporter.report(this, "فلتر الـ DNS وقف 5 دقايق", "no DNS answers for 30s; resting, then back on by itself")
+                    DnsRetryWorker.after(this, 5 * 60_000L + 5_000L)
                     stopAll()
                     break
                 }
@@ -191,4 +194,23 @@ class DnsFilterVpn : VpnService() {
 
     override fun onRevoke() { stopAll(); super.onRevoke() }
     override fun onDestroy() { stopAll(); super.onDestroy() }
+}
+
+/** Puts the DNS filter back once its rest is over and the internet is back (it never stays off). */
+class DnsRetryWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val r = DnsFilterVpn.ensure(applicationContext)
+        return if (r == "resting after a failure") Result.retry() else Result.success()
+    }
+
+    companion object {
+        fun after(ctx: Context, delayMs: Long) {
+            val req = androidx.work.OneTimeWorkRequestBuilder<DnsRetryWorker>()
+                .setInitialDelay(delayMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+                .setConstraints(androidx.work.Constraints.Builder().setRequiredNetworkType(androidx.work.NetworkType.CONNECTED).build())
+                .setBackoffCriteria(androidx.work.BackoffPolicy.LINEAR, 1, java.util.concurrent.TimeUnit.MINUTES)
+                .build()
+            androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork("dns_retry", androidx.work.ExistingWorkPolicy.REPLACE, req)
+        }
+    }
 }

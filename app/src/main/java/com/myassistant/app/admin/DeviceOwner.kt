@@ -1,5 +1,6 @@
 package com.myassistant.app.admin
 
+import com.myassistant.app.update.reportTo
 import android.app.PendingIntent
 import android.app.admin.DeviceAdminReceiver
 import android.app.admin.DevicePolicyManager
@@ -254,8 +255,8 @@ object DeviceOwner {
     /** Sends sites to the Nova extension in every Edge profile that is open now (the blocklist module repeats it later). */
     fun pushSites(ctx: Context, sites: List<String>) {
         if (sites.isEmpty()) return
-        Thread {
-            val profiles = runCatching { com.myassistant.app.control.BrowserBridge.profilesJson() }.getOrNull() ?: return@Thread
+        com.myassistant.app.core.Background.run(ctx, "إرسال المواقع لـ Edge") {
+            val profiles = runCatching { com.myassistant.app.control.BrowserBridge.profilesJson() }.getOrNull() ?: return@run
             for (i in 0 until profiles.length()) {
                 val p = profiles.getJSONObject(i)
                 if (!p.optBoolean("online")) continue
@@ -263,7 +264,7 @@ object DeviceOwner {
                     com.myassistant.app.control.BrowserBridge.command(p.optString("id"), "block_site", org.json.JSONObject().put("site", s), 10_000)
                 }
             }
-        }.start()
+        }
     }
 
     /** A reels / short-video / live / social app, or one from the shared list: can't be allowed, not even for a while. */
@@ -297,7 +298,7 @@ object DeviceOwner {
             if (isOwner(ctx)) CLONER_PKGS.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
             p.edit().putBoolean("unseeded_v4_cloners", true).apply()
         }
-        runCatching { lockProfiles(ctx) }
+        runCatching { lockProfiles(ctx) }.reportTo(ctx, "قفل البروفايلات فشل")
     }
 
     val SPACE_PKGS = listOf(
@@ -345,7 +346,7 @@ object DeviceOwner {
         // The system apps behind a whole second space (Honor Parallel Space / PrivateSpace): hidden, and hidden again if
         // someone re-enables them. App Twin (the WhatsApp/Telegram copies) is a different app and stays.
         SPACE_PKGS.forEach { pk -> runCatching { d.setApplicationHidden(a, pk, true) } }
-        runCatching { ProtectionLock.apply(ctx) }
+        runCatching { ProtectionLock.apply(ctx) }.reportTo(ctx, "الحماية ما اتطبقتش")
     }
 
     private fun seed(ctx: Context, pkgs: List<String>, names: List<String>) {
@@ -457,8 +458,8 @@ object DeviceOwner {
         forced(ctx).filter { it in UNBLOCKED_LOWER }.takeIf { it.isNotEmpty() }?.let { f ->
             prefs(ctx).edit().putStringSet("forced", forced(ctx) - f.toSet()).apply()
         }
-        runCatching { lockDefaultBrowser(ctx) }
-        runCatching { telegramPause(ctx) }
+        runCatching { lockDefaultBrowser(ctx) }.reportTo(ctx, "قفل المتصفح الأساسي فشل")
+        runCatching { telegramPause(ctx) }.reportTo(ctx, "إيقاف تليجرام فشل")
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
         // A new phone without Edge Canary yet keeps its browser until Canary is in (else no browser at all). Once Canary
         // is installed it can't be uninstalled, so this can't be used to get the other browsers back.
@@ -466,7 +467,7 @@ object DeviceOwner {
         if (canaryIn) runCatching { dpm(ctx).setUninstallBlocked(admin(ctx), "com.microsoft.emmx.canary", true) }
         if (browsersOnly(ctx) && canaryIn) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
             .forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, true) } } // hidden, not deleted: their data stays
-        runCatching { lockProfiles(ctx) }
+        runCatching { lockProfiles(ctx) }.reportTo(ctx, "قفل البروفايلات فشل")
     }
 
     // ---------- browsers: only Chrome, Edge (and Edge Canary, for extensions) and the phone's own ----------
@@ -577,7 +578,7 @@ object DeviceOwner {
                 override fun onProgressChanged(sessionId: Int, progress: Float) { if (!pkgOf.containsKey(sessionId)) learn(sessionId) }
                 override fun onFinished(sessionId: Int, success: Boolean) {
                     val pkg = pkgOf.remove(sessionId) ?: return
-                    if (success) Thread { runCatching { onInstalled(app, pkg) } }.start()
+                    if (success) com.myassistant.app.core.Background.run(app, "قواعد التطبيق الجديد") { onInstalled(app, pkg) }
                 }
             }, android.os.Handler(android.os.Looper.getMainLooper()))
         }

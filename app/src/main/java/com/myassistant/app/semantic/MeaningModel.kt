@@ -66,6 +66,7 @@ class MeaningModel(context: Context) {
                 }
                 _state.value = ModelState.Ready
             } catch (e: Throwable) {
+                // Throwable on purpose: a phone without the native ONNX library fails with UnsatisfiedLinkError (an Error).
                 _state.value = ModelState.Failed("تعذّر تشغيل الموديل: ${e.message ?: e.javaClass.simpleName}")
             }
         }

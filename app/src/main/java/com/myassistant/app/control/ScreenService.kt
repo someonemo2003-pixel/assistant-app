@@ -55,10 +55,10 @@ class ScreenService : AccessibilityService() {
         val why = blocked[pkg] ?: return
         lastFocusAt = now
         // A limit may have just been reached: make it stick (suspend) when we can.
-        if (com.myassistant.app.admin.DeviceOwner.isOwner(this)) Thread { com.myassistant.app.focus.Focus.apply(applicationContext) }.start()
+        if (com.myassistant.app.admin.DeviceOwner.isOwner(this)) com.myassistant.app.core.Background.run(applicationContext, "التركيز ما اتطبقش") { com.myassistant.app.focus.Focus.apply(applicationContext) }
         performGlobalAction(GLOBAL_ACTION_HOME)
         toast("$why")
-        Thread { runCatching { com.myassistant.app.reading.Reading.offerInstead(applicationContext) } }.start()
+        com.myassistant.app.core.Background.run(applicationContext, "اقتراح القراءة") { com.myassistant.app.reading.Reading.offerInstead(applicationContext) }
     }
 
     private var lastBlockAt = 0L
@@ -524,7 +524,7 @@ class ScreenService : AccessibilityService() {
             val hit = blockedApps.firstOrNull { b -> b.name.length >= 3 && trimmed.any { it.equals(b.name, true) } } ?: return
             performGlobalAction(GLOBAL_ACTION_BACK)
             toast("${hit.name} ممنوع على الموبايل ده")
-            Thread { runCatching { com.myassistant.app.reading.Reading.offerInstead(applicationContext) } }.start()
+            com.myassistant.app.core.Background.run(applicationContext, "اقتراح القراءة") { com.myassistant.app.reading.Reading.offerInstead(applicationContext) }
             return
         }
 
@@ -558,8 +558,9 @@ class ScreenService : AccessibilityService() {
     private fun ownerCard(btn: AccessibilityNodeInfo, names: List<String>): AccessibilityNodeInfo? {
         var n: AccessibilityNodeInfo? = btn.parent
         while (n != null) {
-            if (exact(n, installWords).size > 2) return null
-            val hasName = names.any { name -> n!!.findAccessibilityNodeInfosByText(name).any { isTitle(nodeLabel(it), name) } }
+            val node: AccessibilityNodeInfo = n
+            if (exact(node, installWords).size > 2) return null
+            val hasName = names.any { name -> node.findAccessibilityNodeInfosByText(name).any { isTitle(nodeLabel(it), name) } }
             if (hasName) return n
             n = n.parent
         }
@@ -589,7 +590,7 @@ class ScreenService : AccessibilityService() {
             }
         }
         handler.post { showCovers(toCover, hitName) }
-        if (toCover.isNotEmpty()) Thread { runCatching { com.myassistant.app.reading.Reading.offerInstead(applicationContext) } }.start()
+        if (toCover.isNotEmpty()) com.myassistant.app.core.Background.run(applicationContext, "اقتراح القراءة") { com.myassistant.app.reading.Reading.offerInstead(applicationContext) }
     }
 
     private fun clearCovers() = handler.post {

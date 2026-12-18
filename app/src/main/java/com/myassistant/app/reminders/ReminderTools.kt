@@ -40,7 +40,7 @@ class AddReminderTool : Tool {
                     "Ask the user to say 'save my location as $placeName' while they are there (save_place)."
             val event = if (args.str("when") == "leave") "leave" else "arrive"
             val id = store.add(text, 0, repeat, place, event)
-            ReminderScheduler.schedule(ctx.app, store.get(id)!!)
+            ReminderScheduler.schedule(ctx.app, store.get(id) ?: return@withContext "Error: the reminder wasn't saved")
             val bg = android.os.Build.VERSION.SDK_INT < 29 ||
                 Health.granted(ctx.app, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             return@withContext "Place reminder #$id set: when you ${if (event == "leave") "leave" else "arrive at"} ${place.name}" +
@@ -51,7 +51,7 @@ class AddReminderTool : Tool {
             ?: return@withContext "Need 'at' (yyyy-MM-dd HH:mm) or 'in_minutes'"
         if (at < System.currentTimeMillis() - 60_000 && repeat == "none") return@withContext "That time is in the past"
         val id = store.add(text, at, repeat, null, null)
-        ReminderScheduler.schedule(ctx.app, store.get(id)!!)
+        ReminderScheduler.schedule(ctx.app, store.get(id) ?: return@withContext "Error: the reminder wasn't saved")
         val exact = if (ReminderScheduler.canExact(ctx.app)) "" else " (may be a few minutes late: enable 'exact alarms' in Permissions)"
         "Reminder #$id set for ${SimpleDateFormat("EEE yyyy-MM-dd HH:mm", Locale.US).format(Date(at))}" +
             (if (repeat != "none") ", repeats $repeat" else "") + exact
