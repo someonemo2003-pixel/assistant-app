@@ -30,14 +30,18 @@ android {
     }
 
     // One fixed key so every new APK installs as an update (your memory and settings are kept).
-    // CI reads it from the repo's secrets (SIGNING_*); the file in signing/ is only the fallback until it is removed.
+    // The key is never in the repo: CI writes it from the repo's secrets (SIGNING_*). For a local build,
+    // put the keystore at app/signing/assistant.keystore (ignored by git) and set the SIGNING_* passwords.
     fun env(name: String) = System.getenv(name)?.ifBlank { null }
+    val keystore = env("SIGNING_KEYSTORE")?.let { file(it) } ?: file("signing/assistant.keystore").takeIf { it.exists() }
+    val storePass = env("SIGNING_STORE_PASSWORD")
+    val stable = keystore != null && storePass != null
     signingConfigs {
-        create("stable") {
-            storeFile = env("SIGNING_KEYSTORE")?.let { file(it) } ?: file("signing/assistant.keystore")
-            storePassword = env("SIGNING_STORE_PASSWORD") ?: "assistant"
+        if (stable) create("stable") {
+            storeFile = keystore
+            storePassword = storePass
             keyAlias = env("SIGNING_KEY_ALIAS") ?: "assistant"
-            keyPassword = env("SIGNING_KEY_PASSWORD") ?: "assistant"
+            keyPassword = env("SIGNING_KEY_PASSWORD") ?: storePass
         }
     }
 
@@ -46,10 +50,10 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("stable")
+            if (stable) signingConfig = signingConfigs.getByName("stable")
         }
         debug {
-            signingConfig = signingConfigs.getByName("stable")
+            if (stable) signingConfig = signingConfigs.getByName("stable")
         }
     }
 
