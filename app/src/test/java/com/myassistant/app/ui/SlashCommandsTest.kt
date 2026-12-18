@@ -6,7 +6,10 @@ import org.junit.Test
 
 class SlashCommandsTest {
     @Test fun suggestsWhileTyping() {
-        assertEquals(SlashCommands.all.size, SlashCommands.matching("/").size)
+        assertEquals(SlashCommands.all.count { !it.hidden }, SlashCommands.matching("/").size)
+        // /fresh is never suggested (it wipes the chat); it only runs when typed in full.
+        assertTrue(SlashCommands.matching("/fr").isEmpty())
+        assertTrue(SlashCommands.all.any { it.command == "/fresh" && it.hidden })
         assertEquals("/modules", SlashCommands.matching("/mod").first().command)
         assertEquals("/tasks", SlashCommands.matching("/ta").first().command)
         assertTrue(SlashCommands.matching("/set").isEmpty())

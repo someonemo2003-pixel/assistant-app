@@ -2,7 +2,8 @@ package com.myassistant.app.ui
 
 /** Commands typed in the chat that open one of Nova's pages. */
 object SlashCommands {
-    data class Command(val command: String, val title: String)
+    /** [hidden]: works when typed in full, but never shown in the list (one-off commands like /fresh). */
+    data class Command(val command: String, val title: String, val hidden: Boolean = false)
 
     val all = listOf(
         Command("/tasks", "Google Tasks"),
@@ -15,13 +16,13 @@ object SlashCommands {
         Command("/health", "الصحة: الأكل والنوم"),
         Command("/bank", "تطبيقات البنوك (إنستاباي، المشرق)"),
         Command("/adb", "فتح خيارات المطوّر ٢٠ دقيقة"),
-        Command("/fresh", "ابدأ من جديد (امسح الشات والذاكرة)"),
+        Command("/fresh", "ابدأ من جديد (امسح الشات والذاكرة)", hidden = true),
     )
 
     /** Commands that start with what the user typed (only while the message starts with "/"). */
     fun matching(input: String): List<Command> {
         val t = input.trim().lowercase()
         if (!t.startsWith("/") || ' ' in t) return emptyList()
-        return all.filter { it.command.startsWith(t) }
+        return all.filter { !it.hidden && it.command.startsWith(t) }
     }
 }
