@@ -441,6 +441,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/talk" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.TALK); say("الوضع: كلام بس") }
             "/phone" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.PHONE); say("الوضع: التحكم في الموبايل") }
             "/code" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.CODE); say("الوضع: OpenCode") }
+            "/fresh" -> viewModelScope.launch {
+                val ok = askConfirm(
+                    "هتمسح الشات كله والذاكرة واللي نوفا اتعلمه وسجل المهام والتقارير، ومالهمش رجوع. " +
+                        "المفاتيح والإعدادات والتذكيرات والحماية هيفضلوا. متأكد؟",
+                )
+                if (!ok) { say("تمام، مامسحتش حاجة."); return@launch }
+                val app = getApplication<Application>()
+                com.myassistant.app.data.FreshStart.request(app)
+                kotlinx.coroutines.delay(300)
+                com.myassistant.app.data.FreshStart.restart(app)
+            }
             else -> say("مفيش أمر اسمه $cmd. اكتب / علشان تشوف الأوامر.")
         }
     }

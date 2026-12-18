@@ -15,6 +15,7 @@ object SlashCommands {
         Command("/health", "الصحة: الأكل والنوم"),
         Command("/bank", "تطبيقات البنوك (إنستاباي، المشرق)"),
         Command("/adb", "فتح خيارات المطوّر ٢٠ دقيقة"),
+        Command("/fresh", "ابدأ من جديد (امسح الشات والذاكرة)"),
     )
 
     /** Commands that start with what the user typed (only while the message starts with "/"). */
