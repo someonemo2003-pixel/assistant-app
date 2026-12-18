@@ -62,6 +62,8 @@ class AssistantApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // /fresh: wipe the chat, memory and logs before anything opens them.
+        runCatching { com.myassistant.app.data.FreshStart.runIfAsked(this) }
         graph = AppGraph(this)
         graph.startBackground()
         runCatching { com.myassistant.app.control.BrowserBridge.start(this) }
