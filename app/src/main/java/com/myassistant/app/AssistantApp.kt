@@ -180,6 +180,7 @@ class AppGraph(context: Context) {
         }
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
         runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }
+        runCatching { com.myassistant.app.admin.BankPause.keepOn(appContext) }
         runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
         runCatching { com.myassistant.app.mail.NovaReport.schedule(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.seedDefaults(appContext) }
