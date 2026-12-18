@@ -1,5 +1,12 @@
 package com.myassistant.app.control
 
+import com.myassistant.app.control.ScreenNodes.installWords
+import com.myassistant.app.control.ScreenNodes.cancelWords
+import com.myassistant.app.control.ScreenNodes.nodeLabel
+import com.myassistant.app.control.ScreenNodes.exact
+import com.myassistant.app.control.ScreenNodes.isTitle
+import com.myassistant.app.control.ScreenNodes.ownerCard
+import com.myassistant.app.control.ScreenNodes.collect
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
@@ -536,37 +543,6 @@ class ScreenService : AccessibilityService() {
     @Volatile private var recheckPosted = false
     private val covers = ArrayList<android.view.View>()
 
-    private val installWords = listOf("تثبيت", "Install", "تنزيل", "Get", "تحديث", "Update")
-    private val cancelWords = listOf("إلغاء", "Cancel")
-
-    private fun nodeLabel(n: AccessibilityNodeInfo) = (n.text ?: n.contentDescription)?.toString()?.trim().orEmpty()
-
-    /** Nodes on screen whose own label is exactly one of [words]. */
-    private fun exact(root: AccessibilityNodeInfo, words: List<String>): List<AccessibilityNodeInfo> =
-        words.flatMap { w -> root.findAccessibilityNodeInfosByText(w).filter { nodeLabel(it).equals(w, true) } }
-            .distinctBy { val r = Rect(); it.getBoundsInScreen(r); r.toShortString() }
-
-    private fun isTitle(label: String, name: String) =
-        label.equals(name, true) || listOf(":", " -", " –", " |", " (").any { label.startsWith(name + it, true) } ||
-            (com.myassistant.app.admin.DeviceOwner.isPrefixName(name) && label.startsWith("$name ", true) &&
-                (label.contains("brows", true) || label.contains("متصفح") || label.contains("web", true)))
-
-    /**
-     * The card/page a button belongs to: climb up from the button until a parent also shows the blocked app's name.
-     * If on the way the parent already holds more than 2 install buttons, the button belongs to some other app.
-     */
-    private fun ownerCard(btn: AccessibilityNodeInfo, names: List<String>): AccessibilityNodeInfo? {
-        var n: AccessibilityNodeInfo? = btn.parent
-        while (n != null) {
-            val node: AccessibilityNodeInfo = n
-            if (exact(node, installWords).size > 2) return null
-            val hasName = names.any { name -> node.findAccessibilityNodeInfosByText(name).any { isTitle(nodeLabel(it), name) } }
-            if (hasName) return n
-            n = n.parent
-        }
-        return null
-    }
-
     private fun storeGuard(root: AccessibilityNodeInfo, blocked: List<com.myassistant.app.admin.BlockedApp>) {
         val buttons = exact(root, installWords)
         val cancels = exact(root, cancelWords)
@@ -806,70 +782,6 @@ class ScreenService : AccessibilityService() {
             lines.forEach { appendLine(it) }
             if (elements.size >= maxElements) appendLine("…(more elements not shown; scroll to see more)")
         }
-    }
-
-    private fun collect(
-        node: AccessibilityNodeInfo,
-        out: MutableList<AccessibilityNodeInfo>,
-        lines: MutableList<String>,
-        depth: Int,
-        max: Int,
-    ) {
-        if (out.size >= max || depth > 40) return
-        if (!node.isVisibleToUser) return
-        val text = node.text?.toString()?.trim().orEmpty()
-        val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        val hint = if (Build.VERSION.SDK_INT >= 26) node.hintText?.toString()?.trim().orEmpty() else ""
-        var label = listOf(text, desc, hint).firstOrNull { it.isNotEmpty() }.orEmpty()
-        // Switches/checkboxes often have no text of their own: name them after the row they sit in.
-        if (label.isEmpty() && node.isCheckable) label = rowLabel(node)?.let { "$it [switch]" } ?: "[switch]"
-        val interesting = label.isNotEmpty() || node.isClickable || node.isEditable || node.isScrollable || node.isCheckable
-        if (interesting && (label.isNotEmpty() || node.isEditable || node.isScrollable)) {
-            out += node
-            val flags = buildList {
-                if (node.isClickable || node.isLongClickable || parentClickable(node)) add("tap")
-                if (node.isEditable) add("type")
-                if (node.isScrollable) add("scroll")
-                if (node.isCheckable) add(if (node.isChecked) "on" else "off")
-                if (!node.isEnabled) add("disabled")
-            }.joinToString(",")
-            val id = node.viewIdResourceName?.substringAfter(":id/")?.let { " #$it" }.orEmpty()
-            lines += "[${out.size}] \"${label.take(60).replace('\n', ' ')}\"" + (if (flags.isNotEmpty()) " ($flags)" else "") + id
-        }
-        for (i in 0 until node.childCount) {
-            node.getChild(i)?.let { collect(it, out, lines, depth + 1, max) }
-        }
-    }
-
-    /** The first text in the row around a node (up to 3 levels up), e.g. the title next to a switch. */
-    private fun rowLabel(n: AccessibilityNodeInfo): String? {
-        var p = n.parent
-        var hops = 0
-        while (p != null && hops < 3) {
-            firstText(p, n, 0)?.let { return it }
-            p = p.parent
-            hops++
-        }
-        return null
-    }
-
-    private fun firstText(node: AccessibilityNodeInfo, skip: AccessibilityNodeInfo, depth: Int): String? {
-        if (depth > 4 || node == skip) return null
-        val t = (node.text ?: node.contentDescription)?.toString()?.trim()
-        if (!t.isNullOrEmpty()) return t.take(50)
-        for (i in 0 until node.childCount) node.getChild(i)?.let { c -> firstText(c, skip, depth + 1)?.let { return it } }
-        return null
-    }
-
-    private fun parentClickable(n: AccessibilityNodeInfo): Boolean {
-        var p = n.parent
-        var hops = 0
-        while (p != null && hops < 3) {
-            if (p.isClickable) return true
-            p = p.parent
-            hops++
-        }
-        return false
     }
 
     // ---------- acting ----------

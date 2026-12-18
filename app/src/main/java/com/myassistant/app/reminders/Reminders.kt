@@ -19,7 +19,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import com.myassistant.app.MainActivity
-import java.util.Calendar
 
 data class Reminder(
     val id: Long,
@@ -176,18 +175,7 @@ object ReminderScheduler {
     }
 
     /** Next occurrence after [after]. */
-    fun next(at: Long, repeat: String, after: Long): Long {
-        val c = Calendar.getInstance().apply { timeInMillis = at }
-        do {
-            when (repeat) {
-                "daily" -> c.add(Calendar.DAY_OF_MONTH, 1)
-                "weekly" -> c.add(Calendar.WEEK_OF_YEAR, 1)
-                "monthly" -> c.add(Calendar.MONTH, 1)
-                else -> return at
-            }
-        } while (c.timeInMillis <= after)
-        return c.timeInMillis
-    }
+    fun next(at: Long, repeat: String, after: Long): Long = Repeat.next(at, repeat, after)
 
     fun notify(ctx: Context, r: Reminder) {
         if (Build.VERSION.SDK_INT >= 33 &&

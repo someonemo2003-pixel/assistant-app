@@ -1,8 +1,6 @@
 package com.myassistant.app.ui
 
 import android.app.Application
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.core.graphics.drawable.toBitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -487,56 +485,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     )
 
     var appRows by mutableStateOf<List<AppRow>>(emptyList())
-        private set
+        internal set
     var appsLoading by mutableStateOf(false)
-        private set
+        internal set
 
-    fun loadApps() {
-        val ctx = getApplication<Application>()
-        appsLoading = true
-        viewModelScope.launch {
-            appRows = withContext(Dispatchers.IO) {
-                val DO = com.myassistant.app.admin.DeviceOwner
-                val cats = com.myassistant.app.admin.AppCategories
-                val pm = ctx.packageManager
-                val browsers = DO.browserPackages(ctx)
-                fun icon(pkg: String) = runCatching {
-                    pm.getApplicationIcon(pkg).toBitmap(96, 96).asImageBitmap()
-                }.getOrNull()
-                val blocked = DO.blocked(ctx)
-                val launcher = pm.queryIntentActivities(
-                    android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0,
-                ).map { it.activityInfo.packageName to it.loadLabel(pm).toString() }.distinctBy { it.first }
-                    .filter { (p, _) ->
-                        p != ctx.packageName && runCatching {
-                            pm.getApplicationInfo(p, 0).flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM == 0
-                        }.getOrDefault(false)
-                    }
-                val blockedRows = blocked.map { b ->
-                    val inst = b.pkg != null && launcher.any { it.first == b.pkg }
-                    AppRow(b.name, b.pkg, cats.of(ctx, b.pkg, b.name, browsers), true, inst, b.pkg?.takeIf { inst }?.let(::icon))
-                }
-                val free = launcher.filter { (p, label) -> blocked.none { it.pkg == p || (it.pkg == null && it.name.equals(label, true)) } }
-                    .map { (p, label) -> AppRow(label, p, cats.of(ctx, p, label, browsers), false, true, icon(p)) }
-                (blockedRows + free).sortedBy { it.name.lowercase() }
-            }
-            appsLoading = false
-        }
-    }
-
-    /** Blocks for good (there is no unblock), then refreshes the page. */
-    fun blockApp(name: String, pkg: String?) {
-        val ctx = getApplication<Application>()
-        viewModelScope.launch {
-            notice = withContext(Dispatchers.IO) { com.myassistant.app.admin.DeviceOwner.block(ctx, name, pkg) }
-            loadApps()
-        }
-    }
-
-    fun moveApp(row: AppRow, cat: com.myassistant.app.admin.AppCat) {
-        com.myassistant.app.admin.AppCategories.move(getApplication(), row.pkg ?: row.name, cat)
-        appRows = appRows.map { if (it === row) it.copy(cat = cat) else it }
-    }
+    // loadApps, blockApp, moveApp: AppViewModelApps.kt
 
     fun stop() {
         stopVoice()
@@ -593,54 +546,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val reminders = mutableStateListOf<com.myassistant.app.reminders.Reminder>()
     val places = mutableStateListOf<com.myassistant.app.reminders.SavedPlace>()
 
-    fun loadReminders() {
-        viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            val (r, p) = withContext(Dispatchers.IO) {
-                val st = com.myassistant.app.reminders.ReminderStore.get(ctx)
-                st.all() to st.places()
-            }
-            reminders.clear(); reminders.addAll(r)
-            places.clear(); places.addAll(p)
-        }
-    }
-
-    fun deleteReminder(r: com.myassistant.app.reminders.Reminder) {
-        viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            withContext(Dispatchers.IO) {
-                com.myassistant.app.reminders.ReminderScheduler.cancel(ctx, r)
-                com.myassistant.app.reminders.ReminderStore.get(ctx).delete(r.id)
-            }
-            reminders.removeAll { it.id == r.id }
-        }
-    }
-
-    fun deletePlace(name: String) {
-        viewModelScope.launch {
-            withContext(Dispatchers.IO) { com.myassistant.app.reminders.ReminderStore.get(getApplication()).deletePlace(name) }
-            places.removeAll { it.name == name }
-        }
-    }
-
-    fun exportBackup(uri: android.net.Uri) {
-        viewModelScope.launch {
-            notice = try {
-                val n = withContext(Dispatchers.IO) { com.myassistant.app.data.Backup.export(getApplication(), uri) }
-                "اتحفظت النسخة الاحتياطية ($n ملف)"
-            } catch (e: Exception) {
-                "معرفتش أحفظ النسخة: ${e.message}"
-            }
-        }
-    }
-
-    /** Returns true if the app must restart. */
-    suspend fun importBackup(uri: android.net.Uri): String = try {
-        val n = withContext(Dispatchers.IO) { com.myassistant.app.data.Backup.restore(getApplication(), uri) }
-        "OK:$n"
-    } catch (e: Exception) {
-        "ERR:${e.message}"
-    }
+    // loadReminders, deleteReminder, deletePlace, exportBackup, importBackup: AppViewModelData.kt
 
     // ---- What the fast brain learned ----
 
