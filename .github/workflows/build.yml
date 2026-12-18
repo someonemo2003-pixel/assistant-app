@@ -75,8 +75,8 @@ jobs:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
         run: |
           if [ -z "$SIGNING_KEYSTORE_BASE64" ]; then
-            echo "::warning::SIGNING_KEYSTORE_BASE64 secret is missing: signing with the key file in the repo."
-            exit 0
+            echo "::error::SIGNING_KEYSTORE_BASE64 secret is missing: the APK can't be signed with Nova's key."
+            exit 1
           fi
           printf '%s' "$SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
           echo "SIGNING_KEYSTORE=$RUNNER_TEMP/release.keystore" >> "$GITHUB_ENV"
