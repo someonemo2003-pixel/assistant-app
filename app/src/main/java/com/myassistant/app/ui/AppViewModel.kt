@@ -536,15 +536,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         appRows = appRows.map { if (it === row) it.copy(cat = cat) else it }
     }
 
-    /** One quick answer about a web page (Ask Nova in the browser): fast brains first. */
-    suspend fun askAboutPage(system: String, user: String): String {
-        val reply = graph.router.complete(
-            system, listOf(com.myassistant.app.core.ChatMessage(role = com.myassistant.app.core.Role.USER, text = user)), emptyList(),
-            preferred = "gemini", then = listOfNotNull(settings.effectiveAction().ifEmpty { null }),
-        )
-        return reply.text.trim()
-    }
-
     fun stop() {
         stopVoice()
         job?.cancel()
@@ -594,43 +585,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun disconnectMail() = graph.mail.clear()
-
-    data class ChatAccount(val pkg: String, val app: String, val raw: String, val label: String, val custom: String?, val count: Int)
-
-    val chatAccounts = mutableStateListOf<ChatAccount>()
-
-    fun loadAccounts() {
-        viewModelScope.launch {
-            val ctx = getApplication<Application>()
-            val list = withContext(Dispatchers.IO) {
-                val all = com.myassistant.app.control.NotificationStore.get(ctx).accounts()
-                all.filter { (pa, _, _) -> pa.first in com.myassistant.app.control.Accounts.WHATSAPP || all.count { it.first.first == pa.first } > 1 }
-                    .map { (pa, acc, n) ->
-                        ChatAccount(pa.first, pa.second, acc, com.myassistant.app.control.Accounts.label(ctx, pa.first, pa.second, acc),
-                            com.myassistant.app.control.Accounts.customName(ctx, pa.first, acc), n)
-                    }
-            }
-            chatAccounts.clear(); chatAccounts.addAll(list)
-        }
-    }
-
-    fun renameAccount(a: ChatAccount, name: String) {
-        com.myassistant.app.control.Accounts.rename(getApplication(), a.pkg, a.raw, name)
-        loadAccounts()
-    }
-
-    // ---- Meaning model ----
-
-    fun downloadMeaningModel() {
-        graph.appScope.launch {
-            graph.meaning.download()
-            runCatching { graph.recall.backfill() }
-        }
-    }
-
-    fun deleteMeaningModel() {
-        graph.appScope.launch { graph.meaning.delete() }
-    }
 
     // ---- Data hub: reminders, places, backup ----
 

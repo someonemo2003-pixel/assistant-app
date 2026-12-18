@@ -76,8 +76,6 @@ class MailConfig(context: Context, private val secrets: SecretStore) {
         return client()
     }
 
-    val apiConnected get() = com.myassistant.app.google.GoogleAuth.connected(appContext, com.myassistant.app.google.GoogleAuth.Service.GMAIL)
-
     fun client(): MailClient? {
         val p = password() ?: return null
         if (_email.value.isBlank()) return null

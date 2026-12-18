@@ -119,17 +119,10 @@ class NotificationStore(context: Context) : SQLiteOpenHelper(context, "notificat
 
     // ---- alert rules ----
 
-    fun addAlert(match: String, app: String): Long =
-        writableDatabase.insert("alerts", null, ContentValues().apply { put("match", match.trim()); put("app", app.trim()) })
-
     fun alerts(): List<AlertRule> =
         readableDatabase.rawQuery("SELECT id, match, app FROM alerts ORDER BY id", null).use { c ->
             buildList { while (c.moveToNext()) add(AlertRule(c.getLong(0), c.getString(1), c.getString(2))) }
         }
-
-    fun removeAlert(id: Long) {
-        writableDatabase.execSQL("DELETE FROM alerts WHERE id = ?", arrayOf<Any>(id))
-    }
 
     companion object {
         @Volatile private var instance: NotificationStore? = null

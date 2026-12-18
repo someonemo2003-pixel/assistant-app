@@ -12,7 +12,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.util.Locale
 
 /** There is no settings page: everything is read and changed from chat through these tools. */
 private fun graph(ctx: ToolContext) = (ctx.app.applicationContext as AssistantApp).graph

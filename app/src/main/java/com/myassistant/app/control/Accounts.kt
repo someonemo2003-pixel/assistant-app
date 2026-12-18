@@ -30,10 +30,6 @@ object Accounts {
 
     fun label(ctx: Context, n: SavedNotification) = label(ctx, n.pkg, n.app, n.account)
 
-    /** Do several accounts of this app exist? (then we show which account each message came to). */
-    fun isMulti(ctx: Context, pkg: String): Boolean =
-        NotificationStore.get(ctx).accounts().count { it.first.first == pkg } > 1
-
     /** Finds raw account keys whose label matches the user's words ("الشغل", "التوأم", "Ahmed"). */
     fun match(ctx: Context, words: String): List<Pair<String, String>> {
         val w = words.trim()

@@ -1,20 +1,11 @@
 package com.myassistant.app.tools
 
 import android.Manifest
-import android.content.Intent
-import android.net.Uri
-import android.os.Build
-import android.provider.CallLog
 import android.provider.ContactsContract
-import android.provider.Telephony
-import android.telephony.SmsManager
 import com.myassistant.app.memory.ArabicText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 private fun normName(s: String) = ArabicText.words(s).joinToString(" ")
 

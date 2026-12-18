@@ -1,7 +1,5 @@
 package com.myassistant.app.health
 
-import android.Manifest
-import android.os.Build
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
@@ -9,25 +7,6 @@ import com.myassistant.app.tools.str
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-
-private fun dayStart(offsetDays: Int): Long = Calendar.getInstance().apply {
-    set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
-    add(Calendar.DAY_OF_MONTH, -offsetDays)
-}.timeInMillis
-
-/** "today" | "yesterday" | "yyyy-MM-dd" → [start, end) */
-internal fun dayRange(day: String): Pair<Long, Long>? = when (day.trim().lowercase()) {
-    "", "today", "النهارده" -> dayStart(0) to System.currentTimeMillis()
-    "yesterday", "امبارح" -> dayStart(1) to dayStart(0)
-    else -> runCatching {
-        val d = SimpleDateFormat("yyyy-MM-dd", Locale.US).parse(day.trim())!!.time
-        d to d + 86_400_000L
-    }.getOrNull()
-}
 
 class PlacesTool : Tool {
     override val name = "places_visited"

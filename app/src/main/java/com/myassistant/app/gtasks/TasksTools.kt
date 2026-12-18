@@ -6,9 +6,6 @@ import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.str
 import com.myassistant.app.ui.UiRequests
 import org.json.JSONObject
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Locale
 
 /** Runs a Google Tasks call; when not connected, opens the connect screen and says so. */
 private suspend fun guarded(block: suspend () -> String): String = try {
@@ -55,15 +52,3 @@ class TasksListTool : Tool {
     }
 }
 
-private val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-
-internal fun parseDay(s: String): String? {
-    val t = s.trim().lowercase()
-    if (t.isEmpty()) return null
-    val c = Calendar.getInstance()
-    return when (t) {
-        "today", "النهارده", "اليوم" -> fmt.format(c.time)
-        "tomorrow", "بكرة", "بكره", "غدا" -> { c.add(Calendar.DAY_OF_YEAR, 1); fmt.format(c.time) }
-        else -> t.takeIf { Regex("""\d{4}-\d{2}-\d{2}""").matches(it) }
-    }
-}
