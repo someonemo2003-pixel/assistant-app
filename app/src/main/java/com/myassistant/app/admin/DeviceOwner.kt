@@ -57,37 +57,16 @@ object DeviceOwner {
 
     /** Until when each blocked app is allowed (epoch ms); expired entries are dropped. */
     fun allowances(ctx: Context): Map<String, Long> {
-        // No allowing from inside the app (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
+        // No allowing at all any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
         if (prefs(ctx).contains("allow")) prefs(ctx).edit().remove("allow").apply()
-        // The only way through: a one-time grant shipped in an update by the owner himself.
-        val until = grantUntil(ctx)
-        return if (System.currentTimeMillis() < until) GRANT_PKGS.associateWith { until } else emptyMap()
-    }
-
-    // ---------- one-time grant shipped in an update (can't be started, repeated or lengthened from the phone) ----------
-
-    /** The owner asked (18 Dec 2026): Instagram off the block list for 10 hours, once, from the first start of 7.7.30. */
-    private const val GRANT_ID = "grant_instagram_10h_20261218"
-    private val GRANT_PKGS = setOf("com.instagram.android")
-    private const val GRANT_MS = 10 * 3_600_000L
-
-    /** When the grant ends (its clock starts the first time this version runs); in the past once it's over. */
-    fun grantUntil(ctx: Context): Long {
-        val p = prefs(ctx)
-        var start = p.getLong(GRANT_ID, 0)
-        if (start == 0L) {
-            start = System.currentTimeMillis()
-            p.edit().putLong(GRANT_ID, start).commit()
-            runCatching { BlockAgainWorker.at(ctx, start + GRANT_MS) }
-        }
-        return start + GRANT_MS
+        return emptyMap()
     }
 
     fun isAllowedNow(ctx: Context, b: BlockedApp) = allowances(ctx).containsKey(allowKey(b))
 
     /** The block list minus apps that are allowed for now: what is actually enforced. */
     fun activeBlocked(ctx: Context): List<BlockedApp> =
-        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && (it.pkg?.let { k -> k in GRANT_PKGS } == true || !isMandatory(ctx, it)) } }
+        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && !isMandatory(ctx, it) } }
 
     /** Until when temporary allowing is locked (the user locked themselves out of it); 0 = not locked. */
     fun allowLockedUntil(ctx: Context): Long =
@@ -386,8 +365,6 @@ object DeviceOwner {
         forced(ctx).filter { it in UNBLOCKED_LOWER }.takeIf { it.isNotEmpty() }?.let { f ->
             prefs(ctx).edit().putStringSet("forced", forced(ctx) - f.toSet()).apply()
         }
-        // During the grant: the app shows again if it was hidden (it's removed again by the line below once it ends).
-        if (isOwner(ctx)) allowances(ctx).keys.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
         runCatching { lockDefaultBrowser(ctx) }.reportTo(ctx, "قفل المتصفح الأساسي فشل")
         runCatching { telegramPause(ctx) }.reportTo(ctx, "إيقاف تليجرام فشل")
         activeBlocked(ctx).mapNotNull { it.pkg }.filter { installed(ctx, it) }.forEach { remove(ctx, it) }
@@ -560,23 +537,6 @@ class RelockWorker(ctx: Context, params: androidx.work.WorkerParameters) : andro
             val req = androidx.work.OneTimeWorkRequestBuilder<RelockWorker>()
                 .setInitialDelay(minutes, java.util.concurrent.TimeUnit.MINUTES).build()
             androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork("relock_" + minutes / 30, androidx.work.ExistingWorkPolicy.REPLACE, req)
-        }
-    }
-}
-
-/** When a one-time grant ends: the block is applied again right away (the app is removed). */
-class BlockAgainWorker(ctx: Context, params: androidx.work.WorkerParameters) : androidx.work.CoroutineWorker(ctx, params) {
-    override suspend fun doWork(): Result {
-        DeviceOwner.enforce(applicationContext)
-        return Result.success()
-    }
-
-    companion object {
-        fun at(ctx: Context, at: Long) {
-            val req = androidx.work.OneTimeWorkRequestBuilder<BlockAgainWorker>()
-                .setInitialDelay((at - System.currentTimeMillis() + 5_000).coerceAtLeast(0), java.util.concurrent.TimeUnit.MILLISECONDS)
-                .build()
-            androidx.work.WorkManager.getInstance(ctx).enqueueUniqueWork("block_again", androidx.work.ExistingWorkPolicy.REPLACE, req)
         }
     }
 }
