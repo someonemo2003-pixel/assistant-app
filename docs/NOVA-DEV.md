@@ -41,16 +41,40 @@ install a `debug` or `release` APK over the real Nova without the owner's approv
 - **Self-updater** (`Updater.schedule`, `backgroundCheck`, `checkAndInstall`): no-op in dev; the button says
   "Nova Dev doesn't update itself".
 
-## Things that still act on the phone in Nova Dev (turn them off there)
+## Safe by default: dev-only opt-ins (`core/DevIsolation.kt`)
 
-Nova Dev starts with empty settings, but these features can still do real things if they are switched on in it:
+Integrations that share something phone-wide with the real Nova are **off in Nova Dev** unless named when building:
 
-- **Prayer reminders** are scheduled on start (`Prayers.scheduleNext`): expect a second adhan notification. The
-  prayer lock needs saved lock places, which a fresh Nova Dev doesn't have.
-- **Accessibility / screen control** and **notification access**: grant them to Nova Dev only to test those features.
-  With notification access, auto-reply in Nova Dev would answer messages too.
-- **DNS filter VPN**: Android allows one VPN at a time; starting it in Nova Dev would stop the real Nova's.
-- **Telegram shield**: separate TDLib data. Linking it in Nova Dev starts a second Telegram session.
-- **Google sign-in** (Gmail, Tasks) is tied to the package name and signing key in the Google Cloud project, so it is
-  not expected to work in Nova Dev unless a client for `com.myassistant.app.dev` is added there.
-- Device-owner features (app blocking, protection lock, removing users) do nothing in Nova Dev.
+```powershell
+gradle :app:assembleDev                                    # everything below off
+gradle :app:assembleDev -PnovaDevOptIns=browser,background # only these on
+gradle :app:assembleDev -PnovaDevOptIns=all                # all on (not recommended on the owner's phone)
+```
+
+| Opt-in | Off in Nova Dev by default | Shared resource / why |
+|---|---|---|
+| `browser` | Edge bridge server (`BrowserBridge.start`, from `AssistantApp` and `NotificationReader`) | Nova listens on `127.0.0.1:47613`, the port hard-coded in the Edge extension (`extensions/edge/background.js`). If Nova Dev took it first, the real Nova would lose browser control and its Edge site blocking. Opted in, Nova Dev listens on **47614**; point a test copy of the extension there |
+| `vpn` | DNS filter VPN service (`DnsFilterVpn.onStartCommand` stops itself) | Android runs one VPN at a time: Nova Dev's would replace Nova's family filter. (It is also already unreachable while Nova Dev isn't device owner) |
+| `autoreply` | `AutoReply.enabled()` is false and `AutoReply.send()` refuses (also covers modules' `reply.send`) | Both apps would answer the same WhatsApp message |
+| `telegram` | `TgShield.start()` refuses with a clear error | A second Telegram session on the owner's account |
+| `background` | Jobs at app start and after boot (`AppGraph.startBackground`, `ReminderReceiver`): prayer alarms and lock, strict-mode schedule, focus rules, place tracking, weekly / Nova / health reports, proactive notes, teacher, accessibility keep-on (`BankPause`), browser policy and the start-up device rules | Double adhan notifications and locks, double location tracking, double reports, fights over accessibility and policies |
+
+Always on in Nova Dev (own data only): chat, AI providers, memory, the user's own reminders, modules (downloaded
+into Nova Dev's own storage), files, voice.
+
+In `release` and `debug` every check returns "allowed", the bridge port is 47613 and files go to `Download/Nova/`, so
+the real Nova is unchanged (unit test `DevIsolationTest`, and the release manifest is identical to `main`'s).
+
+## Other shared things, checked
+
+| Resource | Result |
+|---|---|
+| Broadcast actions `com.myassistant.app.*` | All sent with an explicit component or `setPackage`: no cross-delivery |
+| FileProvider | `${applicationId}.files`; `androidx-startup` provider is also per package |
+| Shared Downloads folder | Nova Dev writes to `Download/Nova Dev/` instead of `Download/Nova/` (`NovaFiles`, `EdgeExtension`) |
+| Self-updater | Off in Nova Dev (would install the real release) |
+| Device admin | `DeviceOwner.isOwner()` false in Nova Dev; the phone already has Nova as device owner |
+| Module updates | Downloaded into each app's own storage: no clash |
+| Accessibility service, notification listener, default assistant, share targets | Separate entries named "Nova Dev"; nothing happens until the user grants them in Android settings. Grant them to Nova Dev only to test those features |
+| WorkManager jobs, alarms | Per package. The phone-acting ones are behind `background` (above); reminder re-arming stays on because it only touches Nova Dev's own reminders |
+| Google sign-in | Tied to package and key in the Google Cloud project: not expected to work in Nova Dev |
