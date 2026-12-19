@@ -96,6 +96,45 @@ jobs:
           gradle testDebugUnitTest assembleRelease --stacktrace --no-daemon 2>&1 | tee build.log
           cp app/build/outputs/apk/release/app-release.apk "assistant-${{ steps.rel.outputs.version || github.ref_name }}.apk"
 
+      # Key rotation (docs/KEY-ROTATION.md). OFF unless the repository variable NOVA_KEY_ROTATION is "on":
+      # with it unset this step is skipped and releases are signed exactly as before.
+      # Once a rotated release is out, every later release must keep this on (same NEW_* key and lineage).
+      - name: Rotate signing key (only when NOVA_KEY_ROTATION is on)
+        if: vars.NOVA_KEY_ROTATION == 'on'
+        env:
+          NEW_SIGNING_KEYSTORE_BASE64: ${{ secrets.NEW_SIGNING_KEYSTORE_BASE64 }}
+          SIGNING_LINEAGE_BASE64: ${{ secrets.SIGNING_LINEAGE_BASE64 }}
+          OLD_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          OLD_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD || secrets.SIGNING_STORE_PASSWORD }}
+          OLD_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS || 'assistant' }}
+          NEW_STORE_PASSWORD: ${{ secrets.NEW_SIGNING_STORE_PASSWORD }}
+          NEW_KEY_PASSWORD: ${{ secrets.NEW_SIGNING_KEY_PASSWORD || secrets.NEW_SIGNING_STORE_PASSWORD }}
+          NEW_KEY_ALIAS: ${{ secrets.NEW_SIGNING_KEY_ALIAS }}
+          ROTATION_MIN_SDK: ${{ vars.NOVA_ROTATION_MIN_SDK }}
+          # Public certificate fingerprints (not secrets): the script refuses keys or a lineage that don't match.
+          EXPECTED_OLD_CERT_SHA256: ${{ vars.NOVA_OLD_CERT_SHA256 }}
+          EXPECTED_NEW_CERT_SHA256: ${{ vars.NOVA_NEW_CERT_SHA256 }}
+        run: |
+          # Fail (and so publish nothing) rather than ship an APK without the rotation that was asked for.
+          for v in NEW_SIGNING_KEYSTORE_BASE64 SIGNING_LINEAGE_BASE64 NEW_STORE_PASSWORD NEW_KEY_ALIAS \
+                   EXPECTED_OLD_CERT_SHA256 EXPECTED_NEW_CERT_SHA256; do
+            if [ -z "${!v}" ]; then echo "::error::NOVA_KEY_ROTATION is on but the secret or variable behind $v is missing."; exit 1; fi
+          done
+          printf '%s' "$NEW_SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/new.keystore"
+          printf '%s' "$SIGNING_LINEAGE_BASE64" | base64 -d > "$RUNNER_TEMP/signing.lineage"
+          apk="assistant-${{ steps.rel.outputs.version || github.ref_name }}.apk"
+          OLD_KEYSTORE="$SIGNING_KEYSTORE" NEW_KEYSTORE="$RUNNER_TEMP/new.keystore" SIGNING_LINEAGE="$RUNNER_TEMP/signing.lineage" \
+            bash scripts/sign_rotated.sh "$apk" "$apk.rotated"
+          mv "$apk.rotated" "$apk"
+          rm -f "$RUNNER_TEMP/new.keystore" "$RUNNER_TEMP/signing.lineage"
+
+      # After the migration the owner commits .github/signing/rotation-required (docs/KEY-ROTATION.md). From then on a
+      # release whose APK isn't signed with the rotated key for Android 13+ (or 9+) is refused here, even if
+      # NOVA_KEY_ROTATION was switched off. Without that file this step only prints that there's nothing to check.
+      - name: Signing continuity check
+        if: steps.rel.outputs.version != ''
+        run: bash scripts/check_signing_continuity.sh "assistant-${{ steps.rel.outputs.version }}.apk"
+
       - name: Keep the APK (build branch)
         if: startsWith(github.ref_name, 'claude/build-')
         uses: actions/upload-artifact@v4
