@@ -359,7 +359,7 @@ class ModuleHost(
                 JSONObject().put("file", runCatching { com.myassistant.app.control.BrowserBridge.diagnose(context) }.getOrElse { "Error: ${it.message}" }).toString()
             "browser.code" -> if (!m.may("browser")) deny("the browser") else JSONObject()
                 .put("code", if (a.optBoolean("new")) com.myassistant.app.control.BrowserBridge.newPairCode(context) else com.myassistant.app.control.BrowserBridge.pairCode(context))
-                .put("port", com.myassistant.app.control.BrowserBridge.PORT).toString()
+                .put("port", com.myassistant.app.control.BrowserBridge.port).toString()
             "reply.log" -> if (!m.may("reply")) deny("replying") else
                 JSONArray(com.myassistant.app.control.AutoReply.log(context).takeLast(a.optInt("limit", 30).coerceIn(1, 60))).toString()
             "replies.similar" -> if (!m.may("messages")) deny("reading messages") else com.myassistant.app.control.ReplyMemory.get(context).let { mem ->

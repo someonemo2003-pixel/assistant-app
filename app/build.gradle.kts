@@ -22,6 +22,10 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.ifBlank { null } ?: "0.1.$buildNumber"
+        // "Nova Dev" (the dev build type below) turns these on/rename it; release and debug keep them as they were.
+        buildConfigField("boolean", "DEV", "false")
+        buildConfigField("String", "DEV_OPT_INS", "\"\"")
+        manifestPlaceholders["appLabel"] = "Nova"
         // Honor 400 and almost all modern phones are 64-bit ARM; keeps the APK small.
         ndk { abiFilters += listOf("arm64-v8a") }
         // Nova's own Telegram app id (my.telegram.org, Mohamed's), or the repo's secrets if set; 0 → the user types their own.
@@ -54,6 +58,21 @@ android {
         }
         debug {
             if (stable) signingConfig = signingConfigs.getByName("stable")
+        }
+        // Nova Dev: installs NEXT TO the real Nova (own package com.myassistant.app.dev, own data), signed with the
+        // debug key, never updates itself and never acts as device owner. For trying changes on the owner's phone
+        // without touching the installed Nova. Build: gradle :app:assembleDev (docs/NOVA-DEV.md).
+        create("dev") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "DEV", "true")
+            // Integrations Nova Dev may use (core/DevIsolation.kt): -PnovaDevOptIns=browser,vpn,autoreply,telegram,background
+            val optIns = (project.findProperty("novaDevOptIns") as String?).orEmpty().replace("\"", "")
+            buildConfigField("String", "DEV_OPT_INS", "\"$optIns\"")
+            manifestPlaceholders["appLabel"] = "Nova Dev"
+            matchingFallbacks += listOf("debug")
         }
     }
 

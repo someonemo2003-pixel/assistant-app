@@ -21,7 +21,8 @@ object AutoReply {
     private const val MIN_GAP_MS = 12_000L
     private const val MAX_PER_HOUR = 30
 
-    fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false)
+    fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false) &&
+        com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.AUTO_REPLY)
     fun setEnabled(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("on", on).apply()
 
     fun people(ctx: Context): List<String> = prefs(ctx).getStringSet("people", emptySet()).orEmpty().sorted()
@@ -144,6 +145,9 @@ object AutoReply {
         ctx: Context, conversation: String, text: String, group: Boolean, appHint: String = "whatsapp", key: String? = null,
         inApp: ((String, String) -> String)? = null, delaySeconds: Int = 0,
     ): String {
+        if (!com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.AUTO_REPLY)) {
+            return "Not sent: automatic replies are off in Nova Dev (build with -PnovaDevOptIns=autoreply)"
+        }
         val r = sendInner(ctx, conversation, text, group, appHint, key, inApp, delaySeconds.coerceIn(0, 60))
         if (r.startsWith("Not sent")) logFailure(ctx, conversation, r)
         return r

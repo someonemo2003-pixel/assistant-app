@@ -89,7 +89,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher"
-        android:label="Nova"
+        android:label="${appLabel}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Assistant">
 
@@ -163,7 +163,7 @@
         <service
             android:name=".control.NotificationReader"
             android:exported="false"
-            android:label="Nova"
+            android:label="${appLabel}"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
@@ -186,7 +186,7 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:lockTaskMode="if_whitelisted"
-            android:taskAffinity="com.myassistant.app.strict"
+            android:taskAffinity="${applicationId}.strict"
             android:theme="@style/Theme.Assistant" />
 
         <activity
@@ -195,7 +195,7 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask"
             android:lockTaskMode="if_whitelisted"
-            android:taskAffinity="com.myassistant.app.prayer"
+            android:taskAffinity="${applicationId}.prayer"
             android:theme="@style/Theme.Assistant" />
 
         <receiver
