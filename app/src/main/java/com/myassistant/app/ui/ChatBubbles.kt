@@ -1,6 +1,7 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -110,8 +111,8 @@ internal fun Modifier.novaVoice(): Modifier = this.drawBehind {
     val r = 5.dp.toPx()
     val cx = if (rtl) size.width - r - 1.dp.toPx() else r + 1.dp.toPx()
     val cy = 13.dp.toPx()
-    drawCircle(Lunar.colors.nova, r, androidx.compose.ui.geometry.Offset(cx, cy))
-    drawCircle(Lunar.colors.sky, r * 0.86f, androidx.compose.ui.geometry.Offset(cx + (if (rtl) -1 else 1) * r * 0.55f, cy - r * 0.3f))
+    drawCrescent(Lunar.colors.nova, androidx.compose.ui.geometry.Offset(cx, cy), r,
+        shadow = androidx.compose.ui.geometry.Offset((if (rtl) -1 else 1) * r * 0.55f, -r * 0.3f), shadowScale = 0.86f)
     if (size.height > 34.dp.toPx()) drawLine(
         Brush.verticalGradient(listOf(Lunar.colors.novaDeep.copy(alpha = 0.45f), Color.Transparent), startY = cy + r * 2, endY = size.height),
         androidx.compose.ui.geometry.Offset(cx, cy + r * 2.2f), androidx.compose.ui.geometry.Offset(cx, size.height - 4.dp.toPx()),
@@ -225,8 +226,8 @@ internal fun TypingIndicator() {
             val lit = if (d < 1f) kotlin.math.sin(d * Math.PI).toFloat() else 0f
             val x = r + i * (size.width - 2 * r) / 2f
             val c = androidx.compose.ui.geometry.Offset(if (ltr) x else size.width - x, size.height / 2 - lit * 2.dp.toPx())
-            drawCircle(Lunar.colors.silver.copy(alpha = 0.25f + 0.65f * lit), r, c)
-            drawCircle(Lunar.colors.sky, r * 0.9f, androidx.compose.ui.geometry.Offset(c.x + r * (0.4f + 1.2f * lit), c.y - r * 0.2f))
+            drawCrescent(Lunar.colors.silver.copy(alpha = 0.3f + 0.65f * lit), c, r,
+                shadow = androidx.compose.ui.geometry.Offset(r * (0.45f + 1.4f * lit), -r * 0.2f), shadowScale = 0.9f)
         }
     }
 }

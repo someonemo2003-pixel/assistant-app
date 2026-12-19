@@ -100,6 +100,8 @@ object Lunar {
     private fun style(size: Int, line: Int, weight: FontWeight, spacing: Double = 0.0) = TextStyle(
         fontFamily = font, fontSize = size.sp, lineHeight = line.sp, fontWeight = weight,
         letterSpacing = spacing.em, lineHeightStyle = trim,
+        // Each paragraph follows its own first strong letter: English lines read left to right inside the Arabic app.
+        textDirection = androidx.compose.ui.text.style.TextDirection.Content,
     )
 
     /** Seven styles, not fifteen. */

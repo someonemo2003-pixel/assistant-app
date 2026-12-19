@@ -308,12 +308,11 @@ fun MoonPhaseSteps(total: Int, current: Int, modifier: Modifier = Modifier) {
             )
             Canvas(Modifier.size(16.dp)) {
                 val r = size.minDimension / 2
-                drawCircle(Lunar.colors.silver.copy(alpha = 0.18f + 0.7f * kotlin.math.max(lit, if (i == current) 1f else 0f)), r)
+                val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+                val a = if (i <= current) 0.9f else 0.25f
                 // The shadow slides off as the phase fills.
-                if (lit < 0.99f) {
-                    val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
-                    drawCircle(Lunar.colors.sky, r * 0.92f, Offset(center.x + (if (ltr) -1 else 1) * r * (0.2f + 1.9f * lit), center.y))
-                }
+                drawCrescent(Lunar.colors.silver.copy(alpha = a), center, r,
+                    shadow = Offset((if (ltr) -1 else 1) * r * (0.35f + 2.2f * lit), 0f), shadowScale = 0.92f)
             }
         }
     }

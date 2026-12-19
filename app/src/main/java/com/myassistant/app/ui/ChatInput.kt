@@ -1,6 +1,7 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
@@ -353,8 +354,8 @@ private fun VoiceHalo(listening: Boolean, level: Float, onStop: () -> Unit) {
             val r = core + (size.minDimension / 2 - core) * (i / 3f) * (0.55f + 0.45f * swell)
             drawCircle(ring.copy(alpha = 0.07f + 0.05f * (3 - i) + 0.12f * swell), r)
         }
-        drawCircle(Lunar.colors.silver, core)
-        drawCircle(Lunar.colors.panelHigh, core * 0.88f, center.copy(x = center.x + core * (0.75f - 0.6f * swell), y = center.y - core * 0.2f))
+        drawCrescent(Lunar.colors.silver, center, core,
+            shadow = androidx.compose.ui.geometry.Offset(core * (0.55f + 1.6f * swell), -core * 0.2f), shadowScale = 0.9f)
     }
 }
 
@@ -399,17 +400,16 @@ internal fun EmptyState(
                 ),
             )
             // The moon, lit from the upper side, with a shadow that turns it into a crescent.
-            drawCircle(
+            drawCrescent(
                 androidx.compose.ui.graphics.Brush.linearGradient(
                     listOf(Color(0xFFE6ECF2), Lunar.colors.silver, Lunar.colors.mist),
                     start = center.copy(x = center.x - r, y = center.y - r), end = center.copy(x = center.x + r, y = center.y + r),
                 ),
-                r,
+                center, r,
+                shadow = androidx.compose.ui.geometry.Offset(r * 0.46f * (if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1), -r * 0.16f),
             )
-            drawCircle(
-                Lunar.colors.sky.copy(alpha = 0.92f), r * 0.94f,
-                center.copy(x = center.x + r * 0.42f, y = center.y - r * 0.18f),
-            )
+            // The unlit part still faintly visible, as on a real crescent night.
+            drawCircle(Lunar.colors.silver.copy(alpha = 0.05f), r)
         }
         Spacer(Modifier.height(12.dp))
         Text(

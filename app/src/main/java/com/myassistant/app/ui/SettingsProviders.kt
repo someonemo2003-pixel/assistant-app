@@ -2,6 +2,9 @@
 
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
+import androidx.compose.foundation.layout.widthIn
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -47,7 +50,11 @@ internal fun BrainPicker(title: String, hint: String, selected: String, configs:
             Text(title, style = Lunar.type.headingSmall)
         }
         Box {
-            LunarButton(kind = ButtonKind.Ghost, onClick = { open = true }) { Text(current, maxLines = 1) }
+            LunarButton(kind = ButtonKind.Ghost, onClick = { open = true }, modifier = Modifier.widthIn(max = 190.dp)) {
+                Text(current, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = Lunar.type.label,
+                    modifier = Modifier.weight(1f, fill = false))
+                Icon(NovaIcons.ChevronDown, null, Modifier.size(14.dp))
+            }
             LunarMenu(expanded = open, onDismissRequest = { open = false }) {
                 LunarMenuItem(text = { Text("بالترتيب العادي") }, onClick = { onSelect(""); open = false })
                 configs.filter { it.enabled }.forEach { c ->

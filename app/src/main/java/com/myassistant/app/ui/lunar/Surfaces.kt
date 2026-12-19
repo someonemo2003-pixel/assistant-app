@@ -98,7 +98,7 @@ fun SkyBackdrop(modifier: Modifier = Modifier, moon: Boolean = true) {
                 val y = rnd.nextFloat().let { it * it } * size.height * 0.9f
                 Triple(Offset(rnd.nextFloat() * size.width, y), (0.5f + rnd.nextFloat() * 0.9f).dp.toPx(), 0.12f + rnd.nextFloat() * 0.45f)
             }
-            val r = size.minDimension * 0.42f
+            val r = size.minDimension * 0.16f
             val crescent = Path().apply {
                 op(
                     Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset.Zero, r)) },
@@ -107,8 +107,8 @@ fun SkyBackdrop(modifier: Modifier = Modifier, moon: Boolean = true) {
                 )
             }
             val glow = Brush.radialGradient(
-                0f to Lunar.colors.silver.copy(alpha = 0.10f),
-                0.5f to Lunar.colors.silver.copy(alpha = 0.035f),
+                0f to Lunar.colors.silver.copy(alpha = 0.07f),
+                0.5f to Lunar.colors.silver.copy(alpha = 0.025f),
                 1f to Color.Transparent,
                 center = Offset.Zero, radius = r * 2.4f,
             )
@@ -116,12 +116,12 @@ fun SkyBackdrop(modifier: Modifier = Modifier, moon: Boolean = true) {
                 drawRect(Lunar.brush.sky)
                 stars.forEach { (p, rad, a) -> drawCircle(Lunar.colors.silver.copy(alpha = a), rad, p) }
                 if (moon) {
-                    val cx = if (rtl) size.width * 0.12f else size.width * 0.88f
-                    val c = Offset(cx + drift * 6.dp.toPx(), size.height * 0.16f + drift * 3.dp.toPx())
+                    val cx = if (rtl) size.width * 0.2f else size.width * 0.8f
+                    val c = Offset(cx + drift * 6.dp.toPx(), size.height * 0.2f + drift * 3.dp.toPx())
                     translate(c.x, c.y) {
                         drawRect(glow, topLeft = Offset(-r * 2.4f, -r * 2.4f), size = androidx.compose.ui.geometry.Size(r * 4.8f, r * 4.8f))
                         drawPath(crescent, Brush.linearGradient(
-                            listOf(Lunar.colors.silver.copy(alpha = 0.085f), Lunar.colors.silver.copy(alpha = 0.02f)),
+                            listOf(Lunar.colors.silver.copy(alpha = 0.11f), Lunar.colors.silver.copy(alpha = 0.03f)),
                             start = Offset(r, -r), end = Offset(-r, r),
                         ))
                     }
@@ -260,3 +260,24 @@ fun LunarDivider(modifier: Modifier = Modifier) {
         },
     )
 }
+
+/**
+ * A true crescent: a disc of [brush] with a second disc cut out of it (not painted over), so it sits cleanly on any
+ * background. [shadow] is where the cut-out disc's centre sits relative to the moon's; far away = a full moon.
+ */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrescent(
+    brush: Brush,
+    center: Offset,
+    radius: Float,
+    shadow: Offset,
+    shadowScale: Float = 0.94f,
+    alpha: Float = 1f,
+) {
+    val moon = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center, radius)) }
+    val cut = Path().apply { addOval(androidx.compose.ui.geometry.Rect(center + shadow, radius * shadowScale)) }
+    drawPath(Path.combine(PathOperation.Difference, moon, cut), brush, alpha = alpha)
+}
+
+fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrescent(
+    color: Color, center: Offset, radius: Float, shadow: Offset, shadowScale: Float = 0.94f,
+) = drawCrescent(androidx.compose.ui.graphics.SolidColor(color), center, radius, shadow, shadowScale)
