@@ -41,6 +41,10 @@ object TgShield {
 
     @Volatile private var client: Client? = null
     private lateinit var app: Context
+    /** The database key for this run: empty = not encrypted (SEC-04, TdCrypto). */
+    @Volatile private var dbKey: ByteArray = ByteArray(0)
+    /** A SEC-04 migration is running with its own TDLib client; the shield's client starts after it. */
+    @Volatile private var migrating = false
 
     fun linked(ctx: Context) = prefs(ctx).getBoolean("linked", false)
     fun revoked(ctx: Context) = prefs(ctx).getBoolean("revoked", false)
@@ -62,7 +66,19 @@ object TgShield {
             _state.value = "error"; lastError = "Nova Dev: Telegram is off (build with -PnovaDevOptIns=telegram)"; return false
         }
         if (!hasApi(app)) { _state.value = "error"; lastError = "no_api"; return false }
+        if (migrating) return true
         runCatching { Client.execute(TdApi.SetLogVerbosityLevel(1)) }
+        // SEC-04: finish or undo an interrupted migration and get the database key (empty = not encrypted).
+        dbKey = runCatching { TdCrypto.beforeStart(app) }.getOrDefault(ByteArray(0))
+        if (dbKey.isEmpty() && TdCrypto.whyNotMigrate(app, linked(app)) == null) {
+            migrating = true
+            scope.launch {
+                runCatching { TdCrypto.migrate(app) { key -> tdParams(key) } }
+                migrating = false
+                start(app)
+            }
+            return true
+        }
         client = Client.create({ onUpdate(it) }, null, null)
         return true
     }
@@ -101,18 +117,33 @@ object TgShield {
             is TdApi.AuthorizationStateWaitPassword -> { codeHint = s.passwordHint.orEmpty(); "wait_password" }
             is TdApi.AuthorizationStateWaitOtherDeviceConfirmation -> "wait_other"
             is TdApi.AuthorizationStateReady -> { onReady(); "ready" }
-            is TdApi.AuthorizationStateClosed -> { client = null; "closed" }
+            is TdApi.AuthorizationStateClosed -> {
+                client = null
+                // TDLib refused the database key: TdCrypto sets the database aside and the shield starts fresh.
+                if (TdCrypto.state(app) == TdCryptoPlan.State.LOST) scope.launch { start(app) }
+                "closed"
+            }
             else -> _state.value
         }
     }
 
     private fun sendParams() {
         val c = client ?: return
-        val p = TdApi.SetTdlibParameters().apply {
+        c.send(tdParams(dbKey)) { r ->
+            if (r is TdApi.Error) {
+                lastError = r.message; _state.value = "error"
+                if (r.code == 401 && dbKey.isNotEmpty()) { TdCrypto.markLost(app); c.send(TdApi.Close()) { } }
+            }
+        }
+    }
+
+    /** The library's settings; [key] encrypts the database (SEC-04). Also used by TdCrypto's migration. */
+    private fun tdParams(key: ByteArray): TdApi.SetTdlibParameters {
+        return TdApi.SetTdlibParameters().apply {
             useTestDc = false
             databaseDirectory = File(app.filesDir, "tdlib").absolutePath
             filesDirectory = File(app.cacheDir, "tdlib-files").absolutePath
-            databaseEncryptionKey = ByteArray(0)
+            databaseEncryptionKey = key
             useFileDatabase = false
             useChatInfoDatabase = true
             useMessageDatabase = false
@@ -124,7 +155,6 @@ object TgShield {
             systemVersion = "Android ${Build.VERSION.RELEASE}"
             applicationVersion = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).versionName }.getOrNull() ?: "1"
         }
-        c.send(p) { r -> if (r is TdApi.Error) { lastError = r.message; _state.value = "error" } }
     }
 
     private fun onReady() {
@@ -431,4 +461,5 @@ object TgShield {
         .put("linked", linked(ctx)).put("revoked", revoked(ctx)).put("state", _state.value)
         .put("last", runCatching { JSONObject(prefs(ctx).getString("last", "{}") ?: "{}") }.getOrDefault(JSONObject()))
         .put("removed_total", prefs(ctx).getInt("removed_total", 0))
+        .put("encryption", runCatching { TdCrypto.statusJson(ctx) }.getOrDefault(JSONObject()))
 }
