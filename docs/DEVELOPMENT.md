@@ -95,8 +95,8 @@ There are no instrumented (on-device) tests and no UI screenshot tests in the re
    com.myassistant.app` first and paste the number).
 4. Debug from Android Studio: *File → Open* the repo, let it sync, pick the `app` configuration, Run or Debug.
 5. Device owner (optional, for blocking features), on a phone with **no accounts** added:
-   `adb shell dpm set-device-owner com.myassistant.app/.admin.AdminReceiver`. Read `docs/SETUP-friends.md` first:
-   it cannot be undone from the app.
+   `adb shell dpm set-device-owner com.myassistant.app/.admin.AdminReceiver`. It cannot be undone from the
+   app, and Nova is meant for the owner's own phone only.
 
 ## 6. Everyday rules
 

@@ -31,7 +31,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
             label = "screen",
         ) { screen ->
             when (screen) {
-                Screen.Chat -> if (vm.setupDone) ChatScreen(vm) else SetupScreen(vm)
+                Screen.Chat -> ChatScreen(vm)
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Memory -> MemoryScreen(vm)
                 Screen.Learned -> LearnedScreen(vm)

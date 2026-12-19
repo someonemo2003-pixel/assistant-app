@@ -17,7 +17,6 @@ Start here. Each topic has its own file in `docs/`; all of them describe the cod
 | Test results actually run (baseline and PR #31) | [TESTING.md](TESTING.md) |
 | Phases, security findings, status | [ROADMAP.md](ROADMAP.md) |
 | Phone test checklist for Nova Dev (plan phase 4) | [DEVICE-TEST-PLAN.md](DEVICE-TEST-PLAN.md) |
-| Installing Nova on a friend's phone (Arabic, end users) | [SETUP-friends.md](SETUP-friends.md) |
 | Writing modules | [../modules/README.md](../modules/README.md) |
 | Short rules for coding agents | [../AGENTS.md](../AGENTS.md) |
 
@@ -47,6 +46,6 @@ Start here. Each topic has its own file in `docs/`; all of them describe the cod
 3. Add a pull-request CI workflow that runs `testDebugUnitTest assembleRelease` without publishing, and either fix or
    remove the `claude/build-*` path.
 4. Commit a Gradle wrapper pinned to 9.9.3.
-5. Add a small UI test suite (Robolectric screenshots or Compose UI tests) for the chat, settings and setup screens.
+5. Add a small UI test suite (Robolectric screenshots or Compose UI tests) for the chat and settings screens.
 6. Encrypt the TDLib database with a Keystore-derived key.
 7. Split `AppViewModel`, `Agent` and `DeviceOwner` by concern.
