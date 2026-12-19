@@ -82,8 +82,11 @@ class PrayerLockActivity : ComponentActivity() {
                 )
                 Spacer(Modifier.height(30.dp))
                 LunarButton(
-                    // Until the time is up it shows the countdown at full strength (a dimmed button would be unreadable) and does nothing.
-                    onClick = { if (canConfirm) done(confirmed = true) },
+                    onClick = { done(confirmed = true) },
+                    // Disabled until the time is up (as before the redesign), but drawn at full strength so the countdown
+                    // stays readable on this dark screen.
+                    enabled = canConfirm,
+                    dimWhenDisabled = false,
                     kind = if (canConfirm) ButtonKind.Primary else ButtonKind.Quiet,
                     modifier = Modifier.width(220.dp).height(56.dp),
                 ) {

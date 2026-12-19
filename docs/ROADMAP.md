@@ -1,0 +1,44 @@
+# Roadmap and status
+
+The phases come from the owner's master handover. Update the status column when a phase moves, with the date and
+where the evidence is.
+
+| Phase | Goal | Status (2026-12-19) | Evidence / what's left |
+|---|---|---|---|
+| 0 | Security investigation and containment planning | **In progress on the owner's PC (Codex)**. Certificate comparison of public APKs v7.7.31 and v7.7.24 was started; final report not yet reviewed | Findings SEC-01..04 below. No remediation done |
+| 1 | Development environment stabilisation (owner's Windows PC) | **Not done**. Needs the owner's machine | `DEVELOPMENT.md` has the exact versions. Open items below |
+| 2 | Reproducible stable baseline and full test verification | **Done in the cloud** for `main` 7462f04 | `TESTING.md`: 77 tests (75 pass, 2 skipped), debug and R8 release build pass, full lint has 13 pre-existing errors. Repeat on the PC once Phase 1 is done |
+| 3 | Isolated Lunar Soul takeover and validation | **Done in the cloud** for PR #31 | `TESTING.md`: same tests and builds pass, no new lint errors, diff review shows no business-logic change, 3 fixes made (prayer button accessibility, large-font clipping, unused colour). Rendered in RTL, LTR and 150 % font |
+| 4 | Functional regression testing | Not started | Needs a phone or emulator: chat and streaming, tools with confirmation, memory, reminders, modules, updates |
+| 5 | Physical-device testing | Not started | Voice and orb pulse, files, sign-in, lock screens, blur smoothness, battery, upgrade with data |
+| 6 | Performance, battery, memory, API efficiency | Not started | Ideas in `KNOWN-ISSUES.md` (performance section) |
+| 7 | Incremental architecture and maintainability | Not started | Split `AppViewModel`, `Agent`, `DeviceOwner`; fix the 13 lint errors; lint baseline |
+| 8 | Controlled release preparation, owner approval | Not started | Merge PR #31 only with owner approval; publish with a `v*` tag or `[release vX]` (`RELEASES.md`) |
+
+## Security findings (from the owner's handover; status here is what the repo shows)
+
+| Id | Finding | Repo evidence checked in the cloud | Next step |
+|---|---|---|---|
+| SEC-01 | Signing material reportedly committed in the past | Not re-investigated here (Phase 0 is running on the PC). Today `.gitignore` excludes `*.keystore`/`*.jks` and `app/build.gradle.kts` reads signing only from env or `app/signing/` | Finish Phase 0 certificate comparison; decide on key rotation only with owner approval (rotation forces reinstall for users) |
+| SEC-02 | Telegram API id/hash fallback in the build file | Confirmed: `app/build.gradle.kts` falls back to hard-coded values when `TG_API_ID`/`TG_API_HASH` are unset | Any app id shipped in an APK can be extracted from it, so treat it as public. Removing the fallback only stops it appearing in the repo; whether to change the app id is the owner's call |
+| SEC-03 | Possible gaps between documented confirmations and agent/module behaviour | Not reviewed here. `Tool.needsConfirmation(args, ctx)` lets a tool decide per call; modules can't call tools that need approval (`modules/README.md`) | Dedicated authorization review; keep behaviour until then |
+| SEC-04 | TDLib database not encrypted | Confirmed: `telegram/TgShield.kt` passes `databaseEncryptionKey = ByteArray(0)` | Needs a migration that keeps existing Telegram sessions; design and test before changing |
+
+## Phase 1 open items (owner's PC)
+
+- The owner's PC has Gradle 9.9.4; CI uses 9.9.3. Either is fine for this project, but pin one.
+- Untracked Gradle wrapper files on the PC reference Gradle 9.6.0. Don't commit them as is: generate a wrapper for
+  the pinned version instead (`gradle wrapper --gradle-version 9.9.3`), with the owner's approval, and note that it
+  will collide with the untracked files on the PC.
+- The project sits inside OneDrive. Gradle's `build/` and `.gradle/` folders under sync can slow builds and lock
+  files; moving the working copy outside OneDrive (or excluding those folders) is worth testing.
+- With 8 GB RAM, `org.gradle.jvmargs=-Xmx4g` (`gradle.properties`) plus the Kotlin daemon is tight. Measure before
+  changing.
+- Make `JAVA_HOME` and `PATH` permanent for JDK 21 and Gradle.
+
+## CI
+
+- `.github/workflows/pr-check.yml` (added in Phase 3): on pull requests to `main`, runs unit tests and an unsigned R8
+  release build, then full lint as report-only. It has read-only permissions, uses no secrets, and cannot publish.
+  It first runs when a pull request is opened or updated after this file is on the PR's branch.
+- `build.yml` is unchanged: it still publishes on `v*` tags, `[release vX]` in a `main` commit, or a manual run.

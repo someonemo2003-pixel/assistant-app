@@ -13,8 +13,11 @@ Found while preparing the handover (December 2026). Each item names where it liv
 ## Build and CI
 3. **No Gradle wrapper** in the repo. Developers must install Gradle 9.9.3 by hand (`DEVELOPMENT.md`). Adding
    `gradlew` pinned to 9.9.3 would remove a setup step.
-4. **No CI on pull requests or feature branches.** `build.yml` runs only on `main`, `v*` tags and manual runs. A
-   manual run publishes a release (`v0.<run>`), so it can't be used to test a branch safely.
+4. **CI on branches.** `build.yml` runs only on `main`, `v*` tags and manual runs, and a manual run publishes a
+   release (`v0.<run>`). Since Phase 3, `pr-check.yml` checks pull requests without publishing; pushes to branches
+   without a PR are still unchecked.
+4b. **Full lint fails on `main`** with 13 errors (`MissingPermission`, `NewApi`, `RememberReturnType`); list in
+   `TESTING.md`. Release builds pass because `lintVitalRelease` doesn't flag them.
 5. **Unreachable "build branch" logic** in `build.yml` (`claude/build-*`): the trigger never fires for those
    branches. Either add them to `on.push.branches` or delete the steps.
 6. **TDLib is required to compile** but is not in the repo; local builds must download `tdlib.zip` first.
@@ -26,7 +29,8 @@ Found while preparing the handover (December 2026). Each item names where it liv
 
 ## Testing
 10. No instrumented tests and no UI tests in the repo. The Lunar Soul screens were checked with Robolectric
-    screenshots in a scratch copy that is not committed. Dialogs and popups were not captured that way.
+    screenshots in a scratch copy that is not committed (RTL, LTR, 150 % font; `TESTING.md`). Dialogs, popups and
+    the lock-screen activities were not captured that way.
 11. Not verified on a real phone for PR #31: voice and the orb's per-word pulse (depends on the TTS engine calling
     `onRangeStart`), file picking, Google sign-in, Strict and Prayer lock screens, blur smoothness, the + menu and the
     model sheet.

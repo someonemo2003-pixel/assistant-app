@@ -6,7 +6,7 @@ Three workflows live in `.github/workflows/`.
 
 **Triggers**: push to `main` (ignoring `modules/**`, `scripts/sign_modules.py`, `modules.yml` and `tdlib.yml`
 changes), push of a tag matching `v*`, or a manual run (`workflow_dispatch`). Pushes to other branches do **not**
-run it, and there is no pull-request trigger, so PRs get no CI check.
+run it, and it has no pull-request trigger; pull requests are checked by `pr-check.yml` instead.
 
 **Every run**: JDK Temurin 21, Gradle 9.9.3, Python 3.11 → prepares EmbeddingGemma reference data
 (`tools/ci/gemma_ref.py`, cached) → downloads `tdlib.zip` from the `tdlib-<commit>` release → decodes the signing key
@@ -26,6 +26,13 @@ because the trigger only lists `main`, pushes to such branches never start the w
 
 **How to release**: merge to `main`, then either push a tag (`git tag v7.8.0 && git push origin v7.8.0`) or merge with
 `[release v7.8.0]` in the merge commit message. Without either, the merge is built and tested but not published.
+
+## `pr-check.yml`: pull-request check (never publishes)
+
+On pull requests to `main` (ignoring docs, markdown and `modules/**`): JDK 21, Gradle 9.9.3, TDLib download, then
+`gradle testDebugUnitTest assembleRelease` (unsigned, R8, vital lint) and full `lintDebug` as report-only (it fails
+today because of 13 pre-existing errors). Read-only token, no secrets, uploads test and lint reports for 7 days.
+Use it instead of a manual `build.yml` run to check work.
 
 ## `modules.yml`: signed modules
 

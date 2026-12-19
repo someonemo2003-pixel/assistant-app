@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -81,6 +82,8 @@ fun LunarButton(
     enabled: Boolean = true,
     kind: ButtonKind = ButtonKind.Primary,
     contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+    /** False keeps a disabled button at full strength (e.g. a countdown that must stay readable); it still can't be pressed. */
+    dimWhenDisabled: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
@@ -107,7 +110,7 @@ fun LunarButton(
     Row(
         modifier
             .pressScale(source)
-            .alpha(if (enabled) 1f else 0.38f)
+            .alpha(if (enabled || !dimWhenDisabled) 1f else 0.38f)
             .defaultMinSize(minWidth = 64.dp, minHeight = if (kind == ButtonKind.Ghost) 40.dp else 48.dp)
             .then(if (kind == ButtonKind.Primary && enabled) Modifier.floating(shape, 8.dp) else Modifier)
             .clip(shape)
@@ -254,7 +257,7 @@ fun LunarChip(
     val source = remember { MutableInteractionSource() }
     val shape = Lunar.shapes.pill
     Row(
-        modifier.pressScale(source).alpha(if (enabled) 1f else 0.38f).height(36.dp).clip(shape)
+        modifier.pressScale(source).alpha(if (enabled) 1f else 0.38f).heightIn(min = 36.dp).clip(shape)
             .then(
                 if (selected) Modifier.background(Lunar.brush.moonstone, shape).drawBehind { topEdge(Color.White.copy(alpha = 0.8f)) }
                 else Modifier.background(Lunar.brush.pane, shape).border(0.8.dp, Lunar.brush.rim, shape),

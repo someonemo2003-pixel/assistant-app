@@ -11,6 +11,8 @@ Start here. Each topic has its own file in `docs/`; all of them describe the cod
 | Lunar Soul design system and animation architecture | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) |
 | Release workflow and GitHub Actions | [RELEASES.md](RELEASES.md) |
 | Known bugs, technical debt, performance concerns | [KNOWN-ISSUES.md](KNOWN-ISSUES.md) |
+| Test results actually run (baseline and PR #31) | [TESTING.md](TESTING.md) |
+| Phases, security findings, status | [ROADMAP.md](ROADMAP.md) |
 | Installing Nova on a friend's phone (Arabic, end users) | [SETUP-friends.md](SETUP-friends.md) |
 | Writing modules | [../modules/README.md](../modules/README.md) |
 | Short rules for coding agents | [../AGENTS.md](../AGENTS.md) |
@@ -24,7 +26,8 @@ Start here. Each topic has its own file in `docs/`; all of them describe the cod
   launcher icon and splash; Nova Orb. The single non-UI change is `Speaker.beat` in `voice/Voice.kt` (a counter
   bumped in TTS `onRangeStart`) that drives the orb's speaking pulse.
   - Checkpoint before the refined pass: commit `c5b3684`. Stage commits after it: `9786aa2` (orb), `859ac91` (sky,
-    glass, composer), `4eb10ce` (controls), then the documentation commit.
+    glass, composer), `4eb10ce` (controls), `6edc19a` (handover docs), then the Phase 3 validation commit.
+  - Phases 2 and 3 were run in the cloud on 2026-12-19: see `TESTING.md` and `ROADMAP.md`.
   - Verified in this environment: `compileDebugKotlin`, `testDebugUnitTest`, `assembleDebug`, `assembleRelease`
     (R8) all pass; screens rendered with Robolectric in Arabic and English.
   - Not yet verified on a phone: see `KNOWN-ISSUES.md` item 11.

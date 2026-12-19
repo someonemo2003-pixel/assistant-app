@@ -2,7 +2,6 @@
 <resources>
     <!-- Lunar Soul: Obsidian Night, Midnight Navy, Moonlit Silver. -->
     <color name="night">#090D16</color>
-    <color name="navy">#111B2B</color>
     <color name="silver">#C5CFDA</color>
     <color name="icon_bg">#090D16</color>
     <style name="Theme.Assistant" parent="android:Theme.DeviceDefault.NoActionBar">
