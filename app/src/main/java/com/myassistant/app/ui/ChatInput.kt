@@ -1,5 +1,7 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
@@ -18,35 +20,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Bolt
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.GraphicEq
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.contentDescription
@@ -62,6 +40,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.graphicsLayer
 
 // The bottom of the chat: input bar, mode, slash suggestions, voice bar, and the empty state.
 
@@ -71,9 +53,9 @@ internal fun SlashSuggestions(input: String, onPick: (String) -> Unit) {
     val list = SlashCommands.matching(input)
     if (list.isEmpty()) return
     Column(
-        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp)
-            .shadow(4.dp, RoundedCornerShape(24.dp))
-            .clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainerLowest)
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
+            .floating(Lunar.shapes.panel)
+            .glass(Lunar.shapes.panel)
             .heightIn(max = 300.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
             .padding(vertical = 6.dp),
     ) {
@@ -83,33 +65,33 @@ internal fun SlashSuggestions(input: String, onPick: (String) -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                    Modifier.size(38.dp).clip(Lunar.shapes.small).background(Lunar.colors.panelTop),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         when (c.command) {
-                            "/blockapps" -> Icons.Filled.Lock
-                            "/update" -> Icons.Filled.Refresh
-                            "/extension" -> Icons.Filled.Language
-                            "/modules" -> Icons.Filled.Extension
-                            "/tasks" -> Icons.Filled.CheckCircle
-                            "/web" -> Icons.Filled.Search
-                            "/providers" -> Icons.Filled.Settings
-                            "/models" -> Icons.Filled.Refresh
-                            else -> Icons.Filled.Edit
+                            "/blockapps" -> NovaIcons.Lock
+                            "/update" -> NovaIcons.Refresh
+                            "/extension" -> NovaIcons.Globe
+                            "/modules" -> NovaIcons.Orbit
+                            "/tasks" -> NovaIcons.CheckCircle
+                            "/web" -> NovaIcons.Search
+                            "/providers" -> NovaIcons.Settings
+                            "/models" -> NovaIcons.Refresh
+                            else -> NovaIcons.Edit
                         },
-                        null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp),
+                        null, tint = Lunar.colors.accent, modifier = Modifier.size(20.dp),
                     )
                 }
                 Spacer(Modifier.size(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(c.title, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                    Text(c.title, style = Lunar.type.body, color = Lunar.colors.text, maxLines = 1)
                     // Commands are Latin: keep them left-to-right so "/" stays in front and never wraps.
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Text(
                             c.command,
-                            style = MaterialTheme.typography.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false,
+                            style = Lunar.type.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
+                            color = Lunar.colors.textMuted, maxLines = 1, softWrap = false,
                         )
                     }
                 }
@@ -124,15 +106,23 @@ internal fun ModeBadge(vm: AppViewModel) {
     val mode by vm.settings.chatMode.collectAsState()
     if (mode == com.myassistant.app.agent.ChatMode.AUTO) return
     Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.Center) {
-        androidx.compose.material3.InputChip(
+        LunarChip(
             selected = true,
             onClick = { vm.settings.setChatMode(com.myassistant.app.agent.ChatMode.AUTO) },
             label = { Text("الوضع: ${mode.label}") },
-            trailingIcon = { Icon(Icons.Filled.Close, "رجوع للتلقائي", modifier = Modifier.size(16.dp)) },
+            leadingIcon = { Icon(NovaIcons.Moon, null, modifier = Modifier.size(13.dp), tint = Lunar.colors.nova) },
+            trailingIcon = { Icon(NovaIcons.Close, "رجوع للتلقائي", modifier = Modifier.size(15.dp)) },
         )
     }
 }
 
+/** What the orb at the end of the composer does right now. */
+private enum class Orb { Stop, Send, Voice }
+
+/**
+ * The floating composer, Nova's signature: a glass capsule lit from above that hovers over the chat.
+ * It grows upward as you type; its orb turns from voice to a silver send moon, and to a stop ring while Nova works.
+ */
 @Composable
 internal fun InputBar(
     value: String,
@@ -156,107 +146,205 @@ internal fun InputBar(
     var strict by remember { mutableStateOf(false) }
     if (strict) StrictModeDialog { strict = false }
     val mode by vm.settings.chatMode.collectAsState()
+    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+    // A soft flash of moonlight along the rim each time a message leaves.
+    val flash = remember { androidx.compose.animation.core.Animatable(0f) }
+    androidx.compose.runtime.LaunchedEffect(sendFlashKey) {
+        if (sendFlashKey > 0) { flash.snapTo(1f); flash.animateTo(0f, androidx.compose.animation.core.tween(700)) }
+    }
     Box(
-        Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(horizontal = 14.dp, vertical = 10.dp),
+        Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
     ) {
+        // A pool of moonlight on the "ground" under the composer.
+        Box(Modifier.matchParentSize().drawBehind {
+            val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height + 4.dp.toPx())
+            withTransform({ scale(1f, 0.16f, c) }) {
+                drawCircle(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(Lunar.colors.silver.copy(alpha = 0.13f), Color.Transparent), c, size.width * 0.42f,
+                    ),
+                    size.width * 0.42f, c,
+                )
+            }
+        })
+        // The glass sits behind the row instead of clipping it, so the send moon can rise past the capsule's edge.
+        Box(
+            Modifier
+                .matchParentSize()
+                .floating(Lunar.shapes.composer, 22.dp)
+                .glass(Lunar.shapes.composer)
+                .drawBehind {
+                    if (flash.value > 0f) drawRect(Lunar.colors.silver.copy(alpha = 0.10f * flash.value))
+                },
+        )
         Row(
             Modifier
                 .fillMaxWidth()
-                .shadow(6.dp, RoundedCornerShape(32.dp))
-                .clip(RoundedCornerShape(32.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 500f))
                 .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
         ) {
             Box {
-                IconButton(onClick = { plus = true }) { Icon(Icons.Filled.Add, "الوضع", tint = MaterialTheme.colorScheme.onSurface) }
-                DropdownMenu(expanded = plus, onDismissRequest = { plus = false }) {
-                    DropdownMenuItem(
+                Box(
+                    Modifier.size(44.dp).padding(2.dp).clip(CircleShape)
+                        .background(androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(Lunar.colors.silver.copy(alpha = 0.13f), Lunar.colors.navy.copy(alpha = 0.25f)),
+                        ))
+                        .border(0.8.dp, Lunar.brush.rim, CircleShape),
+                ) {
+                    LunarIconButton(onClick = { plus = true }, size = 40.dp) { Icon(NovaIcons.Add, "الوضع", tint = Lunar.colors.silver) }
+                }
+                LunarMenu(expanded = plus, onDismissRequest = { plus = false }) {
+                    LunarMenuItem(
                         text = {
                             Column {
-                                Text("ضيف ملف", style = MaterialTheme.typography.bodyLarge)
-                                Text("صورة، PDF، Word، Excel، نص…", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("ضيف ملف")
+                                Text("صورة، PDF، Word، Excel، نص…", style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
                             }
                         },
-                        leadingIcon = { Icon(Icons.Filled.AttachFile, null) },
+                        leadingIcon = { Icon(NovaIcons.Attach, null) },
                         onClick = { plus = false; pick.launch(arrayOf("*/*")) },
                     )
-                    DropdownMenuItem(
+                    LunarMenuItem(
                         text = {
                             Column {
-                                Text("الوضع الحازم", style = MaterialTheme.typography.bodyLarge)
-                                Text("مكالمات وواتساب وتليجرام بس لمدة تختارها", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("الوضع الحازم")
+                                Text("مكالمات وواتساب وتليجرام بس لمدة تختارها", style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
                             }
                         },
-                        leadingIcon = { Icon(Icons.Filled.Lock, null) },
+                        leadingIcon = { Icon(NovaIcons.Lock, null) },
                         onClick = { plus = false; strict = true },
                     )
-                    androidx.compose.material3.HorizontalDivider()
+                    LunarDivider(Modifier.padding(vertical = 4.dp))
                     com.myassistant.app.agent.ChatMode.entries.forEach { m ->
-                        DropdownMenuItem(
+                        LunarMenuItem(
                             text = {
                                 Column {
-                                    Text(m.label, style = MaterialTheme.typography.bodyLarge)
-                                    Text(m.hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(m.label)
+                                    Text(m.hint, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
                                 }
                             },
-                            trailingIcon = { if (m == mode) Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) },
+                            trailingIcon = { if (m == mode) Icon(NovaIcons.Check, null, tint = Lunar.colors.accent) },
                             onClick = { vm.settings.setChatMode(m); plus = false },
                         )
                     }
                 }
             }
-            TextField(
-                value = value,
-                onValueChange = onValueChange,
-                placeholder = { Text("اسأل Nova", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                modifier = Modifier.weight(1f).semantics { contentDescription = "اكتب رسالة" },
-                maxLines = 5,
-                colors = TextFieldDefaults.colors(
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    disabledIndicatorColor = Color.Transparent,
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    cursorColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-            if (!busy && !ready) {
-                // ⚡ Quick actions (instead of typing /commands).
-                Box {
-                    var quick by remember { mutableStateOf(false) }
-                    IconButton(onClick = { quick = true }) { Icon(Icons.Filled.Bolt, "اختصارات سريعة", tint = MaterialTheme.colorScheme.onSurface) }
-                    DropdownMenu(expanded = quick, onDismissRequest = { quick = false }) {
-                        QUICK_ACTIONS.forEach { q ->
-                            DropdownMenuItem(
-                                text = { Text(q.label) },
-                                leadingIcon = { Text(q.emoji) },
-                                onClick = { quick = false; if (q.id == "strict") strict = true else vm.quick(q) },
-                            )
+            Box(
+                Modifier.weight(1f).heightIn(min = 44.dp).padding(horizontal = 6.dp, vertical = 10.dp),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                if (value.isEmpty()) Text("اسأل Nova", style = Lunar.type.body, color = Lunar.colors.textFaint, maxLines = 1)
+                androidx.compose.foundation.text.BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = "اكتب رسالة" },
+                    textStyle = Lunar.type.body.copy(color = Lunar.colors.text),
+                    maxLines = 5,
+                    cursorBrush = androidx.compose.ui.graphics.SolidColor(Lunar.colors.accent),
+                )
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = !busy && !ready,
+                enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandHorizontally(),
+                exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkHorizontally(),
+            ) {
+                Row {
+                    // Quick actions (instead of typing /commands).
+                    Box {
+                        var quick by remember { mutableStateOf(false) }
+                        LunarIconButton(onClick = { quick = true }) { Icon(NovaIcons.Spark, "اختصارات سريعة", tint = Lunar.colors.textMuted) }
+                        LunarMenu(expanded = quick, onDismissRequest = { quick = false }) {
+                            QUICK_ACTIONS.forEach { q ->
+                                LunarMenuItem(
+                                    text = { Text(q.label) },
+                                    leadingIcon = { Text(q.emoji) },
+                                    onClick = { quick = false; if (q.id == "strict") strict = true else vm.quick(q) },
+                                )
+                            }
                         }
                     }
-                }
-                IconButton(onClick = onMic) {
-                    Icon(if (listening || speaking) Icons.Filled.Close else Icons.Filled.Mic, "اتكلم مع Nova",
-                        tint = MaterialTheme.colorScheme.onSurface)
+                    LunarIconButton(onClick = onMic) {
+                        Icon(if (listening || speaking) NovaIcons.Close else NovaIcons.Mic, "اتكلم مع Nova",
+                            tint = if (listening || speaking) Lunar.colors.nova else Lunar.colors.textMuted)
+                    }
                 }
             }
             Spacer(Modifier.size(4.dp))
-            androidx.compose.material3.FilledTonalIconButton(
-                onClick = { when { busy -> onStop(); ready -> onSend(); else -> onMic() } },
-                modifier = Modifier.size(48.dp),
+            val orb = when { busy -> Orb.Stop; ready -> Orb.Send; else -> Orb.Voice }
+            val orbSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            // The orb: a small lit moon. Silver to send; a darker moon with lavender light for voice or while working.
+            // It measures as 44dp but draws at 56dp, so it rises a little past the capsule.
+            Box(
+                Modifier
+                    .layout { m, c ->
+                        val p = m.measure(c)
+                        val lift = 6.dp.roundToPx()
+                        layout(p.width, p.height - 2 * lift) { p.place(0, -lift) }
+                    }
+                    .size(56.dp)
+                    .pressScale(orbSource, 0.92f)
+                    .drawBehind {
+                        if (orb == Orb.Send) drawCircle(
+                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                listOf(Lunar.colors.nova.copy(alpha = 0.30f), Color.Transparent), center, size.minDimension * 0.75f,
+                            ),
+                            size.minDimension * 0.75f,
+                        )
+                    }
+                    .padding(3.dp)
+                    .clip(CircleShape)
+                    .background(
+                        when (orb) {
+                            Orb.Send -> androidx.compose.ui.graphics.Brush.radialGradient(
+                                0f to Color(0xFFF6F8FB), 0.26f to Color(0xFFD3DBE4), 0.62f to Color(0xFF9AA9BB), 1f to Color(0xFF4E5F76),
+                                center = androidx.compose.ui.geometry.Offset(16.dp.value * density, 14.dp.value * density),
+                                radius = 46.dp.value * density,
+                            )
+                            else -> androidx.compose.ui.graphics.Brush.radialGradient(
+                                0f to Color(0xFF4A4F6C), 0.5f to Color(0xFF2A3550), 1f to Color(0xFF141C2C),
+                                center = androidx.compose.ui.geometry.Offset(16.dp.value * density, 14.dp.value * density),
+                                radius = 46.dp.value * density,
+                            )
+                        },
+                    )
+                    .drawBehind {
+                        // Shade toward the lower edge, so it reads as a sphere and not a disc.
+                        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
+                            0f to Color.Transparent, 0.7f to Color.Transparent, 1f to Lunar.colors.obsidian.copy(alpha = 0.35f),
+                            center = center - androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.14f),
+                            radius = size.minDimension * 0.62f,
+                        ))
+                    }
+                    .border(0.8.dp, if (orb == Orb.Send) Color.White.copy(alpha = 0.35f) else Lunar.colors.veil.copy(alpha = 0.45f), CircleShape)
+                    .clickable(interactionSource = orbSource, indication = MoonlightIndication, role = androidx.compose.ui.semantics.Role.Button) {
+                        haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+                        when { busy -> onStop(); ready -> onSend(); else -> onMic() }
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                when {
-                    busy -> Icon(Icons.Filled.Close, "إيقاف")
-                    ready -> Icon(Icons.AutoMirrored.Filled.Send, "إرسال")
-                    else -> Icon(Icons.Filled.GraphicEq, "محادثة صوتية")
+                androidx.compose.animation.Crossfade(orb, animationSpec = androidx.compose.animation.core.tween(180), label = "orb") { o ->
+                    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
+                        when (o) {
+                            Orb.Stop -> {
+                                LunarSpinner(size = 42.dp, color = Lunar.colors.nova, strokeWidth = 1.4.dp)
+                                Icon(NovaIcons.Stop, "إيقاف", tint = Lunar.colors.text, modifier = Modifier.size(18.dp))
+                            }
+                            Orb.Send -> Icon(NovaIcons.Send, "إرسال", tint = Lunar.colors.navy, modifier = Modifier.size(22.dp))
+                            Orb.Voice -> Icon(NovaIcons.Voice, "محادثة صوتية", tint = Lunar.colors.nova, modifier = Modifier.size(22.dp))
+                        }
+                    }
                 }
             }
         }
     }
 }
 
-/** Shows what the assistant is hearing, or that it is talking, with a button to stop. */
+/**
+ * The voice halo, above the composer while Nova listens or talks: rings of moonlight that follow your voice
+ * (or breathe slowly while Nova speaks), with your words as they're heard. Tap the halo to stop.
+ */
 @Composable
 internal fun VoiceBar(
     listening: Boolean,
@@ -265,32 +353,56 @@ internal fun VoiceBar(
     speaking: Boolean,
     voiceMode: Boolean,
     onStop: () -> Unit,
+    beat: Int = 0,
 ) {
-    if (!listening && !speaking) return
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    androidx.compose.animation.AnimatedVisibility(
+        visible = listening || speaking,
+        enter = androidx.compose.animation.fadeIn() + androidx.compose.animation.expandVertically(),
+        exit = androidx.compose.animation.fadeOut() + androidx.compose.animation.shrinkVertically(),
     ) {
-        Column(Modifier.weight(1f)) {
-            Text(
-                if (listening) "بسمعك…" else "بيتكلم…" + if (voiceMode) " (وبعدها هسمعك تاني)" else "",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-            if (listening && partial.isNotEmpty()) {
-                Text(partial, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 3)
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp)
+                .floating(Lunar.shapes.panel)
+                .glass(Lunar.shapes.panel)
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            VoiceHalo(listening = listening, level = level, beat = beat, onStop = onStop)
+            Spacer(Modifier.size(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    if (listening) "بسمعك…" else "بيتكلم…" + if (voiceMode) " (وبعدها هسمعك تاني)" else "",
+                    style = Lunar.type.label,
+                    color = Lunar.colors.nova,
+                )
+                if (listening && partial.isNotEmpty()) {
+                    Text(partial, style = Lunar.type.body, color = Lunar.colors.text, maxLines = 3,
+                        modifier = Modifier.padding(top = 2.dp))
+                }
             }
+            LunarIconButton(onClick = onStop) { Icon(NovaIcons.Close, "إيقاف", tint = Lunar.colors.textMuted) }
         }
-        IconButton(onClick = onStop) { Icon(Icons.Filled.Close, "إيقاف", tint = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
 }
 
-/** Empty chat: the animated orb becomes the focus without a spinning app icon. */
+/** Nova's orb in the voice panel: its light follows your voice while it listens, and pulses with each word it speaks. */
+@Composable
+private fun VoiceHalo(listening: Boolean, level: Float, beat: Int, onStop: () -> Unit) {
+    val currentLevel by androidx.compose.runtime.rememberUpdatedState(level)
+    Box(
+        Modifier.size(56.dp).clip(CircleShape).clickable(onClick = onStop),
+        contentAlignment = Alignment.Center,
+    ) {
+        NovaOrb(
+            state = if (listening) OrbState.Listening else OrbState.Speaking,
+            size = 30.dp, level = { currentLevel }, beat = beat,
+        )
+    }
+}
+
+/** Empty chat: Nova's orb floating in the sky, and a first question. */
 @Composable
 internal fun EmptyState(
     modifier: Modifier,
@@ -303,20 +415,19 @@ internal fun EmptyState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        androidx.compose.foundation.Image(
-            painter = androidx.compose.ui.res.painterResource(com.myassistant.app.R.drawable.ic_launcher_fg),
-            contentDescription = null,
-            modifier = Modifier.size(96.dp),
-        )
+        Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
+            NovaOrb(state = if (active) OrbState.Thinking else OrbState.Idle, size = 84.dp)
+        }
+        Spacer(Modifier.height(12.dp))
         Text(
             "نبدأ منين؟",
-            style = MaterialTheme.typography.headlineLarge,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = Lunar.type.display,
+            color = Lunar.colors.text,
             textAlign = TextAlign.Center,
         )
         if (needsKey) {
             Spacer(Modifier.height(20.dp))
-            androidx.compose.material3.TextButton(onClick = openSettings) { Text("حط مفتاح API الأول", color = MaterialTheme.colorScheme.primary) }
+            LunarButton(kind = ButtonKind.Quiet, onClick = openSettings) { Text("حط مفتاح API الأول") }
         }
     }
 }
@@ -327,19 +438,18 @@ internal fun ReplyBar(q: com.myassistant.app.core.ReplyQuote.Quote, onClose: () 
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 4.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .glass(Lunar.shapes.card)
             .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(Icons.AutoMirrored.Filled.Reply, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+        Icon(NovaIcons.Reply, null, tint = Lunar.colors.accent, modifier = Modifier.size(18.dp))
         Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(if (q.fromNova) "بترد على نوفا" else "بترد على رسالتك", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.primary)
-            Text(com.myassistant.app.core.ReplyQuote.snippet(q.text, 90), style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+            Text(if (q.fromNova) "بترد على نوفا" else "بترد على رسالتك", style = Lunar.type.label,
+                color = Lunar.colors.accent)
+            Text(com.myassistant.app.core.ReplyQuote.snippet(q.text, 90), style = Lunar.type.bodySmall,
+                color = Lunar.colors.textMuted, maxLines = 1)
         }
-        IconButton(onClick = onClose, modifier = Modifier.size(36.dp)) { Icon(Icons.Filled.Close, "متردش", modifier = Modifier.size(18.dp)) }
+        LunarIconButton(onClick = onClose, size = 36.dp) { Icon(NovaIcons.Close, "متردش", modifier = Modifier.size(18.dp)) }
     }
 }

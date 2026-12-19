@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -13,20 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -42,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 /** "/modules": Nova's add-ons — on/off, version, rollback, and a manual update check. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModulesScreen(vm: AppViewModel) {
     val list by vm.modules.list.collectAsState()
@@ -65,16 +51,13 @@ fun ModulesScreen(vm: AppViewModel) {
         }
     }
 
-    Scaffold(
-        containerColor = Color.Transparent,
+    LunarPage(
         // Transparent container → no content color of its own; set it so text is light in the dark theme.
-        contentColor = MaterialTheme.colorScheme.onSurface,
         topBar = {
-            TopAppBar(
+            LunarTopBar(
                 title = { Text("القطع") },
-                navigationIcon = { IconButton(onClick = { vm.screen = Screen.Chat }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
-                actions = { IconButton(onClick = { check() }) { Icon(Icons.Filled.Refresh, "شيك على تحديثات") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = { LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") } },
+                actions = { LunarIconButton(onClick = { check() }) { Icon(NovaIcons.Refresh, "شيك على تحديثات") } },
             )
         },
     ) { padding ->
@@ -84,33 +67,33 @@ fun ModulesScreen(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
-                if (checking) LinearProgressIndicator(Modifier.fillMaxWidth())
-                status?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 4.dp)) }
+                if (checking) LunarProgressBar(null, Modifier.fillMaxWidth())
+                status?.let { Text(it, color = Lunar.colors.accent, modifier = Modifier.padding(vertical = 4.dp)) }
                 Text(
                     "القطع بتتحدّث لوحدها من غير تحديث للتطبيق. كل قطعة متوقّعة، ومش بتعمل غير اللي مسموحلها بيه.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = Lunar.type.bodyMid, color = Lunar.colors.textMuted,
                 )
             }
             if (list.isEmpty()) item {
                 Text("مفيش قطع لسه. دوس على زرار التحديث فوق.", modifier = Modifier.padding(top = 24.dp))
             }
             items(list, key = { it.manifest.id }) { m ->
-                androidx.compose.runtime.CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+                        .background(Lunar.colors.panel).padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(m.manifest.name, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
-                            Text("نسخة ${m.manifest.version}", style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(m.manifest.name, style = Lunar.type.heading, color = Lunar.colors.text)
+                            Text("نسخة ${m.manifest.version}", style = Lunar.type.label,
+                                color = Lunar.colors.textMuted)
                         }
-                        Switch(checked = m.enabled, onCheckedChange = { vm.modules.setEnabled(m.manifest.id, it) })
+                        LunarSwitch(checked = m.enabled, onCheckedChange = { vm.modules.setEnabled(m.manifest.id, it) })
                     }
                     if (m.manifest.description.isNotBlank()) {
                         Spacer(Modifier.height(6.dp))
-                        Text(m.manifest.description, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                        Text(m.manifest.description, style = Lunar.type.bodyMid, color = Lunar.colors.text)
                     }
                     val perms = m.manifest.permissions.map {
                         when {
@@ -121,15 +104,15 @@ fun ModulesScreen(vm: AppViewModel) {
                         }
                     }
                     if (perms.isNotEmpty()) {
-                        Text("بتستخدم: " + perms.joinToString("، "), style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 6.dp))
+                        Text("بتستخدم: " + perms.joinToString("، "), style = Lunar.type.label,
+                            color = Lunar.colors.textMuted, modifier = Modifier.padding(top = 6.dp))
                     }
-                    m.error?.let { Text("فيها مشكلة: $it", color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 6.dp)) }
+                    m.error?.let { Text("فيها مشكلة: $it", color = Lunar.colors.danger, modifier = Modifier.padding(top = 6.dp)) }
                     if (m.manifest.page != null && m.enabled) {
-                        TextButton(onClick = { vm.openPage(m.manifest.id) }) { Text("افتح") }
+                        LunarButton(kind = ButtonKind.Ghost, onClick = { vm.openPage(m.manifest.id) }) { Text("افتح") }
                     }
                     if ((m.manifest.settings.isNotEmpty() || m.manifest.statusFunction != null) && m.enabled) {
-                        TextButton(onClick = { vm.moduleSettingsId = m.manifest.id; vm.screen = Screen.ModuleSettings }) { Text("الإعدادات") }
+                        LunarButton(kind = ButtonKind.Ghost, onClick = { vm.moduleSettingsId = m.manifest.id; vm.screen = Screen.ModuleSettings }) { Text("الإعدادات") }
                     }
                 }
                 }

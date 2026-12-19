@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,28 +22,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -63,7 +42,6 @@ import com.myassistant.app.admin.DeviceOwner
  * "/blockapps": blocked apps and the apps on the phone, by section. Blocking is for good:
  * there is no unblock anywhere, and every block asks for a confirmation first.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BlockAppsScreen(vm: AppViewModel) {
     LaunchedEffect(Unit) { if (vm.appRows.isEmpty()) vm.loadApps() }
@@ -79,14 +57,11 @@ fun BlockAppsScreen(vm: AppViewModel) {
     val blocked = inSection.filter { it.blocked }
     val free = inSection.filter { !it.blocked }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    LunarPage(
         topBar = {
-            TopAppBar(
+            LunarTopBar(
                 title = { Text("البرامج المحظورة") },
-                navigationIcon = { IconButton(onClick = { vm.screen = Screen.Chat }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = { LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") } },
             )
         },
     ) { padding ->
@@ -105,10 +80,10 @@ fun BlockAppsScreen(vm: AppViewModel) {
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    FilterChip(selected = section == null, onClick = { section = null }, label = { Text("الكل · ${rows.size}") })
+                    LunarChip(selected = section == null, onClick = { section = null }, label = { Text("الكل · ${rows.size}") })
                     AppCat.entries.forEach { c ->
                         val n = rows.count { it.cat == c }
-                        if (n > 0) FilterChip(
+                        if (n > 0) LunarChip(
                             selected = section == c.name, onClick = { section = c.name },
                             label = { Text("${c.label} · $n") },
                         )
@@ -117,9 +92,9 @@ fun BlockAppsScreen(vm: AppViewModel) {
             }
 
             item(key = "search") {
-                OutlinedTextField(
+                LunarField(
                     value = query, onValueChange = { query = it }, singleLine = true,
-                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    leadingIcon = { Icon(NovaIcons.Search, null) },
                     placeholder = { Text("دوّر على برنامج") },
                     shape = RoundedCornerShape(20.dp),
                     modifier = Modifier.fillMaxWidth(),
@@ -128,7 +103,7 @@ fun BlockAppsScreen(vm: AppViewModel) {
 
             if (vm.appsLoading && rows.isEmpty()) {
                 item(key = "loading") {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) { LunarSpinner() }
                 }
             }
 
@@ -144,19 +119,19 @@ fun BlockAppsScreen(vm: AppViewModel) {
             item(key = "add") {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+                        .background(Lunar.colors.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("احظر برنامج مش متثبّت", style = MaterialTheme.typography.titleMedium)
+                    Text("احظر برنامج مش متثبّت", style = Lunar.type.heading)
                     Text(
                         "اكتب اسمه زي ما بيظهر في المتجر، وزرار التثبيت بتاعه هيتغطّى.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = Lunar.type.bodySmall, color = Lunar.colors.textMuted,
                     )
-                    OutlinedTextField(
+                    LunarField(
                         value = typed, onValueChange = { typed = it }, singleLine = true,
                         placeholder = { Text("مثلًا: ReelShort") }, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
                     )
-                    Button(
+                    LunarButton(
                         onClick = { if (typed.isNotBlank()) confirm = typed.trim() to null },
                         enabled = typed.isNotBlank(),
                         modifier = Modifier.fillMaxWidth(),
@@ -167,20 +142,18 @@ fun BlockAppsScreen(vm: AppViewModel) {
     }
 
     confirm?.let { (name, pkg) ->
-        AlertDialog(
+        LunarDialog(
             onDismissRequest = { confirm = null },
-            icon = { Icon(Icons.Filled.Lock, null) },
+            icon = { Icon(NovaIcons.Lock, null) },
             title = { Text("حظر $name؟") },
             text = { Text("الحظر نهائي، ومش هتقدر ترجّعه من Nova.") },
             confirmButton = {
-                Button(
+                LunarButton(
                     onClick = { vm.blockApp(name, pkg); confirm = null; typed = "" },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
-                    ),
+                    kind = ButtonKind.Danger,
                 ) { Text("احظر") }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("لا") } },
+            dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = { confirm = null }) { Text("لا") } },
         )
     }
 }
@@ -189,15 +162,15 @@ fun BlockAppsScreen(vm: AppViewModel) {
 private fun Summary(count: Int, owner: Boolean) {
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
-            .background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 20.dp, vertical = 18.dp),
+            .background(Lunar.colors.panelTop).padding(horizontal = 20.dp, vertical = 18.dp),
     ) {
-        Text("$count", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-        Text("برنامج محظور نهائيًا", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text("$count", style = Lunar.type.display, fontWeight = FontWeight.Bold, color = Lunar.colors.text)
+        Text("برنامج محظور نهائيًا", style = Lunar.type.heading, color = Lunar.colors.text)
         Spacer(Modifier.size(6.dp))
         Text(
             if (owner) "التحكم الكامل شغال: المحظور بيتمسح ومش بيتثبّت تاني." else "التحكم الكامل مش شغال، فالحظر شغال من خلال الشاشة بس.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+            style = Lunar.type.bodySmall,
+            color = Lunar.colors.text.copy(alpha = 0.8f),
         )
     }
 }
@@ -205,7 +178,7 @@ private fun Summary(count: Int, owner: Boolean) {
 @Composable
 private fun Header(text: String) {
     Text(
-        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text, style = Lunar.type.headingSmall, color = Lunar.colors.textMuted,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp, start = 4.dp),
     )
 }
@@ -218,7 +191,7 @@ private fun AppItem(r: AppViewModel.AppRow, vm: AppViewModel, onBlock: (() -> Un
     Box {
         Row(
             Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(Lunar.colors.panel)
                 .combinedClickable(onClick = {}, onLongClick = { menu = true })
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -228,31 +201,31 @@ private fun AppItem(r: AppViewModel.AppRow, vm: AppViewModel, onBlock: (() -> Un
                 Image(icon, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
             } else {
                 Box(
-                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    Modifier.size(40.dp).clip(CircleShape).background(Lunar.colors.panelHigh),
                     contentAlignment = Alignment.Center,
-                ) { Text(r.name.take(1).uppercase(), style = MaterialTheme.typography.titleMedium) }
+                ) { Text(r.name.take(1).uppercase(), style = Lunar.type.heading) }
             }
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(r.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+                Text(r.name, style = Lunar.type.body, maxLines = 1)
                 Text(
                     r.cat.label + if (r.blocked && !r.installed) " · مش متثبّت" else "",
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = Lunar.type.label, color = Lunar.colors.textMuted,
                 )
             }
             if (onBlock == null) {
-                Icon(Icons.Filled.Lock, contentDescription = "محظور", tint = MaterialTheme.colorScheme.error)
+                Icon(NovaIcons.Lock, contentDescription = "محظور", tint = Lunar.colors.danger)
             } else {
-                FilledTonalButton(onClick = onBlock, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("احظر") }
+                LunarButton(kind = ButtonKind.Soft, onClick = onBlock, contentPadding = PaddingValues(horizontal = 16.dp)) { Text("احظر") }
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        LunarMenu(expanded = menu, onDismissRequest = { menu = false }) {
             Text(
-                "انقل لقسم:", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                "انقل لقسم:", style = Lunar.type.label, color = Lunar.colors.textMuted,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
             )
             AppCat.entries.filter { it != r.cat }.forEach { c ->
-                DropdownMenuItem(text = { Text(c.label) }, onClick = { vm.moveApp(r, c); menu = false })
+                LunarMenuItem(text = { Text(c.label) }, onClick = { vm.moveApp(r, c); menu = false })
             }
         }
     }

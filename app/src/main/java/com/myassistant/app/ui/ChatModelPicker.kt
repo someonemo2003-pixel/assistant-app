@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -13,10 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,7 +31,6 @@ import androidx.compose.ui.unit.dp
  * Model menu: who answers (chat) and who runs phone actions. By default a pick applies to this chat only;
  * "خليه الافتراضي" saves it for every chat.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ModelPicker(vm: AppViewModel, providers: List<com.myassistant.app.ai.ProviderConfig>, onDismiss: () -> Unit) {
     val s = vm.settings
@@ -52,38 +48,35 @@ internal fun ModelPicker(vm: AppViewModel, providers: List<com.myassistant.app.a
         }
     }
 
-    androidx.compose.material3.ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
+    LunarSheet(onDismissRequest = onDismiss) {
         Column(Modifier.padding(horizontal = 20.dp).padding(bottom = 28.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-            Text("اختيار الموديل", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
+            Text("اختيار الموديل", style = Lunar.type.title, color = Lunar.colors.text)
             Text(
                 "اختار مين يرد، أو مين ينفّذ أوامرك على الموبايل.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = Lunar.type.bodyMid,
+                color = Lunar.colors.textMuted,
                 modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
             )
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                androidx.compose.material3.FilterChip(
+                LunarChip(
                     selected = !asDefault, onClick = { asDefault = false },
                     label = { Text("للمحادثة دي بس") },
                 )
-                androidx.compose.material3.FilterChip(
+                LunarChip(
                     selected = asDefault, onClick = { asDefault = true },
                     label = { Text("الافتراضي دايمًا") },
                 )
             }
             Text(
                 "أو دوس دوسة طويلة على أي موديل يبقى الافتراضي.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = Lunar.type.bodySmall,
+                color = Lunar.colors.textMuted,
             )
             ModelSection("يرد عليا", providers, sChat, dChat, onDefault = { s.setChatBrain(it); s.sessionChat.value = "" }) { pick(true, it) }
             ModelSection("ينفّذ الأوامر على الموبايل", providers, sAction, dAction,
                 onDefault = { s.setActionBrain(it); s.sessionAction.value = "" }) { pick(false, it) }
             OpenCodeSection(vm, asDefault)
-            if (providers.isEmpty()) Text("مفيش مزوّدين جاهزين. قول لـ Nova: عايز أضيف مزوّد.", color = MaterialTheme.colorScheme.error)
+            if (providers.isEmpty()) Text("مفيش مزوّدين جاهزين. قول لـ Nova: عايز أضيف مزوّد.", color = Lunar.colors.danger)
         }
     }
 }
@@ -101,22 +94,22 @@ internal fun OpenCodeSection(vm: AppViewModel, asDefault: Boolean) {
     fun pick(id: String) { if (asDefault) { s.setOpencodeModel(id); s.sessionOpencode.value = "" } else s.sessionOpencode.value = id }
 
     Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("OpenCode (البرمجة)", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+        Text("OpenCode (البرمجة)", style = Lunar.type.heading, color = Lunar.colors.text,
             modifier = Modifier.weight(1f))
         Text(
             if (vm.opencodeLoading) "بيحمّل…" else "تحديث",
-            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary,
+            style = Lunar.type.label, color = Lunar.colors.accent,
             modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.refreshOpencodeModels() }.padding(6.dp),
         )
     }
-    vm.opencodeError?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error) }
+    vm.opencodeError?.let { Text(it, style = Lunar.type.micro, color = Lunar.colors.danger) }
     if (models.isEmpty()) {
-        Text("دوس تحديث علشان أجيب موديلات OpenCode من Termux.", style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("دوس تحديث علشان أجيب موديلات OpenCode من Termux.", style = Lunar.type.bodyMid,
+            color = Lunar.colors.textMuted)
         return
     }
     if (models.size > 8) {
-        androidx.compose.material3.OutlinedTextField(
+        LunarField(
             value = query, onValueChange = { query = it }, singleLine = true,
             placeholder = { Text("دوّر على موديل") }, modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
         )
@@ -126,22 +119,22 @@ internal fun OpenCodeSection(vm: AppViewModel, asDefault: Boolean) {
     shown.forEach { id ->
         val on = id == current
         Row(
-            Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(Lunar.shapes.small)
+                .background(if (on) Lunar.colors.dusk.copy(alpha = 0.32f) else Lunar.colors.panel)
+                .border(if (on) 1.dp else 0.8.dp, if (on) Lunar.colors.accent.copy(alpha = 0.55f) else Lunar.colors.rim, Lunar.shapes.small)
                 .combinedClickable(onClick = { pick(id) }, onLongClick = { s.setOpencodeModel(id); s.sessionOpencode.value = "" })
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
                 Text(if (id.isEmpty()) "اللي OpenCode مختاره" else id.substringAfter('/'),
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface, maxLines = 2)
-                if (id.isNotEmpty()) Text(id.substringBefore('/'), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                    style = Lunar.type.body, color = Lunar.colors.text, maxLines = 2)
+                if (id.isNotEmpty()) Text(id.substringBefore('/'), style = Lunar.type.bodySmall,
+                    color = Lunar.colors.textMuted, maxLines = 1)
             }
-            if (id == default) Text("الافتراضي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            if (on) { Spacer(Modifier.size(8.dp)); Text("مختار", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer) }
+            if (id == default) Text("الافتراضي", style = Lunar.type.bodySmall, color = Lunar.colors.accent)
+            if (on) { Spacer(Modifier.size(8.dp)); Text("مختار", style = Lunar.type.label,
+                color = Lunar.colors.text) }
         }
     }
 }
@@ -156,25 +149,25 @@ internal fun ModelSection(
     onDefault: (String) -> Unit,
     onPick: (String) -> Unit,
 ) {
-    Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+    Text(title, style = Lunar.type.heading, color = Lunar.colors.text,
         modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
     providers.forEach { c ->
         val on = (selected.ifEmpty { default }) == c.id
         Row(
-            Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                .background(if (on) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer)
-                .border(1.dp, if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(14.dp))
+            Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(Lunar.shapes.small)
+                .background(if (on) Lunar.colors.dusk.copy(alpha = 0.32f) else Lunar.colors.panel)
+                .border(if (on) 1.dp else 0.8.dp, if (on) Lunar.colors.accent.copy(alpha = 0.55f) else Lunar.colors.rim, Lunar.shapes.small)
                 .combinedClickable(onClick = { onPick(c.id) }, onLongClick = { onDefault(c.id) })
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(Modifier.weight(1f)) {
-                Text(c.name, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface)
-                Text(c.model, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                Text(c.name, style = Lunar.type.body, color = Lunar.colors.text)
+                Text(c.model, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted, maxLines = 2)
             }
-            if (c.id == default) Text("الافتراضي", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
-            if (on) { Spacer(Modifier.size(8.dp)); Text("مختار", style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer) }
+            if (c.id == default) Text("الافتراضي", style = Lunar.type.bodySmall, color = Lunar.colors.accent)
+            if (on) { Spacer(Modifier.size(8.dp)); Text("مختار", style = Lunar.type.label,
+                color = Lunar.colors.text) }
         }
     }
 }
