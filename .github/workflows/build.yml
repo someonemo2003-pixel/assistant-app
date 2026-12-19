@@ -70,6 +70,21 @@ jobs:
           if [[ -z "$v" && "$GITHUB_EVENT_NAME" == workflow_dispatch ]]; then v="v0.$GITHUB_RUN_NUMBER"; fi
           echo "version=$v" >> "$GITHUB_OUTPUT"
 
+      # The Telegram app id is no longer in the code (app/build.gradle.kts), only in these secrets. A release built
+      # without them would make the Telegram shield ask the user for their own id, so don't publish one.
+      - name: Telegram app id (from the repo's secrets)
+        env:
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          VERSION: ${{ steps.rel.outputs.version }}
+        run: |
+          if [ -n "$TG_API_ID" ] && [ -n "$TG_API_HASH" ]; then exit 0; fi
+          if [ -n "$VERSION" ]; then
+            echo "::error::TG_API_ID / TG_API_HASH secrets are missing: this release would ship without Nova's Telegram app id."
+            exit 1
+          fi
+          echo "::warning::TG_API_ID / TG_API_HASH secrets are missing; this check build has no Telegram app id."
+
       - name: Signing key (from the repo's secrets)
         env:
           SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
