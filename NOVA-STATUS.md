@@ -71,7 +71,7 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 5.2 | Re-test failed items | Codex | 5.1 | skipped | Nothing failed in phase 4 | 2026-12-19 Claude |
 | 6.x | A-4, then merge #31, #40, #32, #35, #34, #37, #36, #39, #33; close #38 | Owner (Claude executes if asked) | 4.2/5.2, 5.0 | done | A-4 approved (decision card). Merged in order: #31 `d7db068`, #40 `510a8ed`, #32 `3e0677c`, #35 `07c94e3`, #34 `210cf5f`, #37 `7d97c61`, #36 `ec9d67e`, #39 `fe9f114`, #33 `8c218b9`. Code on `main` is identical to the tested preview (only NOVA-STATUS.md differs). #38 closed (its branch is kept until the owner says). `build.yml` on `8c218b9`: success, no release (latest still v7.7.31). Key rotation stays off | 2026-12-19 Claude |
 | 7.1 | Version and release notes (draft in `RELEASE-PREP-v7.7.32.md`) | Claude | 6.x, K | done | v7.7.32; notes in `RELEASE-PREP-v7.7.32.md`; the in-app updater has no signature check of its own, so a rotated APK installs like any update | 2026-12-19 Claude |
-| 7.2 | A-5: publish the release | Owner | 7.1 | waiting | | |
+| 7.2 | A-5: publish the release | Owner | 7.1 | in progress | A-5 approved by the owner (decision card). Published by this commit's `[release v7.7.32]` | 2026-12-19 Claude |
 | 7.3 | Verify the published APK signature, version, SHA-256 | Claude | 7.2 | todo | | |
 | 7.4 | A-6: update the real Nova through its updater; full real-device checks | Owner + Codex | 7.3 | waiting | | |
 | 7.5 | Final report; docs on `main` | Claude | 7.4 | todo | | |
