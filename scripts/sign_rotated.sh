@@ -25,7 +25,8 @@
 #                                                                         hex, colons and case ignored)
 # Optional:
 #   ROTATION_MIN_SDK   28 or 33 (default 33 = Android 13). From this API level on, Android uses the new key.
-#   APKSIGNER, KEYTOOL paths (default: newest build-tools under ANDROID_HOME / ANDROID_SDK_ROOT; keytool on PATH)
+#   APKSIGNER, KEYTOOL paths (default: newest build-tools under ANDROID_HOME / ANDROID_SDK_ROOT, apksigner or, on
+#   Windows Git Bash, apksigner.bat; keytool on PATH)
 set -euo pipefail
 
 MIN_API=26   # app minSdk
@@ -59,8 +60,11 @@ if [ -z "${APKSIGNER:-}" ]; then
   sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
   bt=$(ls -d "$sdk"/build-tools/*/ 2>/dev/null | sort -V | tail -1)
   APKSIGNER="${bt}apksigner"
+  # Windows (Git Bash): build-tools ship apksigner.bat, not an executable named apksigner.
+  [ -e "$APKSIGNER" ] || [ ! -f "$APKSIGNER.bat" ] || APKSIGNER="$APKSIGNER.bat"
 fi
-[ -x "$APKSIGNER" ] || usage "apksigner not found ($APKSIGNER)"
+# A .bat is runnable from Git Bash even when test -x says no.
+[ -x "$APKSIGNER" ] || { [[ "$APKSIGNER" == *.bat ]] && [ -f "$APKSIGNER" ]; } || usage "apksigner not found ($APKSIGNER)"
 KEYTOOL=${KEYTOOL:-keytool}
 command -v "$KEYTOOL" >/dev/null || usage "keytool not found"
 
