@@ -1,5 +1,8 @@
 # Nova engineering handover
 
+**Live status and plan:** `NOVA-STATUS.md` at the root of `main`. It holds the task ledger and the master plan to
+the start of feature development. Read it first; it wins over the status notes below.
+
 Start here. Each topic has its own file in `docs/`; all of them describe the code as it is on the PR #31 branch
 (`claude/project-thread-wx0oey`, December 2026).
 
@@ -13,6 +16,7 @@ Start here. Each topic has its own file in `docs/`; all of them describe the cod
 | Known bugs, technical debt, performance concerns | [KNOWN-ISSUES.md](KNOWN-ISSUES.md) |
 | Test results actually run (baseline and PR #31) | [TESTING.md](TESTING.md) |
 | Phases, security findings, status | [ROADMAP.md](ROADMAP.md) |
+| Phone test checklist for Nova Dev (plan phase 4) | [DEVICE-TEST-PLAN.md](DEVICE-TEST-PLAN.md) |
 | Installing Nova on a friend's phone (Arabic, end users) | [SETUP-friends.md](SETUP-friends.md) |
 | Writing modules | [../modules/README.md](../modules/README.md) |
 | Short rules for coding agents | [../AGENTS.md](../AGENTS.md) |
