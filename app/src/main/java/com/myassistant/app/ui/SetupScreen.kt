@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -18,18 +19,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,13 +50,13 @@ fun SetupScreen(vm: AppViewModel) {
     LifecycleResumeEffect(Unit) { tick++; onPauseOrDispose { } }
     val total = 6
 
-    androidx.compose.material3.Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Column(
             Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("إعداد نوفا", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-            LinearProgressIndicator(progress = { (step + 1f) / total }, modifier = Modifier.fillMaxWidth())
+            Text("إعداد نوفا", style = Lunar.type.title, fontWeight = FontWeight.Bold)
+            MoonPhaseSteps(total = total, current = step)
             when (step) {
                 0 -> NameStep { go(1) }
                 1 -> KeyStep(tick, onBack = { go(0) }) { go(2) }
@@ -90,14 +79,14 @@ fun SetupScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun Hint(text: String) = Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+private fun Hint(text: String) = Text(text, style = Lunar.type.bodyMid, color = Lunar.colors.textMuted)
 
 @Composable
 private fun Nav(onBack: (() -> Unit)?, nextLabel: String = "التالي", nextEnabled: Boolean = true, onNext: () -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (onBack != null) OutlinedButton(onClick = onBack) { Text("رجوع") }
+        if (onBack != null) LunarButton(kind = ButtonKind.Quiet, onClick = onBack) { Text("رجوع") }
         Spacer(Modifier.weight(1f))
-        Button(onClick = onNext, enabled = nextEnabled) { Text(nextLabel) }
+        LunarButton(onClick = onNext, enabled = nextEnabled) { Text(nextLabel) }
     }
 }
 
@@ -105,9 +94,9 @@ private fun Nav(onBack: (() -> Unit)?, nextLabel: String = "التالي", nextE
 private fun NameStep(onNext: () -> Unit) {
     val ctx = LocalContext.current
     var name by remember { mutableStateOf(Setup.name(ctx)) }
-    Text("أهلاً 👋", style = MaterialTheme.typography.titleLarge)
+    Text("أهلاً 👋", style = Lunar.type.title)
     Hint("نوفا مساعد شخصي على موبايلك: بيرد عليك، بيتحكم في الموبايل لما تطلب، وبيحميك من المحتوى الوحش. هنجهّزه مع بعض في 5 دقايق.")
-    OutlinedTextField(name, { name = it }, label = { Text("اسمك") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+    LunarField(name, { name = it }, label = { Text("اسمك") }, singleLine = true, modifier = Modifier.fillMaxWidth())
     Nav(null, nextEnabled = name.isNotBlank()) { Setup.setName(ctx, name); onNext() }
 }
 
@@ -121,26 +110,26 @@ private fun KeyStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
     var msg by remember { mutableStateOf("") }
     var saved by remember(tick) { mutableIntStateOf(Setup.keyedCount(ctx)) }
 
-    Text("عقل نوفا", style = MaterialTheme.typography.titleLarge)
+    Text("عقل نوفا", style = Lunar.type.title)
     Hint("نوفا بيفكّر بموديل ذكاء اصطناعي، ومحتاج مفتاح (API key) واحد على الأقل باسمك إنت. " +
         "دوس «هات مفتاح» يفتحلك الموقع، اعمل المفتاح وانسخه، وارجع الصقه هنا. الأحسن تعمل اتنين (Gemini و Groq) عشان لو واحد وقف التاني يكمّل.")
-    if (saved > 0) Text("✅ عندك $saved شغالين", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+    if (saved > 0) Text("✅ عندك $saved شغالين", color = Lunar.colors.accent, fontWeight = FontWeight.Bold)
     for (o in Setup.KEY_OPTIONS) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        LunarCard {
             Column(Modifier.padding(14.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(o.title, style = MaterialTheme.typography.titleMedium)
+                Text(o.title, style = Lunar.type.heading)
                 Hint(o.note)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilledTonalButton(onClick = { FileActions.openLink(ctx, o.url) }) { Text("هات مفتاح") }
-                    TextButton(onClick = { open = o.id; key = ""; msg = "" }) { Text("الصق المفتاح") }
+                    LunarButton(kind = ButtonKind.Soft, onClick = { FileActions.openLink(ctx, o.url) }) { Text("هات مفتاح") }
+                    LunarButton(kind = ButtonKind.Ghost, onClick = { open = o.id; key = ""; msg = "" }) { Text("الصق المفتاح") }
                 }
                 if (open == o.id) {
-                    OutlinedTextField(
+                    LunarField(
                         key, { key = it }, label = { Text("المفتاح") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(textDirection = TextDirection.Ltr),
+                        textStyle = Lunar.type.bodyMid.copy(textDirection = TextDirection.Ltr),
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(enabled = !busy && key.isNotBlank(), onClick = {
+                        LunarButton(enabled = !busy && key.isNotBlank(), onClick = {
                             busy = true; msg = "بجرّبه…"
                             scope.launch {
                                 val err = Setup.saveKey(ctx, o.id, key)
@@ -148,9 +137,9 @@ private fun KeyStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
                                 if (err == null) { msg = "✅ اشتغل"; open = null; saved = Setup.keyedCount(ctx) } else msg = err
                             }
                         }) { Text("جرّب واحفظ") }
-                        if (busy) CircularProgressIndicator(Modifier.padding(4.dp))
+                        if (busy) LunarSpinner(Modifier.padding(4.dp))
                     }
-                    if (msg.isNotEmpty()) Text(msg, style = MaterialTheme.typography.bodySmall)
+                    if (msg.isNotEmpty()) Text(msg, style = Lunar.type.bodySmall)
                 }
             }
         }
@@ -166,28 +155,28 @@ private fun PermStep(vm: AppViewModel, tick: Int, onBack: () -> Unit, onNext: ()
     val important = remember(tick, local) {
         Permissions.all.filter { it.id in setOf("screen", "notif_read", "usage", "battery") }.map { it to it.isGranted(ctx) }
     }
-    Text("الصلاحيات", style = MaterialTheme.typography.titleLarge)
+    Text("الصلاحيات", style = Lunar.type.title)
     Hint("دوس على كل واحدة وفعّلها. لو «التحكم في الشاشة» أو «قراءة الإشعارات» قالك إنه إعداد مقيّد: " +
         "افتح معلومات التطبيق ← ⋮ فوق ← «السماح بالإعدادات المقيّدة» وارجع فعّله.")
-    Button(onClick = { launcher.launch(Permissions.allRuntime()) }, modifier = Modifier.fillMaxWidth()) { Text("فعّل الصلاحيات العادية مرة واحدة") }
+    LunarButton(onClick = { launcher.launch(Permissions.allRuntime()) }, modifier = Modifier.fillMaxWidth()) { Text("فعّل الصلاحيات العادية مرة واحدة") }
     for ((p, ok) in important) {
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+        LunarCard {
             Row(Modifier.padding(14.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Text((if (ok) "✅ " else "") + p.title, style = MaterialTheme.typography.titleSmall)
-                    Text(p.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text((if (ok) "✅ " else "") + p.title, style = Lunar.type.headingSmall)
+                    Text(p.why, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
                 }
-                if (!ok) FilledTonalButton(onClick = {
+                if (!ok) LunarButton(kind = ButtonKind.Soft, onClick = {
                     p.settingsIntent?.let { runCatching { ctx.startActivity(it(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }
                         ?: launcher.launch(p.runtime.toTypedArray())
                 }) { Text("فعّل") }
             }
         }
     }
-    TextButton(onClick = { runCatching { ctx.startActivity(Permissions.appDetails(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }) {
+    LunarButton(kind = ButtonKind.Ghost, onClick = { runCatching { ctx.startActivity(Permissions.appDetails(ctx).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }) {
         Text("افتح معلومات التطبيق")
     }
-    TextButton(onClick = { vm.screen = Screen.Permissions }) { Text("باقي الصلاحيات") }
+    LunarButton(kind = ButtonKind.Ghost, onClick = { vm.screen = Screen.Permissions }) { Text("باقي الصلاحيات") }
     Nav(onBack, nextEnabled = important.first().second, onNext = onNext)
 }
 
@@ -195,10 +184,10 @@ private fun PermStep(vm: AppViewModel, tick: Int, onBack: () -> Unit, onNext: ()
 private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
     val ctx = LocalContext.current
     var agree by remember { mutableStateOf(false) }
-    Text("الحماية", style = MaterialTheme.typography.titleLarge)
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+    Text("الحماية", style = Lunar.type.title)
+    LunarCard(tone = CardTone.Danger) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("اقرا كويس: دي نهائية ومفيهاش رجوع", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onErrorContainer)
+            Text("اقرا كويس: دي نهائية ومفيهاش رجوع", fontWeight = FontWeight.Bold, color = Lunar.colors.danger)
             Text(
                 "• فلتر عائلي على النت كله يمنع المواقع الإباحية، ومينفعش تغيّر الـDNS ولا تشغّل VPN.\n" +
                     "• Edge Canary بس هو المتصفح، وكل اللينكات بتفتح فيه. مفيش تصفح خفي ولا بروفايل جديد.\n" +
@@ -208,20 +197,20 @@ private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
                     "تطبيقات المسلسلات القصيرة) محظورين، ومينفعش يتفتحوا ولا ساعة.\n" +
                     "• أنغامي وسبوتيفاي والشطرنج (التطبيق وأي موقع فيه chess) محظورين كمان.\n" +
                     "• نوفا نفسه مينفعش يتمسح ولا يتقفل.",
-                color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodyMedium,
+                color = Lunar.colors.danger, style = Lunar.type.bodyMid,
             )
         }
     }
     val canary = remember(tick) {
         runCatching { ctx.packageManager.getPackageInfo("com.microsoft.emmx.canary", 0); true }.getOrDefault(false)
     }
-    if (canary) Text("✅ Edge Canary متسطّب", color = MaterialTheme.colorScheme.primary)
+    if (canary) Text("✅ Edge Canary متسطّب", color = Lunar.colors.accent)
     else Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("نزّل Edge Canary الأول", style = MaterialTheme.typography.titleSmall)
+            Text("نزّل Edge Canary الأول", style = Lunar.type.headingSmall)
             Hint("ده المتصفح الوحيد اللي هيفضل. لحد ما تنزّله، متصفحك الحالي هيفضل شغال.")
         }
-        FilledTonalButton(onClick = {
+        LunarButton(kind = ButtonKind.Soft, onClick = {
             runCatching {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=com.microsoft.emmx.canary"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
@@ -229,7 +218,7 @@ private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
         }) { Text("نزّله") }
     }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Checkbox(agree, { agree = it })
+        LunarCheck(agree, { agree = it })
         Text("فاهم إن الحماية دي نهائية، وأنا عايزها")
     }
     Nav(onBack, nextEnabled = agree, onNext = onNext)
@@ -239,9 +228,9 @@ private fun ProtectionStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
 private fun OwnerStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
     val ctx = LocalContext.current
     val owner = remember(tick) { DeviceOwner.isOwner(ctx) }
-    Text("تفعيل الحماية (مرة واحدة من كمبيوتر)", style = MaterialTheme.typography.titleLarge)
+    Text("تفعيل الحماية (مرة واحدة من كمبيوتر)", style = Lunar.type.title)
     if (owner) {
-        Text("✅ نوفا بقى مسؤول الجهاز، والحماية اتفعّلت.", color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Bold)
+        Text("✅ نوفا بقى مسؤول الجهاز، والحماية اتفعّلت.", color = Lunar.colors.accent, fontWeight = FontWeight.Bold)
     } else {
         Hint(
             "أندرويد مش بيسمح لأي برنامج يقفل الحاجات دي غير لو بقى «مسؤول الجهاز»، وده بيتعمل بأمر من كمبيوتر:\n\n" +
@@ -251,17 +240,17 @@ private fun OwnerStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
                 "3. فعّل خيارات المطور ← تصحيح USB، ووصّل الموبايل بالكمبيوتر.\n" +
                 "4. على الكمبيوتر نزّل Platform Tools من جوجل، وافتح الفولدر واكتب الأمر ده:",
         )
-        Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHighest)) {
+        LunarCard {
             SelectionContainer {
                 Text(Setup.OWNER_CMD, Modifier.padding(12.dp), fontFamily = FontFamily.Monospace,
-                    style = MaterialTheme.typography.bodySmall.copy(textDirection = TextDirection.Ltr))
+                    style = Lunar.type.bodySmall.copy(textDirection = TextDirection.Ltr))
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilledTonalButton(onClick = {
+            LunarButton(kind = ButtonKind.Soft, onClick = {
                 ctx.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("cmd", Setup.OWNER_CMD))
             }) { Text("انسخ الأمر") }
-            TextButton(onClick = { FileActions.shareText(ctx, Setup.OWNER_CMD) }) { Text("ابعته لنفسك") }
+            LunarButton(kind = ButtonKind.Ghost, onClick = { FileActions.shareText(ctx, Setup.OWNER_CMD) }) { Text("ابعته لنفسك") }
         }
         Hint("5. لو كتب Success ارجع هنا. لو قال إن فيه حسابات أو مستخدمين، يبقى لسه فيه حساب أو مساحة تانية، شيلها وجرّب تاني.\n" +
             "6. ضيف حساباتك تاني، واقفل تصحيح USB (نوفا هيقفله لوحده بعد كده).")
@@ -272,7 +261,7 @@ private fun OwnerStep(tick: Int, onBack: () -> Unit, onNext: () -> Unit) {
 
 @Composable
 private fun DoneStep(onBack: () -> Unit, onFinish: () -> Unit) {
-    Text("خلصنا ✅", style = MaterialTheme.typography.titleLarge)
+    Text("خلصنا ✅", style = Lunar.type.title)
     Hint(
         "• نوفا بيحدّث نفسه وقطعه لوحده. التحديث الكبير بينزل على الواي فاي، ولو مفيش واي فاي هيسألك.\n" +
             "• لو حصل عطل، نوفا بيسجّله على موبايلك بس، وبيحطّه في التقرير اللي بيوصلك في الشات كل ٣ أيام (نوع العطل ونسخة الموبايل بس، من غير كلامك ولا رسايلك).\n" +

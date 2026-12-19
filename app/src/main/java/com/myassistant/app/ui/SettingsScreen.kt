@@ -2,6 +2,8 @@
 
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,20 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -40,7 +28,6 @@ import com.myassistant.app.ai.ProviderConfig
 import com.myassistant.app.ai.ProviderType
 import com.myassistant.app.core.newId
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(vm: AppViewModel) {
     val configs by vm.providerStore.configs.collectAsState()
@@ -55,9 +42,9 @@ fun SettingsScreen(vm: AppViewModel) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     var editing by remember { mutableStateOf<ProviderConfig?>(null) }
 
-    Scaffold(
+    LunarPage(
         topBar = {
-            TopAppBar(
+            LunarTopBar(
                 title = {
                     Text(
                         when (vm.setupSection) { "gmail" -> "Gmail"; "backup" -> "نسخة احتياطية"; "tasks" -> "Google Tasks"; else -> "المزوّدين" },
@@ -65,15 +52,12 @@ fun SettingsScreen(vm: AppViewModel) {
                     )
                 },
                 navigationIcon = {
-                    IconButton(onClick = { vm.screen = Screen.Chat }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع")
+                    LunarIconButton(onClick = { vm.screen = Screen.Chat }) {
+                        Icon(NovaIcons.Back, "رجوع")
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -86,10 +70,10 @@ fun SettingsScreen(vm: AppViewModel) {
             "tasks" -> item { GoogleTasksCard() }
             else -> {
             item {
-                Text("مين يعمل إيه", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("مين يعمل إيه", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                LunarCard {
                     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                         BrainPicker("الدردشة والأسئلة", "محتاج عقل فاهم عربي كويس (Gemini مثلاً)", chatBrain, configs) {
                             vm.settings.setChatBrain(it)
@@ -112,7 +96,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
             }
             item {
-                Text("المزوّدين (العقل الكبير)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("المزوّدين (العقل الكبير)", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
             }
             itemsIndexed(configs, key = { _, c -> c.id }) { index, c ->
                 val hasKey = remember(c.id, keysVersion) { vm.providerStore.hasKey(c.id) }
@@ -134,7 +118,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 )
             }
             item {
-                OutlinedButton(
+                LunarButton(kind = ButtonKind.Quiet, 
                     onClick = {
                         editing = ProviderConfig(
                             id = "custom-" + newId(), type = ProviderType.OPENAI_COMPATIBLE,
@@ -143,7 +127,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Icon(Icons.Filled.Add, null)
+                    Icon(NovaIcons.Add, null)
                     Spacer(Modifier.size(8.dp))
                     Text("إضافة مزوّد تاني")
                 }
