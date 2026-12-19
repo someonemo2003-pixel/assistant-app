@@ -282,20 +282,57 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var streaming by mutableStateOf("")
         private set
     private val main = android.os.Handler(android.os.Looper.getMainLooper())
+    /** What the brain has written so far; [streaming] catches up with it word by word (see [Typewriter]). Main thread only. */
+    private var streamTarget = ""
+    private var typer: Job? = null
+
+    /** New text from the brain ("" = a new call starts). Main thread. */
+    private fun typeTo(text: String) {
+        streamTarget = Typewriter.visible(text)
+        val keep = Typewriter.keep(streaming, streamTarget)
+        if (keep < streaming.length) streaming = streamTarget.substring(0, keep)
+        if (streaming.length < streamTarget.length && typer?.isActive != true) {
+            typer = viewModelScope.launch {
+                while (streaming.length < streamTarget.length) {
+                    streaming = streamTarget.substring(0, Typewriter.next(streamTarget, streaming.length))
+                    kotlinx.coroutines.delay(Typewriter.TICK_MS)
+                }
+            }
+        }
+    }
+
+    /** A finished answer: type the rest of it out before it becomes a chat message. */
+    private suspend fun typeOut(text: String) = withContext(Dispatchers.Main.immediate) {
+        typeTo(text)
+        typer?.join()
+    }
+
+    private fun stopTyping() {
+        typer?.cancel()
+        typer = null
+        streamTarget = ""
+        streaming = ""
+    }
 
     /** Runs Nova on the chat as it is now (after a new message, an edit, or "answer again"). */
     private suspend fun runAgent(convId: Long) {
         busy = true
-        streaming = ""
+        stopTyping()
         com.myassistant.app.agent.AgentStatus.start()
         try {
             graph.toolContext.currentConversation = convId
-            val sink = com.myassistant.app.ai.StreamSink { t -> main.post { if (busy) streaming = t } }
+            val sink = com.myassistant.app.ai.StreamSink { t -> main.post { if (busy) typeTo(t) } }
             withContext(sink) {
                 graph.agent.run(
                     // Only the recent part goes to the model (it keeps its own window); the chat itself never shrinks.
                     history = messages.takeLast(HISTORY).toMutableList(),
-                    emit = { main.post { streaming = "" }; streaming = ""; messages += it; persist(convId, it) },
+                    emit = {
+                        // Every answer appears word by word, also one that came in one piece (a quick action, a brain that doesn't stream).
+                        if (it.role == Role.ASSISTANT && it.text.isNotBlank()) typeOut(it.text)
+                        withContext(Dispatchers.Main.immediate) { stopTyping() }
+                        messages += it
+                        persist(convId, it)
+                    },
                     confirm = { askConfirm(it) },
                     mode = settings.chatMode.value,
                 )
@@ -309,8 +346,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             if (e !is com.myassistant.app.ai.NoProvidersException) com.myassistant.app.update.Reporter.report(getApplication(), "الرد فشل", e)
         } finally {
             busy = false
-            streaming = ""
-            main.post { streaming = "" }
+            stopTyping()
+            main.post { stopTyping() }
             com.myassistant.app.agent.AgentStatus.done()
             confirmRequest = null
             graph.indexSoon()
