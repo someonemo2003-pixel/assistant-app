@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- app/tdlib is TDLib's generated Java, downloaded by CI (git-ignored), not Nova's code. Its TdApi.java
+         (~5.5 MB) makes lint on GitHub's runners report "Source file too large for lint to process" (LintError),
+         which fails the blocking full-lint step in pr-check.yml. Don't lint it. -->
+    <issue id="all">
+        <ignore path="tdlib/**" />
+        <ignore path="**/tdlib/**" />
+    </issue>
+</lint>
