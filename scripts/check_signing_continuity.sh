@@ -29,8 +29,9 @@ case "$ROT" in 28|33) ;; *) echo "signing continuity: rotation_min_sdk in $marke
 if [ -z "${APKSIGNER:-}" ]; then
   sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}
   APKSIGNER="$(ls -d "$sdk"/build-tools/*/ 2>/dev/null | sort -V | tail -1)apksigner"
+  [ -e "$APKSIGNER" ] || [ ! -f "$APKSIGNER.bat" ] || APKSIGNER="$APKSIGNER.bat"   # Windows Git Bash
 fi
-[ -x "$APKSIGNER" ] || { echo "signing continuity: apksigner not found" >&2; exit 2; }
+[ -x "$APKSIGNER" ] || { [[ "$APKSIGNER" == *.bat ]] && [ -f "$APKSIGNER" ]; } || { echo "signing continuity: apksigner not found" >&2; exit 2; }
 
 "$APKSIGNER" verify "$apk" >/dev/null 2>&1 || { echo "signing continuity: $apk does not verify" >&2; exit 1; }
 for api in $(seq "$ROT" "$MAX_API"); do
