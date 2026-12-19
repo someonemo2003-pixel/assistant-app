@@ -54,12 +54,12 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 1.5 | TDLib and `local.properties` in the build worktrees | Codex | 1.3, 1.4 | todo | | |
 | 1.6 | Report OneDrive, RAM, Gradle-on-PATH, wrapper files, daemon issues | Codex | 1.2 | todo | | |
 | 1.7 | Fix `setup-dev.ps1` issues found on Windows (PR #36) | Claude | 1.2 | todo | | |
-| 2.1 | Refresh draft PR #38 with `e1ad850`, `e0bad9d`, `2b85871` | Claude | – | in progress | |  2026-12-19 Claude |
+| 2.1 | Refresh draft PR #38 with `e1ad850`, `e0bad9d`, `2b85871` | Claude | – | done | #38 at `d604def` (code), then `09359e6` (docs-only merge of #31's new docs). Cloud on `d604def`: 86 tests (84 pass, 2 skipped), assembleRelease and assembleDev pass, lint 0 errors, 204 warnings. For PC step 1.4, either head is fine | 2026-12-19 Claude |
 | 2.2 | New Nova Dev APK from refreshed #38 (old `nova-dev-combined-31-37.apk` is obsolete: don't install it) | Claude | 2.1 | in progress | |  2026-12-19 Claude |
-| 2.3 | Final review of #31–#39 at current heads | Claude | – | in progress | |  2026-12-19 Claude |
-| 2.4 | `docs/DEVICE-TEST-PLAN.md` with expected results | Claude | – | in progress | |  2026-12-19 Claude |
-| 2.5 | Release notes draft and exact merge/release instructions | Claude | – | in progress | |  2026-12-19 Claude |
-| 2.6 | Update HANDOVER/ROADMAP on #31 with this plan's status | Claude | – | in progress | |  2026-12-19 Claude |
+| 2.3 | Final review of #31–#39 at current heads | Claude | – | done | Re-read #33, #35, #37 diffs; secret scan of all PR diffs: no key, password or `TG_*` value added; every PR mergeable; #34 reads `TG_*` only from env (unset gives 0 and ""). No new issues | 2026-12-19 Claude |
+| 2.4 | `docs/DEVICE-TEST-PLAN.md` with expected results | Claude | – | done | `docs/DEVICE-TEST-PLAN.md` on #31 (`8ac3709`), merged into #32 (`efa46b8`) and #38 (`09359e6`) | 2026-12-19 Claude |
+| 2.5 | Release notes draft and exact merge/release instructions | Claude | – | done | `RELEASE-PREP-v7.7.32.md` in Claude project files: merge order, Arabic release notes, tag command, checks. Note: build.yml writes a fixed release body (line 167) | 2026-12-19 Claude |
+| 2.6 | Update HANDOVER/ROADMAP on #31 with this plan's status | Claude | – | done | HANDOVER and ROADMAP on #31 now point to NOVA-STATUS.md and the test plan (`8ac3709`) | 2026-12-19 Claude |
 | 3.1 | PC baseline on `main`: 77 tests (75/2), 13 old lint errors expected | Codex | 1.5 | todo | | |
 | 3.2 | PC check of refreshed preview: exit 0, 86 tests, lint 0 errors expected | Codex | 2.1, 1.5 | todo | | |
 | 3.3 | Build Nova Dev on the PC; record SHA-256 | Codex | 3.2 | todo | | |
