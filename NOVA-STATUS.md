@@ -91,8 +91,8 @@ running on the owner's Windows PC after Codex's usage limit runs out, or a new C
 whose owner is you.
 
 **Source of truth:** `NOVA-STATUS.md` at the root of the repository's `main` branch. It holds the task ledger, and
-this plan below it. Both agents read it before any work and update it after every step (rules at the top of that
-file). A copy of the plan is also kept in the owner's Claude project as `NOVA-MASTER-PLAN.md`, but the repo file wins. Older reports are background only:
+this plan below it. Both agents read it before any work. Only Claude writes it, from the results the owner pastes (rules at the
+top of that file). A copy of the plan is also kept in the owner's Claude project as `NOVA-MASTER-PLAN.md`, but the repo file wins. Older reports are background only:
 - `PHASE-2-3-REPORT.md`: the full cloud report, sections 1 to 15.
 - `codex-parallel/CODEX-PARALLEL-REPORT.md`: Tasks A, B and C.
 
@@ -248,9 +248,12 @@ Next: <the step you'll do next, or what you're waiting for>
 
 ### 3.5 Keeping the plan current
 
-The task ledger at the top of `NOVA-STATUS.md` on `main` is the one shared record. Each agent marks a step "in
-progress" before starting it, then "done", "failed" or "blocked" with the result. This follows the rules at the top
-of that file, so no step is done twice. Pasted results (3.3) are still sent to the other agent through the owner.
+The task ledger at the top of `NOVA-STATUS.md` on `main` is the one shared record. The PC agents only read it.
+They tell the owner when they start a step and send the result in the 3.3 format. Claude marks the step "in
+progress" and then "done", "failed" or "blocked", so no step is done twice.
+
+Every prompt Claude writes for Codex is labelled for the owner as سهل (easy), متوسط (medium) or تقيل (heavy), so the
+owner can pick the Codex model and reasoning level.
 
 ---
 
@@ -737,7 +740,7 @@ Moved to the task ledger at the top of `NOVA-STATUS.md`.
 TO CODEX | from Claude | plan steps 0.1, 0.3, 1.1–1.6 | 2026-12-19
 You are the PC agent for NOVA. Your earlier conversation was deleted. First run `git fetch origin` and read
 NOVA-STATUS.md on origin/main completely (git show origin/main:NOVA-STATUS.md). Follow its rules at the top and
-sections 2 and 3 of the plan inside it. Mark each step in the task ledger before and after you do it. Do, in this order, and report each with the section 3.3 format:
+sections 2 and 3 of the plan inside it. Don't edit NOVA-STATUS.md; report each step to the owner, and Claude updates the ledger. Do, in this order, and report each with the section 3.3 format:
  1. Step 0.1: finish the certificate comparison from your NOVA-Signing-Lab notes (public facts only).
  2. Steps 1.1, 1.2: git fetch, save git status, dry run of setup-dev.ps1 from the C:\nova\winsetup worktree. Stop and wait for my approval (A-1) before -Apply.
  3. Step 1.4: worktrees (main, combined preview, rotation) outside OneDrive.
