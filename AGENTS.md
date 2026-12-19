@@ -1,6 +1,9 @@
 # Architecture notes (for whoever extends this app)
 
-Kotlin + Jetpack Compose (Material 3), single module `app`, package `com.myassistant.app`.
+Kotlin + Jetpack Compose, single module `app`, package `com.myassistant.app`.
+The look is Nova's own design system, Lunar Soul, in `ui/lunar` (colours, type, icons, buttons, fields, dialogs, menus, sheets).
+Screens use only those components; there is no Material library in the build. Keep it that way: add a Lunar component
+rather than a Material one.
 CI (`.github/workflows/build.yml`) builds a signed release APK on every push to `main` and publishes it as a GitHub Release.
 If a build fails, the log is force-pushed to the `ci-logs` branch as `last-build.log`.
 

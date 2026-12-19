@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -19,23 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,7 +32,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import dev.chrisbanes.haze.hazeEffect
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.border
 import dev.chrisbanes.haze.hazeSource
 import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.ui.draw.clip
@@ -59,7 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.Color
 import com.myassistant.app.core.Role
 
-@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.ExperimentalFoundationApi::class)
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun ChatScreen(vm: AppViewModel) {
     val configs by vm.providerStore.configs.collectAsState()
@@ -123,59 +108,57 @@ fun ChatScreen(vm: AppViewModel) {
     if (pickerOpen) ModelPicker(vm, configs.filter { it.enabled && vm.providerStore.hasKey(it.id) }) { pickerOpen = false }
 
     val haze = remember { dev.chrisbanes.haze.HazeState() }
-    val glass = dev.chrisbanes.haze.HazeStyle(
-        backgroundColor = MaterialTheme.colorScheme.surface,
-        tint = dev.chrisbanes.haze.HazeTint(MaterialTheme.colorScheme.surface.copy(alpha = 0.88f)),
-        blurRadius = 24.dp,
-        noiseFactor = 0.04f,
-    )
+    CompositionLocalProvider(LocalHaze provides haze) {
     Box(Modifier.fillMaxSize()) {
-    val wash = MaterialTheme.colorScheme.primaryContainer
-    Box(
-        Modifier.fillMaxSize().drawBehind {
-            drawRect(Brush.verticalGradient(
-                0f to Color.Transparent, 0.55f to Color.Transparent, 1f to wash.copy(alpha = 0.55f),
-            ))
-        },
-    )
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    LunarPage(
         topBar = {
-            androidx.compose.material3.TopAppBar(
-                modifier = Modifier.hazeEffect(state = haze, style = glass),
+            LunarTopBar(
+                glass = true,
                 title = {
-                    // Tap the model's name to switch (like Gemini's model menu).
+                    // Nova's name with the moon, and under it the brain answering now: tap to switch.
                     val sChat by vm.settings.sessionChat.collectAsState()
                     val dChat by vm.settings.chatBrain.collectAsState()
                     val current = configs.firstOrNull { it.id == sChat.ifEmpty { dChat } }?.name ?: "Nova"
                     Row(
-                        Modifier.clip(RoundedCornerShape(50)).clickable { pickerOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp),
+                        Modifier.clip(Lunar.shapes.small).clickable { pickerOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(current, style = MaterialTheme.typography.titleLarge, maxLines = 1,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                            modifier = Modifier.widthIn(max = 170.dp))
-                        Icon(Icons.Filled.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(22.dp))
-                        if (readyCount == 0) {
-                            Spacer(Modifier.size(6.dp))
-                            Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.error))
+                        Box(
+                            Modifier.size(34.dp).clip(CircleShape)
+                                .background(Brush.linearGradient(listOf(Lunar.colors.panelTop, Lunar.colors.panel)))
+                                .border(0.8.dp, Lunar.colors.rimStrong, CircleShape),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(NovaIcons.Moon, null, tint = if (readyCount == 0) Lunar.colors.danger else Lunar.colors.silver,
+                                modifier = Modifier.size(17.dp))
+                        }
+                        Spacer(Modifier.size(10.dp))
+                        Column {
+                            Text("Nova", style = Lunar.type.heading, color = Lunar.colors.text, maxLines = 1)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    if (readyCount == 0) "مفيش مفتاح" else current,
+                                    style = Lunar.type.micro, maxLines = 1,
+                                    color = if (readyCount == 0) Lunar.colors.danger else Lunar.colors.textMuted,
+                                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                    modifier = Modifier.widthIn(max = 170.dp),
+                                )
+                                Icon(NovaIcons.ChevronDown, null, tint = Lunar.colors.textMuted, modifier = Modifier.size(14.dp))
+                            }
                         }
                     }
                 },
                 actions = {
                     Box {
-                        IconButton(onClick = { menuOpen = true }) {
-                            Icon(Icons.Filled.MoreVert, "القايمة", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        LunarIconButton(onClick = { menuOpen = true }) {
+                            Icon(NovaIcons.More, "القايمة", tint = Lunar.colors.textMuted)
                         }
-                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                            DropdownMenuItem(text = { Text("بياناتي") }, leadingIcon = { Icon(Icons.Filled.AccountCircle, null) },
+                        LunarMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            LunarMenuItem(text = { Text("بياناتي") }, leadingIcon = { Icon(NovaIcons.Person, null) },
                                 onClick = { menuOpen = false; vm.screen = Screen.Memory })
                         }
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
         bottomBar = {
@@ -183,8 +166,8 @@ fun ChatScreen(vm: AppViewModel) {
             vm.notice?.let { n ->
                 Text(
                     n,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.tertiary,
+                    style = Lunar.type.label,
+                    color = Lunar.colors.success,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     textAlign = TextAlign.Center,
                 )
@@ -263,12 +246,12 @@ fun ChatScreen(vm: AppViewModel) {
                                     onClick = {}, onLongClick = { if (!vm.busy) menu = true },
                                 )) {
                                     Bubble(shown, mine = true, quote = com.myassistant.app.core.ReplyQuote.parse(msg.raw[com.myassistant.app.core.REPLY_KEY]))
-                                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                        DropdownMenuItem(text = { Text("عدّل وابعت تاني") }, leadingIcon = { Icon(Icons.Filled.Edit, null) },
+                                    LunarMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                                        LunarMenuItem(text = { Text("عدّل وابعت تاني") }, leadingIcon = { Icon(NovaIcons.Edit, null) },
                                             onClick = { menu = false; vm.editMessage(msg) })
-                                        DropdownMenuItem(text = { Text("انسخ") }, leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
+                                        LunarMenuItem(text = { Text("انسخ") }, leadingIcon = { Icon(NovaIcons.Copy, null) },
                                             onClick = { menu = false; FileActions.copy(context, shown) })
-                                        DropdownMenuItem(text = { Text("رد") }, leadingIcon = { Icon(Icons.AutoMirrored.Filled.Reply, null) },
+                                        LunarMenuItem(text = { Text("رد") }, leadingIcon = { Icon(NovaIcons.Reply, null) },
                                             onClick = { menu = false; vm.reply(msg) })
                                     }
                                 }
@@ -304,4 +287,5 @@ fun ChatScreen(vm: AppViewModel) {
         }
     }
     }
+}
 }

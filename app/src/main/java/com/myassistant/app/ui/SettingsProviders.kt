@@ -18,29 +18,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -67,14 +44,14 @@ internal fun BrainPicker(title: String, hint: String, selected: String, configs:
     val current = configs.firstOrNull { it.id == selected }?.let { "${it.name} · ${it.model}" } ?: "بالترتيب العادي"
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
+            Text(title, style = Lunar.type.headingSmall)
         }
         Box {
-            TextButton(onClick = { open = true }) { Text(current, maxLines = 1) }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-                DropdownMenuItem(text = { Text("بالترتيب العادي") }, onClick = { onSelect(""); open = false })
+            LunarButton(kind = ButtonKind.Ghost, onClick = { open = true }) { Text(current, maxLines = 1) }
+            LunarMenu(expanded = open, onDismissRequest = { open = false }) {
+                LunarMenuItem(text = { Text("بالترتيب العادي") }, onClick = { onSelect(""); open = false })
                 configs.filter { it.enabled }.forEach { c ->
-                    DropdownMenuItem(text = { Text("${c.name} · ${c.model}") }, onClick = { onSelect(c.id); open = false })
+                    LunarMenuItem(text = { Text("${c.name} · ${c.model}") }, onClick = { onSelect(c.id); open = false })
                 }
             }
         }
@@ -94,61 +71,60 @@ internal fun ProviderCard(
     onEdit: () -> Unit,
     roles: List<String> = emptyList(),
 ) {
-    Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    LunarCard(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit),
     ) {
         Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "$position",
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.primary,
+                style = Lunar.type.title,
+                color = Lunar.colors.accent,
                 fontWeight = FontWeight.Bold,
             )
             Spacer(Modifier.size(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(config.name.ifBlank { "بدون اسم" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(config.name.ifBlank { "بدون اسم" }, style = Lunar.type.heading, fontWeight = FontWeight.SemiBold)
                 Text(
                     config.model.ifBlank { "—" },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = Lunar.type.bodySmall,
+                    color = Lunar.colors.textMuted,
                     maxLines = 2,
                     softWrap = true,
                 )
                 Spacer(Modifier.size(4.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        if (hasKey) Icons.Filled.CheckCircle else Icons.Filled.Warning, null,
-                        tint = if (hasKey) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                        if (hasKey) NovaIcons.CheckCircle else NovaIcons.Warning, null,
+                        tint = if (hasKey) Lunar.colors.success else Lunar.colors.danger,
                         modifier = Modifier.size(14.dp),
                     )
                     Spacer(Modifier.size(4.dp))
                     Text(
                         if (hasKey) "المفتاح محفوظ" else "محتاج مفتاح",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (hasKey) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                        style = Lunar.type.micro,
+                        color = if (hasKey) Lunar.colors.success else Lunar.colors.danger,
                     )
                     if (roles.isNotEmpty()) {
                         Spacer(Modifier.size(8.dp))
                         Text(
                             "بيستخدم في: " + roles.joinToString("، "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary,
+                            style = Lunar.type.micro,
+                            color = Lunar.colors.accent,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
             }
             Column {
-                IconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.KeyboardArrowUp, "لفوق")
+                LunarIconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(32.dp)) {
+                    Icon(NovaIcons.ChevronUp, "لفوق")
                 }
-                IconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(32.dp)) {
-                    Icon(Icons.Filled.KeyboardArrowDown, "لتحت")
+                LunarIconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(32.dp)) {
+                    Icon(NovaIcons.ChevronDown, "لتحت")
                 }
             }
-            IconButton(onClick = onEdit) { Icon(Icons.Filled.Edit, "تعديل") }
-            Switch(checked = config.enabled, onCheckedChange = onToggle)
+            LunarIconButton(onClick = onEdit) { Icon(NovaIcons.Edit, "تعديل") }
+            LunarSwitch(checked = config.enabled, onCheckedChange = onToggle)
         }
     }
 }
@@ -198,7 +174,7 @@ internal fun ProviderDialog(
         }
     }
 
-    AlertDialog(
+    LunarDialog(
         onDismissRequest = onDismiss,
         title = { Text(if (isNew) "مزوّد جديد" else initial.name) },
         text = {
@@ -207,10 +183,10 @@ internal fun ProviderDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (isNew) {
-                    Text("اختار جاهز، أو املا البيانات بنفسك:", style = MaterialTheme.typography.labelMedium)
+                    Text("اختار جاهز، أو املا البيانات بنفسك:", style = Lunar.type.label)
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PROVIDER_TEMPLATES.forEach { t ->
-                            FilterChip(
+                            LunarChip(
                                 selected = baseUrl == t.baseUrl,
                                 onClick = {
                                     name = t.name; type = t.type; baseUrl = t.baseUrl; model = t.model; keyUrl = t.keyUrl
@@ -222,27 +198,27 @@ internal fun ProviderDialog(
                     }
                 }
                 if (!initial.builtIn) {
-                    OutlinedTextField(name, { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    LunarField(name, { name = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(
+                        LunarChip(
                             selected = type == ProviderType.OPENAI_COMPATIBLE,
                             onClick = { type = ProviderType.OPENAI_COMPATIBLE },
                             label = { Text("صيغة OpenAI") },
                         )
-                        FilterChip(
+                        LunarChip(
                             selected = type == ProviderType.GEMINI,
                             onClick = { type = ProviderType.GEMINI },
                             label = { Text("Gemini") },
                         )
                     }
-                    OutlinedTextField(
+                    LunarField(
                         baseUrl, { baseUrl = it }, label = { Text("الرابط (Base URL)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
 
-                OutlinedTextField(
+                LunarField(
                     value = key,
                     onValueChange = { key = it },
                     label = { Text("مفتاح الـ API") },
@@ -254,14 +230,14 @@ internal fun ProviderDialog(
                 keyUrl?.let { url ->
                     Text(
                         "هات مفتاح مجاني من هنا ",
-                        color = MaterialTheme.colorScheme.primary,
+                        color = Lunar.colors.accent,
                         textDecoration = TextDecoration.Underline,
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = Lunar.type.bodyMid,
                         modifier = Modifier.clickable { runCatching { uri.openUri(url) } },
                     )
                 }
 
-                OutlinedTextField(
+                LunarField(
                     value = model,
                     onValueChange = { model = it },
                     label = { Text("الموديل") },
@@ -269,23 +245,23 @@ internal fun ProviderDialog(
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = {
                         if (loading) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                            LunarSpinner(Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            IconButton(onClick = { if (models.isNotEmpty()) menuOpen = true else loadModels() }) {
-                                Icon(Icons.Filled.Search, "اختار موديل")
+                            LunarIconButton(onClick = { if (models.isNotEmpty()) menuOpen = true else loadModels() }) {
+                                Icon(NovaIcons.Search, "اختار موديل")
                             }
                         }
                     },
                 )
                 Text(
                     "دوس على العدسة عشان تدوّر وتختار من كل الموديلات المتاحة لمفتاحك.",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = Lunar.type.micro,
+                    color = Lunar.colors.textMuted,
                 )
-                fetchError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                fetchError?.let { Text(it, color = Lunar.colors.danger, style = Lunar.type.bodySmall) }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedButton(
+                    LunarButton(kind = ButtonKind.Quiet, 
                         onClick = {
                             testing = true
                             testResult = null
@@ -295,30 +271,30 @@ internal fun ProviderDialog(
                     ) { Text(if (testing) "بيجرّب…" else "جرّب") }
                     if (testing) {
                         Spacer(Modifier.size(10.dp))
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        LunarSpinner(Modifier.size(18.dp), strokeWidth = 2.dp)
                     }
                 }
                 testResult?.let {
                     Text(
-                        it, style = MaterialTheme.typography.bodySmall,
-                        color = if (it.startsWith("شغال")) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error,
+                        it, style = Lunar.type.bodySmall,
+                        color = if (it.startsWith("شغال")) Lunar.colors.success else Lunar.colors.danger,
                     )
                 }
                 if (onDuplicate != null) {
-                    TextButton(onClick = { onDuplicate(current()) }) { Text("نسخة بموديل تاني (نفس المفتاح)") }
+                    LunarButton(kind = ButtonKind.Ghost, onClick = { onDuplicate(current()) }) { Text("نسخة بموديل تاني (نفس المفتاح)") }
                 }
                 if (onDelete != null) {
-                    TextButton(onClick = onDelete) { Text("حذف المزوّد", color = MaterialTheme.colorScheme.error) }
+                    LunarButton(kind = ButtonKind.Ghost, onClick = onDelete) { Text("حذف المزوّد", color = Lunar.colors.danger) }
                 }
             }
         },
         confirmButton = {
-            TextButton(
+            LunarButton(kind = ButtonKind.Ghost, 
                 onClick = { onSave(current(), key.takeIf { it.isNotBlank() }) },
                 enabled = name.isNotBlank() && model.isNotBlank() && baseUrl.startsWith("http"),
             ) { Text("حفظ") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("إلغاء") } },
+        dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = onDismiss) { Text("إلغاء") } },
     )
 
     if (menuOpen) {
@@ -349,18 +325,18 @@ internal fun ModelSearchDialog(
         models.filter { m -> words.all { m.lowercase().contains(it) } && (!onlyFree || isFree(m)) }
             .sortedWith(compareBy<String>({ !isFree(it) }, { it }))
     }
-    AlertDialog(
+    LunarDialog(
         onDismissRequest = onDismiss,
         title = { Text("اختار الموديل (${models.size})") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
+                LunarField(
                     query, { query = it }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     placeholder = { Text("دوّر… مثلًا deepseek أو flash") },
-                    leadingIcon = { Icon(Icons.Filled.Search, null) },
+                    leadingIcon = { Icon(NovaIcons.Search, null) },
                 )
                 if (models.any { isFree(it) }) {
-                    FilterChip(selected = onlyFree, onClick = { onlyFree = !onlyFree }, label = { Text("المجاني بس") })
+                    LunarChip(selected = onlyFree, onClick = { onlyFree = !onlyFree }, label = { Text("المجاني بس") })
                 }
                 LazyColumn(Modifier.heightIn(max = 380.dp)) {
                     items(shown, key = { it }) { m ->
@@ -369,22 +345,22 @@ internal fun ModelSearchDialog(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                m, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
+                                m, modifier = Modifier.weight(1f), style = Lunar.type.bodyMid,
                                 fontWeight = if (m == current) FontWeight.Bold else FontWeight.Normal,
-                                color = if (m == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                color = if (m == current) Lunar.colors.accent else Lunar.colors.text,
                             )
                             if (isFree(m)) {
-                                Text("مجاني", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                                Text("مجاني", style = Lunar.type.micro, color = Lunar.colors.success)
                             }
                         }
-                        HorizontalDivider()
+                        LunarDivider()
                     }
                 }
-                if (shown.isEmpty()) Text("مفيش موديل بالاسم ده.", style = MaterialTheme.typography.bodySmall)
+                if (shown.isEmpty()) Text("مفيش موديل بالاسم ده.", style = Lunar.type.bodySmall)
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("قفل") } },
-        dismissButton = { TextButton(onClick = onRefresh) { Text("تحديث القايمة") } },
+        confirmButton = { LunarButton(kind = ButtonKind.Ghost, onClick = onDismiss) { Text("قفل") } },
+        dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = onRefresh) { Text("تحديث القايمة") } },
     )
 }
 

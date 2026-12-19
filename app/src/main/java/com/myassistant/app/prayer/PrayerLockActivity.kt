@@ -1,5 +1,6 @@
 package com.myassistant.app.prayer
 
+import com.myassistant.app.ui.lunar.*
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
@@ -19,10 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -61,7 +58,7 @@ class PrayerLockActivity : ComponentActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = Unit })
         enterLockTask()
 
-        setContent {
+        setContent { LunarTheme { androidx.compose.foundation.layout.Box { SkyBackdrop()
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) {
                 while (true) {
@@ -73,33 +70,29 @@ class PrayerLockActivity : ComponentActivity() {
             val canConfirm = now - started >= minMs
             val leftToButton = ((minMs - (now - started)) / 1000).coerceAtLeast(0)
             Column(
-                Modifier.fillMaxSize().background(Color(0xFF05041A)).padding(32.dp),
+                Modifier.fillMaxSize().padding(32.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("صلاة ${prayer.ar}", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold)
+                Text("صلاة ${prayer.ar}", style = Lunar.type.display, color = Lunar.colors.text, fontSize = 34.sp)
                 Spacer(Modifier.height(10.dp))
                 Text(
                     if (canConfirm) "لما تخلص صلاتك دوس «صليت»" else "زرار «صليت» هيظهر بعد",
-                    color = Color(0xFFC9C6EA), fontSize = 16.sp,
+                    color = Lunar.colors.textMuted, fontSize = 16.sp,
                 )
                 Spacer(Modifier.height(30.dp))
-                Button(
-                    onClick = { done(confirmed = true) },
-                    enabled = canConfirm,
-                    // Explicit colours: the default "disabled" look is dark text on this dark screen (unreadable).
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF8B5CF6), contentColor = Color.White,
-                        disabledContainerColor = Color(0xFF2E2A5C), disabledContentColor = Color(0xFFE9E6FF),
-                    ),
+                LunarButton(
+                    // Until the time is up it shows the countdown at full strength (a dimmed button would be unreadable) and does nothing.
+                    onClick = { if (canConfirm) done(confirmed = true) },
+                    kind = if (canConfirm) ButtonKind.Primary else ButtonKind.Quiet,
                     modifier = Modifier.width(220.dp).height(56.dp),
                 ) {
                     Text(if (canConfirm) "صليت" else "%d:%02d".format(leftToButton / 60, leftToButton % 60), fontSize = 20.sp)
                 }
                 Spacer(Modifier.height(24.dp))
-                TextButton(onClick = { openDialer() }) { Text("مكالمة", color = Color(0xFFC9C6EA), fontSize = 17.sp) }
+                LunarButton(kind = ButtonKind.Ghost, onClick = { openDialer() }) { Text("مكالمة", color = Lunar.colors.textMuted, fontSize = 17.sp) }
             }
-        }
+        } } }
     }
 
     private fun dialerPkg(): String? = runCatching { getSystemService(TelecomManager::class.java).defaultDialerPackage }.getOrNull()

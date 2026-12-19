@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,23 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -47,7 +31,6 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.myassistant.app.control.PermItem
 import com.myassistant.app.control.Permissions
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PermissionsScreen(vm: AppViewModel) {
     val ctx = LocalContext.current
@@ -68,18 +51,15 @@ fun PermissionsScreen(vm: AppViewModel) {
     val items = remember(tick) { Permissions.all.map { it to it.isGranted(ctx) } }
     val grantedCount = items.count { it.second }
 
-    Scaffold(
+    LunarPage(
         topBar = {
-            TopAppBar(
+            LunarTopBar(
                 title = { Text("الصلاحيات ($grantedCount/${items.size})", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { vm.screen = Screen.Chat }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") }
+                    LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
@@ -87,21 +67,21 @@ fun PermissionsScreen(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Button(
+                LunarButton(
                     onClick = { launcher.launch(Permissions.allRuntime()) },
                     modifier = Modifier.fillMaxWidth(),
                 ) { Text("فعّل كل الصلاحيات العادية مرة واحدة") }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer)) {
+                LunarCard(tone = CardTone.Raised) {
                     Column(Modifier.padding(12.dp)) {
                         Text(
                             "على Honor: لو \"التحكم في الشاشة\" أو \"قراءة الإشعارات\" طلعلك إنه إعداد مقيّد (Restricted)، " +
                                 "افتح معلومات التطبيق ← ⋮ فوق ← \"السماح بالإعدادات المقيّدة\"، وارجع فعّله.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = Lunar.type.bodySmall,
+                            color = Lunar.colors.text,
                         )
-                        TextButton(onClick = { open(Permissions.appDetails(ctx)) }) { Text("افتح معلومات التطبيق") }
+                        LunarButton(kind = ButtonKind.Ghost, onClick = { open(Permissions.appDetails(ctx)) }) { Text("افتح معلومات التطبيق") }
                     }
                 }
             }
@@ -114,32 +94,32 @@ fun PermissionsScreen(vm: AppViewModel) {
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                LunarCard {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("يسألني قبل ما يتحكم في الشاشة", style = MaterialTheme.typography.titleSmall)
+                            Text("يسألني قبل ما يتحكم في الشاشة", style = Lunar.type.headingSmall)
                             Text(
                                 "مرة واحدة في كل طلب. لو قفلته، هيدوس ويكتب في التطبيقات من غير ما يسأل.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = Lunar.type.bodySmall,
+                                color = Lunar.colors.textMuted,
                             )
                         }
-                        Switch(checked = askScreen, onCheckedChange = { vm.settings.setAskBeforeScreen(it) })
+                        LunarSwitch(checked = askScreen, onCheckedChange = { vm.settings.setAskBeforeScreen(it) })
                     }
                 }
             }
             item {
-                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+                LunarCard {
                     Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text("يسألني قبل الإرسال والمكالمات", style = MaterialTheme.typography.titleSmall)
+                            Text("يسألني قبل الإرسال والمكالمات", style = Lunar.type.headingSmall)
                             Text(
                                 "واتساب، SMS، إيميل، مكالمات. مقفول = ينفّذ على طول لما تطلب.",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                style = Lunar.type.bodySmall,
+                                color = Lunar.colors.textMuted,
                             )
                         }
-                        Switch(checked = confirmSends, onCheckedChange = { vm.settings.setConfirmSends(it) })
+                        LunarSwitch(checked = confirmSends, onCheckedChange = { vm.settings.setConfirmSends(it) })
                     }
                 }
             }
@@ -149,17 +129,17 @@ fun PermissionsScreen(vm: AppViewModel) {
 
 @Composable
 private fun PermRow(p: PermItem, granted: Boolean, onGrant: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    LunarCard {
         Row(Modifier.padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(p.title, style = MaterialTheme.typography.titleSmall)
-                Text(p.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(p.title, style = Lunar.type.headingSmall)
+                Text(p.why, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
             }
             Spacer(Modifier.size(8.dp))
             if (granted) {
-                Icon(Icons.Filled.CheckCircle, "مفعّلة", tint = MaterialTheme.colorScheme.tertiary)
+                Icon(NovaIcons.CheckCircle, "مفعّلة", tint = Lunar.colors.success)
             } else {
-                FilledTonalButton(onClick = onGrant) { Text("فعّل") }
+                LunarButton(kind = ButtonKind.Soft, onClick = onGrant) { Text("فعّل") }
             }
         }
     }

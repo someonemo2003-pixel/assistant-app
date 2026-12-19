@@ -11,15 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -50,7 +41,7 @@ internal fun MailCard(vm: AppViewModel) {
     val uri = LocalUriHandler.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
-    Text("Gmail", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text("Gmail", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
     Spacer(Modifier.size(8.dp))
     GoogleConnectCard(
         com.myassistant.app.google.GoogleAuth.Service.GMAIL,
@@ -61,28 +52,28 @@ internal fun MailCard(vm: AppViewModel) {
         }} رسالة." },
     )
     Spacer(Modifier.size(12.dp))
-    Text("أو بـ App Password (طريقة قديمة)", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("أو بـ App Password (طريقة قديمة)", style = Lunar.type.label, color = Lunar.colors.textMuted)
     Spacer(Modifier.size(8.dp))
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    LunarCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
+            LunarField(
                 email, { email = it }, label = { Text("إيميل Gmail") }, singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email), modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            LunarField(
                 pass, { pass = it }, label = { Text("App Password (16 حرف)") }, singleLine = true,
                 placeholder = { Text(if (vm.mailHasPassword()) "محفوظ — اكتب جديد لتغييره" else "xxxx xxxx xxxx xxxx") },
                 visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
             )
             Text(
                 "إنشاء App Password",
-                color = MaterialTheme.colorScheme.primary,
+                color = Lunar.colors.accent,
                 textDecoration = TextDecoration.Underline,
-                style = MaterialTheme.typography.bodySmall,
+                style = Lunar.type.bodySmall,
                 modifier = Modifier.clickable { runCatching { uri.openUri("https://myaccount.google.com/apppasswords") } },
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !busy && email.contains('@'), onClick = {
+                LunarButton(enabled = !busy && email.contains('@'), onClick = {
                     busy = true
                     status = "بيجرّب الاتصال…"
                     scope.launch {
@@ -92,12 +83,12 @@ internal fun MailCard(vm: AppViewModel) {
                     }
                 }) { Text("حفظ واختبار") }
                 if (savedEmail.isNotBlank()) {
-                    TextButton(onClick = { vm.disconnectMail(); status = "اتشال الربط" }) {
-                        Text("فصل", color = MaterialTheme.colorScheme.error)
+                    LunarButton(kind = ButtonKind.Ghost, onClick = { vm.disconnectMail(); status = "اتشال الربط" }) {
+                        Text("فصل", color = Lunar.colors.danger)
                     }
                 }
             }
-            status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            status?.let { Text(it, style = Lunar.type.bodySmall) }
 
         }
     }
@@ -116,27 +107,27 @@ internal fun BackupCard(vm: AppViewModel) {
         androidx.activity.result.contract.ActivityResultContracts.OpenDocument(),
     ) { uri -> pending = uri }
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    LunarCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("نسخة احتياطية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text("نسخة احتياطية", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = {
+                LunarButton(onClick = {
                     val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
                     exporter.launch("assistant-backup-$d.zip")
                 }) { Text("احفظ نسخة") }
-                OutlinedButton(onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) { Text("استرجع") }
+                LunarButton(kind = ButtonKind.Quiet, onClick = { importer.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) }) { Text("استرجع") }
             }
-            status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            status?.let { Text(it, style = Lunar.type.bodySmall) }
         }
     }
 
     pending?.let { uri ->
-        AlertDialog(
+        LunarDialog(
             onDismissRequest = { pending = null },
             title = { Text("استرجاع النسخة؟") },
             text = { Text("هيتم استبدال بياناتك الحالية باللي في الملف، والتطبيق هيقفل ويفتح تاني.") },
             confirmButton = {
-                TextButton(onClick = {
+                LunarButton(kind = ButtonKind.Ghost, onClick = {
                     pending = null
                     scope.launch {
                         val r = vm.importBackup(uri)
@@ -151,7 +142,7 @@ internal fun BackupCard(vm: AppViewModel) {
                     }
                 }) { Text("استرجع") }
             },
-            dismissButton = { TextButton(onClick = { pending = null }) { Text("إلغاء") } },
+            dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = { pending = null }) { Text("إلغاء") } },
         )
     }
 }
@@ -159,7 +150,7 @@ internal fun BackupCard(vm: AppViewModel) {
 /** Connect Google Tasks with the phone's Google account (Google's own screen; no password in Nova). */
 @Composable
 internal fun GoogleTasksCard() {
-    Text("Google Tasks", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    Text("Google Tasks", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
     Spacer(Modifier.size(8.dp))
     GoogleConnectCard(
         com.myassistant.app.google.GoogleAuth.Service.TASKS,
@@ -202,14 +193,14 @@ internal fun GoogleConnectCard(
         }
     }
 
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+    LunarCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 if (connected) (if (account.isNotBlank()) "$account\n" else "") + connectedText else notConnectedText,
-                style = MaterialTheme.typography.bodyMedium,
+                style = Lunar.type.bodyMid,
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Button(enabled = !busy, onClick = {
+                LunarButton(enabled = !busy, onClick = {
                     busy = true
                     status = "بيفتح جوجل…"
                     scope.launch {
@@ -223,12 +214,12 @@ internal fun GoogleConnectCard(
                     }
                 }) { Text(if (connected) "جرّب الربط" else "اربط بحساب جوجل") }
                 if (connected) {
-                    TextButton(onClick = { G.disconnect(ctx, service); connected = false; account = ""; status = "اتشال الربط من Nova" }) {
-                        Text("فصل", color = MaterialTheme.colorScheme.error)
+                    LunarButton(kind = ButtonKind.Ghost, onClick = { G.disconnect(ctx, service); connected = false; account = ""; status = "اتشال الربط من Nova" }) {
+                        Text("فصل", color = Lunar.colors.danger)
                     }
                 }
             }
-            status?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            status?.let { Text(it, style = Lunar.type.bodySmall) }
         }
     }
 }
