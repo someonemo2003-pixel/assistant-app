@@ -121,6 +121,8 @@ Then, on an **emulator** (not the phone):
 
 ## B. Production rollout (owner only, each step needs the owner's go-ahead)
 
+On Windows, steps 2–4 are written out as PowerShell in [KEY-ROTATION-WINDOWS.md](KEY-ROTATION-WINDOWS.md).
+
 1. Finish Phase 0 first: decide whether the current key is compromised and which Android versions the phones run.
 2. On the owner's PC, offline: create the new keystore (RSA 4096 or EC P-256, long validity) and make the lineage
    with the **real current key** as old signer (`apksigner rotate`, as in A.1).
