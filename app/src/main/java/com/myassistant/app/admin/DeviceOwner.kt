@@ -36,7 +36,9 @@ object DeviceOwner {
 
     fun admin(ctx: Context) = ComponentName(ctx, AdminReceiver::class.java)
     private fun dpm(ctx: Context) = ctx.getSystemService(DevicePolicyManager::class.java)
-    fun isOwner(ctx: Context) = runCatching { dpm(ctx).isDeviceOwnerApp(ctx.packageName) }.getOrDefault(false)
+    // Nova Dev never takes the device-owner paths (the real Nova is the phone's device owner).
+    fun isOwner(ctx: Context) = !com.myassistant.app.BuildConfig.DEV &&
+        runCatching { dpm(ctx).isDeviceOwnerApp(ctx.packageName) }.getOrDefault(false)
 
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("guard", Context.MODE_PRIVATE)
 
