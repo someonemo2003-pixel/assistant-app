@@ -77,7 +77,7 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 7.5 | Final report; docs on `main` | Claude | 7.4 | todo | | |
 | G | **Gate G: feature development begins** (plan section 5, "GATE G") | All | 0.5, 3.x, 6.x, 7.5 | todo | | |
 | K | Track K: real key rotation (gate only if D-1 = compromised) | Owner | 0.5 | todo | Gate before 7.2 (D-1 = exposed). Runbook ready: `docs/KEY-ROTATION-WINDOWS.md` on #33 (`400cfb0`). Next: K.1–K.2 by the owner on the PC; needs the original old keystore file | 2026-12-19 Claude |
-| K.1 | Owner (Codex may type, owner present): old keystore found and matches `6c3dd021…`; new key and lineage made; optional emulator dry run; backups (runbook steps 0–6) | Owner | 1.3 | todo | | |
+| K.1 | Owner (Codex may type, owner present): old keystore found and matches `6c3dd021…`; new key and lineage made; optional emulator dry run; backups (runbook steps 0–6) | Owner | 1.3 | in progress | Partial (Codex, stopped when Escape ended computer control): new key and `lineage.bin` exist; lineage order old→new, installed-data on, rollback off checked; unsigned test APK built. NOT done yet: dry-run signing, emulator install, backups. Not reported yet: old-key fingerprint match, new key SHA-256. Resume script `C:\nova-keys\Resume-Rotation.cmd`. No GitHub secrets changed | 2026-12-19 Codex (logged by Claude) |
 | K.3 | A-7: GitHub secrets and variables per runbook step 7; `NOVA_KEY_ROTATION=on` last, after #33 is merged | Owner | K.1, 6.x | waiting | | |
 | S | Track S: SEC-04 implementation (needs D-4) | Claude/Codex | D-4 | waiting | | |
 
