@@ -46,7 +46,7 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 0.2E | Script-signed APKs install, also after a reboot | Codex | – | done | PASS (earlier script) | 2026-12-19 owner |
 | 0.3 | Confirm the hardened `sign_rotated.sh` (`e0bad9d`) on an API 33+ emulator | Codex | 1.4 | done | PASS on API 33: hardened script exit 0; wrong-fingerprint run exit 2, no output; rotated update OK, sentinel data kept; old-only refused (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Codex used Linux build-tools in Git Bash because `apksigner.bat` failed the -x check (fixed in `5212657` on #33); test APK had native libs removed for x86_64; chat/memory not checked in UI | 2026-12-19 Codex (logged by Claude) |
 | 0.4 | Phase 0 closing report and ROADMAP/SECURITY docs | Claude | 0.1, 0.3 | done | `PHASE-0-REPORT.md` in Claude project files; ROADMAP on #31 (`d0629aa`). Finding: `app/signing/assistant.keystore` was committed to this public repo (Nov–Dec 2026, later deleted). Recommendation: D-1 = treat as exposed, rotate with the first release | 2026-12-19 Claude |
-| 0.5 | D-1: is the current key compromised? | Owner | 0.4 | waiting | Owner decides D-1 (see PHASE-0-REPORT.md section 3) | 2026-12-19 Claude |
+| 0.5 | D-1: is the current key compromised? | Owner | 0.4 | done | Owner decided D-1 = **exposed**: change the key with the first release (decision card, 2026-12-19). Phase 0 closed. Track K is now a gate before step 7.2 | 2026-12-19 Owner (logged by Claude) |
 | 1.1 | `git fetch`, save `git status --short` | Codex | – | done | PASS. Untracked `.kotlin/`, `gradle/`, `gradlew`, `gradlew.bat` preserved; list saved in lab notes | 2026-12-19 Codex (logged by Claude) |
 | 1.2 | `setup-dev.ps1` dry run from the `C:\nova\winsetup` worktree | Codex | 1.1 | done | PASS (dry run, exit 0). Problems: invalid `JAVA_HOME` (JDK 21 present); Gradle 9.9.3 missing. TDLib missing in the winsetup worktree (expected). SDK 37.2 and build-tools 37 OK; 8 GB RAM warning | 2026-12-19 Codex (logged by Claude) |
 | 1.3 | A-1, then `-Apply -InstallMissing -Persist`; java 21, gradle 9.9.3, adb | Owner → Codex | 1.2 | waiting | Owner approval A-1 needed for `-Apply -InstallMissing -Persist` | 2026-12-19 Claude |
@@ -76,7 +76,7 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 7.4 | A-6: update the real Nova through its updater; full real-device checks | Owner + Codex | 7.3 | waiting | | |
 | 7.5 | Final report; docs on `main` | Claude | 7.4 | todo | | |
 | G | **Gate G: feature development begins** (plan section 5, "GATE G") | All | 0.5, 3.x, 6.x, 7.5 | todo | | |
-| K | Track K: real key rotation (gate only if D-1 = compromised) | Owner | 0.5 | waiting | | |
+| K | Track K: real key rotation (gate only if D-1 = compromised) | Owner | 0.5 | todo | Gate before 7.2 (D-1 = exposed). Next: Claude writes the PowerShell runbook for K.1–K.2 (new key and lineage on the PC, owner present) | 2026-12-19 Claude |
 | S | Track S: SEC-04 implementation (needs D-4) | Claude/Codex | D-4 | waiting | | |
 
 ---
