@@ -17,7 +17,8 @@ Found while preparing the handover (December 2026). Each item names where it liv
    release (`v0.<run>`). Since Phase 3, `pr-check.yml` checks pull requests without publishing; pushes to branches
    without a PR are still unchecked.
 4b. **Full lint fails on `main`** with 13 errors (`MissingPermission`, `NewApi`, `RememberReturnType`); list in
-   `TESTING.md`. Release builds pass because `lintVitalRelease` doesn't flag them.
+   `TESTING.md`. Release builds pass because `lintVitalRelease` doesn't flag them. **Fixed on branch
+   `claude/fix-old-lint-errors`** (0 errors there, `TESTING.md`), which also makes full lint blocking in `pr-check.yml`.
 5. **Unreachable "build branch" logic** in `build.yml` (`claude/build-*`): the trigger never fires for those
    branches. Either add them to `on.push.branches` or delete the steps.
 6. **TDLib is required to compile** but is not in the repo; local builds must download `tdlib.zip` first.

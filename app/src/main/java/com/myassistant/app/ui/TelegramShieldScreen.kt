@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import androidx.compose.runtime.LaunchedEffect
 import com.myassistant.app.ui.lunar.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
@@ -138,7 +139,7 @@ fun TelegramShieldScreen(vm: AppViewModel) {
             if (busy) LunarSpinner()
             if (msg.isNotEmpty()) Text(msg, style = Lunar.type.bodyMid)
             LunarButton(kind = ButtonKind.Ghost, onClick = { vm.screen = Screen.Chat }) { Text("رجوع للشات") }
-            remember { if (TgShield.linked(ctx)) TgShieldWorker.schedule(ctx); 0 }
+            LaunchedEffect(Unit) { if (TgShield.linked(ctx)) TgShieldWorker.schedule(ctx) }
         }
     }
 }

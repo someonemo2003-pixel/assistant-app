@@ -37,10 +37,8 @@ jobs:
       - name: Compile, unit tests, release build (unsigned, R8 and vital lint)
         # No SIGNING_* or TG_* secrets here: pull requests from forks can't read secrets, and none are needed to check.
         run: gradle testDebugUnitTest assembleRelease --no-daemon --stacktrace
-      - name: Full lint (report only)
-        # main already has 13 full-lint errors (docs/TESTING.md), so this step reports them without failing the check.
-        # Make it blocking once they are fixed or a lint baseline is added.
-        continue-on-error: true
+      - name: Full lint
+        # Blocking: the 13 old full-lint errors are fixed, so any new lint error fails the check (warnings don't).
         run: gradle lintDebug --no-daemon
       - name: Test and lint reports
         if: always()

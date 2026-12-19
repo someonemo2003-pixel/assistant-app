@@ -71,13 +71,14 @@ object ProtectionLock {
         .put("on", isOn(ctx))
         .put("since", prefs(ctx).getLong("since", 0))
         .put("deviceOwner", DeviceOwner.isOwner(ctx))
-        .put("privateDnsMode", runCatching {
+        // The device-owner getters exist from Android 10; older phones (and any failure) fall back to Settings.Global.
+        .put("privateDnsMode", (if (Build.VERSION.SDK_INT >= 29) runCatching {
             val d = ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java)
             when (d.getGlobalPrivateDnsMode(DeviceOwner.admin(ctx))) { 3 -> "hostname"; 2 -> "automatic"; 1 -> "off"; else -> "unknown" }
-        }.getOrDefault(Settings.Global.getString(ctx.contentResolver, "private_dns_mode") ?: ""))
-        .put("privateDnsHost", runCatching {
+        }.getOrNull() else null) ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_mode") ?: ""))
+        .put("privateDnsHost", (if (Build.VERSION.SDK_INT >= 29) runCatching {
             ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java).getGlobalPrivateDnsHost(DeviceOwner.admin(ctx))
-        }.getOrNull() ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") ?: ""))
+        }.getOrNull() else null) ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") ?: ""))
         .put("lastDnsResult", prefs(ctx).getInt("dns_result", -99))
         .put("dnsError", prefs(ctx).getString("dns_error", "") ?: "")
         .put("dnsTriedAt", prefs(ctx).getLong("dns_at", 0))
