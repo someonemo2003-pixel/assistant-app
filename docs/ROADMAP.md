@@ -1,6 +1,8 @@
 # Roadmap and status
 
-The phases come from the owner's master handover. Update the status column when a phase moves, with the date and
+The phases come from the owner's master handover. The live plan and task ledger are in `NOVA-STATUS.md` (root of
+`main`), which replaces this table's ordering from phase 4 on: Nova Dev device tests, fixes, merges, one release, then
+feature development. Update the status column when a phase moves, with the date and
 where the evidence is.
 
 | Phase | Goal | Status (2026-12-19) | Evidence / what's left |
@@ -9,7 +11,7 @@ where the evidence is.
 | 1 | Development environment stabilisation (owner's Windows PC) | **Not done**. Needs the owner's machine | `DEVELOPMENT.md` has the exact versions. Open items below |
 | 2 | Reproducible stable baseline and full test verification | **Done in the cloud** for `main` 7462f04 | `TESTING.md`: 77 tests (75 pass, 2 skipped), debug and R8 release build pass, full lint has 13 pre-existing errors. Repeat on the PC once Phase 1 is done |
 | 3 | Isolated Lunar Soul takeover and validation | **Done in the cloud** for PR #31 | `TESTING.md`: same tests and builds pass, no new lint errors, diff review shows no business-logic change, 3 fixes made (prayer button accessibility, large-font clipping, unused colour). Rendered in RTL, LTR and 150 % font |
-| 4 | Functional regression testing | Not started | Needs a phone or emulator: chat and streaming, tools with confirmation, memory, reminders, modules, updates |
+| 4 | Functional regression testing | Not started. Checklist ready | `DEVICE-TEST-PLAN.md`, run in Nova Dev (PR #37) on the owner's phone |
 | 5 | Physical-device testing | Not started | Voice and orb pulse, files, sign-in, lock screens, blur smoothness, battery, upgrade with data |
 | 6 | Performance, battery, memory, API efficiency | Not started | Ideas in `KNOWN-ISSUES.md` (performance section) |
 | 7 | Incremental architecture and maintainability | Not started | Split `AppViewModel`, `Agent`, `DeviceOwner`. The 13 lint errors are fixed on `claude/fix-old-lint-errors` (separate PR, not merged) |
