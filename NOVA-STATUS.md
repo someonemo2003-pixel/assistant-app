@@ -66,7 +66,7 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 4.0 | A-2: approve installing Nova Dev on the phone | Owner | – | done | A-2 approved by the owner | 2026-12-19 Owner (logged by Claude) |
 | 4.1 | Install Nova Dev; real Nova and device owner untouched | Codex | 3.3, 4.0 | done | Owner reports Nova Dev installed (PC build, SHA-256 `589087e6…62a9`). Codex: install `Success` (exit 0); both `com.myassistant.app` and `.dev` listed; device owner still `com.myassistant.app`; no errors | 2026-12-19 Owner (logged by Claude) |
 | 4.2 | Device checklist in Nova Dev (plan phase 4); the owner taps through the checklist; Codex only for adb if needed | Owner (+ Codex) | 4.1, 2.4 | done | Owner: "كله تمام" — all checklist items fine on the phone | 2026-12-19 Owner (logged by Claude) |
-| 5.0 | A-3: confirm the `TG_API_ID`/`TG_API_HASH` secrets exist (names only) | Owner | – | waiting | | |
+| 5.0 | A-3: confirm the `TG_API_ID`/`TG_API_HASH` secrets exist (names only) | Owner | – | done | Owner added `TG_API_ID` and `TG_API_HASH` (the same values as the current fallback) on 2026-12-19; screenshot before showed them missing | 2026-12-19 Owner (logged by Claude) |
 | 5.1 | Fix failures from phases 3–4 | Claude | 3.x, 4.2 | done | No failures to fix. New owner request: remove the setup wizard → PR #40 (stacked on #31). Preview `8969bb8`: 86 tests (84 pass, 2 skipped), lint 0 errors | 2026-12-19 Claude |
 | 5.2 | Re-test failed items | Codex | 5.1 | skipped | Nothing failed in phase 4 | 2026-12-19 Claude |
 | 6.x | A-4, then merge #31, #40, #32, #35, #34, #37, #36, #39, #33; close #38 | Owner (Claude executes if asked) | 4.2/5.2, 5.0 | waiting | | |
