@@ -5,31 +5,33 @@ Codex (owner's PC) and Claude Code on the owner's PC, so nothing gets done twice
 
 ## Rules for using this file (all agents)
 
-1. **Before any work:** `git fetch origin` and read the latest copy: `git show origin/main:NOVA-STATUS.md`, or
-   `git pull --ff-only` in a clean checkout of `main`. Find your next step in the task ledger below: the first row
-   with status `todo` whose owner is you and whose "needs" are `done`.
-2. **Claim it:** set its status to `in progress`, with your name and the date, and push that change **before**
-   starting. If someone else already has a step `in progress`, don't take it. Ask the owner instead.
-3. **After every step:** set the status to `done`, `failed` or `blocked`. Fill in "Result / evidence" in one line:
-   counts, exit codes, SHA-256, a PR or commit link, or the error text. Never write `done` for something that wasn't
-   actually run and checked.
-4. **How to commit a status update.** The owner has approved this, for this file only:
-   - Change **only `NOVA-STATUS.md`**. Commit it straight to `main` with a message that starts with `status:` and
-     ends with `[skip ci]`. For example: `status: 1.2 done, setup dry run [skip ci]`.
-   - `[skip ci]` is required. Every push to `main` otherwise starts `build.yml`, whose `cancel-in-progress` would
-     cancel a release build that is running.
-   - Never put `[release` in the message, and never touch any other file in the same commit.
-   - Push with `git push origin HEAD:main`. If it's rejected because someone else pushed first: run
-     `git pull --no-rebase` (a merge, never a rebase or force push), fix any conflict in the ledger by keeping both
-     agents' updates, then push again.
-   - On the PC, do this in a separate clean worktree of `main` (e.g. `C:\nova\status`), never in the owner's
-     working copy.
-5. **Everything else still follows the plan's rules** (section 2 below). This file grants no other permission: no
+**Who writes this file:** only Claude (cloud). Codex and Claude Code on the PC **read it only**. Codex's push to
+`main` was refused with 403 on 2026-12-19, so the PC agents don't commit or push it at all. They report through the
+owner, and Claude updates the ledger from those reports.
+
+1. **Before any work (PC agents):** `git fetch origin`, then read the latest copy: `git show origin/main:NOVA-STATUS.md`.
+   Find your next step: the first row with status `todo` whose owner is you and whose "needs" are `done`.
+   - If a row you need is `in progress` by someone else, ask the owner.
+   - Don't edit the file, not even locally. A local copy only gets out of date.
+2. **Claiming and reporting:**
+   - Tell the owner which step you're starting, in one line. The owner pastes it to Claude, who marks the step
+     `in progress`.
+   - When you finish, send a result in the plan's section 3.3 format. Claude sets `done`, `failed` or `blocked`
+     and fills in "Result / evidence".
+   - Never report `done` for something that wasn't actually run and checked.
+3. **Claude's own updates:**
+   - Claude changes only `NOVA-STATUS.md`, straight on `main` (approved by the owner for this file only).
+   - The commit message starts with `status:` and ends with `[skip ci]`. `[skip ci]` keeps `build.yml` from running;
+     its `cancel-in-progress` would otherwise cancel a running release build.
+   - The message never contains `[release`, and no other file goes in the same commit.
+4. **Everything else still follows the plan's rules** (section 2 below). This file grants no other permission: no
    merges, releases, tags, secrets, keys or app changes without the owner's explicit approval.
-6. **New work:** if a step uncovers new work, add a row with a new id (e.g. `3.2a`), an owner and a short
-   description. Send code needs to Claude with the plan's section 3.2 format, through the owner.
-7. **Never write here:** secret values, passwords, keystore contents, private keys, the `TG_API_*` values, or
+5. **New work:** a step that uncovers new work goes to Claude, through the owner, as a section 3.2 request. Claude
+   adds the row.
+6. **Never write here:** secret values, passwords, keystore contents, private keys, the `TG_API_*` values, or
    personal data. Fingerprints of public certificates are fine.
+7. **Every prompt Claude writes for Codex is labelled for the owner** with how heavy it is: سهل (easy), متوسط
+   (medium) or تقيل (heavy). The owner picks the Codex model and reasoning level from that label.
 
 Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on an approval), `skipped`.
 
@@ -38,7 +40,7 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | Id | Task | Owner | Needs | Status | Result / evidence | Updated |
 |---|---|---|---|---|---|---|
 | C.0 | Cloud phases 2–3, PRs #31–#39, combined check | Claude | – | done | 86 tests (84 pass, 2 skipped), lint 0 errors on #38+A+B+C (local); see plan 4.2 | 2026-12-19 Claude |
-| 0.1 | Certificate comparison of public APKs (public facts only) | Codex | – | in progress | Started earlier; final result not yet reported | 2026-12-19 owner |
+| 0.1 | Certificate comparison of public APKs (public facts only) | Codex | – | todo | Codex session 2026-12-19: BLOCKED only on pushing this file (403); 0.1, 0.3 and Windows steps not run yet. Rule changed: PC agents no longer write this file | 2026-12-19 Claude |
 | 0.2C | Rotation keeps Device Owner and data (API 33) | Codex | – | done | PASS with the earlier script `f4ace79`; logs in NOVA-Signing-Lab | 2026-12-19 owner |
 | 0.2D | Android 11/12 rotation behavior | – | – | skipped | Phone is Android 16 | 2026-12-19 owner |
 | 0.2E | Script-signed APKs install, also after a reboot | Codex | – | done | PASS (earlier script) | 2026-12-19 owner |
