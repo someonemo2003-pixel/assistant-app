@@ -203,7 +203,11 @@ if (-not (Test-Path (Join-Path $gradleBin 'gradle.bat')) -and $InstallMissing) {
         $zip = Join-Path $env:TEMP "gradle-$GradleVersion-bin.zip"
         $base = "https://services.gradle.org/distributions/gradle-$GradleVersion-bin.zip"
         Invoke-WebRequest -Uri $base -OutFile $zip -UseBasicParsing
-        $expected = (Invoke-WebRequest -Uri "$base.sha256" -UseBasicParsing).Content.Trim()
+        # Saved to a file and read back as text: Windows PowerShell 5.1 returns .Content as a byte array for this URL.
+        $sumFile = "$zip.sha256"
+        Invoke-WebRequest -Uri "$base.sha256" -OutFile $sumFile -UseBasicParsing
+        $expected = @((Get-Content -Raw -Path $sumFile) -split '\s+' | Where-Object { $_ })[0]
+        Remove-Item $sumFile -ErrorAction SilentlyContinue
         $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($actual -ne $expected.ToLowerInvariant()) { throw "Gradle zip checksum mismatch (expected $expected, got $actual). Nothing was unzipped." }
         New-Item -ItemType Directory -Force -Path $GradleRoot | Out-Null
