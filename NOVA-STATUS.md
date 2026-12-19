@@ -40,20 +40,20 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | Id | Task | Owner | Needs | Status | Result / evidence | Updated |
 |---|---|---|---|---|---|---|
 | C.0 | Cloud phases 2–3, PRs #31–#39, combined check | Claude | – | done | 86 tests (84 pass, 2 skipped), lint 0 errors on #38+A+B+C (local); see plan 4.2 | 2026-12-19 Claude |
-| 0.1 | Certificate comparison of public APKs (public facts only) | Codex | – | todo | Codex session 2026-12-19: BLOCKED only on pushing this file (403); 0.1, 0.3 and Windows steps not run yet. Rule changed: PC agents no longer write this file | 2026-12-19 Claude |
+| 0.1 | Certificate comparison of public APKs (public facts only) | Codex | – | done | PASS. v7.7.31 and v7.7.24: same cert SHA-256 `6c3dd021a8f1a67c817b93bba7641c7818c92b9429a2698f731f176adf2109ed`, v2 only, both verify | 2026-12-19 Codex (logged by Claude) |
 | 0.2C | Rotation keeps Device Owner and data (API 33) | Codex | – | done | PASS with the earlier script `f4ace79`; logs in NOVA-Signing-Lab | 2026-12-19 owner |
 | 0.2D | Android 11/12 rotation behavior | – | – | skipped | Phone is Android 16 | 2026-12-19 owner |
 | 0.2E | Script-signed APKs install, also after a reboot | Codex | – | done | PASS (earlier script) | 2026-12-19 owner |
-| 0.3 | Confirm the hardened `sign_rotated.sh` (`e0bad9d`) on an API 33+ emulator | Codex | 1.4 | todo | | |
-| 0.4 | Phase 0 closing report and ROADMAP/SECURITY docs | Claude | 0.1, 0.3 | todo | | |
-| 0.5 | D-1: is the current key compromised? | Owner | 0.4 | waiting | | |
-| 1.1 | `git fetch`, save `git status --short` | Codex | – | todo | | |
-| 1.2 | `setup-dev.ps1` dry run from the `C:\nova\winsetup` worktree | Codex | 1.1 | todo | | |
-| 1.3 | A-1, then `-Apply -InstallMissing -Persist`; java 21, gradle 9.9.3, adb | Owner → Codex | 1.2 | waiting | | |
-| 1.4 | Worktrees `C:\nova\main`, `preview`, `rotation` | Codex | 1.1 | todo | | |
+| 0.3 | Confirm the hardened `sign_rotated.sh` (`e0bad9d`) on an API 33+ emulator | Codex | 1.4 | done | PASS on API 33: hardened script exit 0; wrong-fingerprint run exit 2, no output; rotated update OK, sentinel data kept; old-only refused (`INSTALL_FAILED_UPDATE_INCOMPATIBLE`). Codex used Linux build-tools in Git Bash because `apksigner.bat` failed the -x check (fixed in `5212657` on #33); test APK had native libs removed for x86_64; chat/memory not checked in UI | 2026-12-19 Codex (logged by Claude) |
+| 0.4 | Phase 0 closing report and ROADMAP/SECURITY docs | Claude | 0.1, 0.3 | done | `PHASE-0-REPORT.md` in Claude project files; ROADMAP on #31 (`d0629aa`). Finding: `app/signing/assistant.keystore` was committed to this public repo (Nov–Dec 2026, later deleted). Recommendation: D-1 = treat as exposed, rotate with the first release | 2026-12-19 Claude |
+| 0.5 | D-1: is the current key compromised? | Owner | 0.4 | waiting | Owner decides D-1 (see PHASE-0-REPORT.md section 3) | 2026-12-19 Claude |
+| 1.1 | `git fetch`, save `git status --short` | Codex | – | done | PASS. Untracked `.kotlin/`, `gradle/`, `gradlew`, `gradlew.bat` preserved; list saved in lab notes | 2026-12-19 Codex (logged by Claude) |
+| 1.2 | `setup-dev.ps1` dry run from the `C:\nova\winsetup` worktree | Codex | 1.1 | done | PASS (dry run, exit 0). Problems: invalid `JAVA_HOME` (JDK 21 present); Gradle 9.9.3 missing. TDLib missing in the winsetup worktree (expected). SDK 37.2 and build-tools 37 OK; 8 GB RAM warning | 2026-12-19 Codex (logged by Claude) |
+| 1.3 | A-1, then `-Apply -InstallMissing -Persist`; java 21, gradle 9.9.3, adb | Owner → Codex | 1.2 | waiting | Owner approval A-1 needed for `-Apply -InstallMissing -Persist` | 2026-12-19 Claude |
+| 1.4 | Worktrees `C:\nova\main`, `preview`, `rotation` | Codex | 1.1 | done | PASS. `C:\nova\main`, `preview` (`09359e6`), `rotation` (`e0bad9d`) created | 2026-12-19 Codex (logged by Claude) |
 | 1.5 | TDLib and `local.properties` in the build worktrees | Codex | 1.3, 1.4 | todo | | |
-| 1.6 | Report OneDrive, RAM, Gradle-on-PATH, wrapper files, daemon issues | Codex | 1.2 | todo | | |
-| 1.7 | Fix `setup-dev.ps1` issues found on Windows (PR #36) | Claude | 1.2 | todo | | |
+| 1.6 | Report OneDrive, RAM, Gradle-on-PATH, wrapper files, daemon issues | Codex | 1.2 | done | Repo is inside OneDrive; 8 GB RAM; untracked Gradle 9.6.0 wrapper; Gradle not on PATH; Kotlin daemon not tested yet. Worktrees under `C:\nova\` avoid OneDrive | 2026-12-19 Codex (logged by Claude) |
+| 1.7 | Fix `setup-dev.ps1` issues found on Windows (PR #36) | Claude | 1.2 | done | `setup-dev.ps1` needed no change. The Windows issue was in `sign_rotated.sh`/`check_signing_continuity.sh` (`apksigner.bat`), fixed in `5212657` on #33 (22/22 tests pass) and merged into #38 | 2026-12-19 Claude |
 | 2.1 | Refresh draft PR #38 with `e1ad850`, `e0bad9d`, `2b85871` | Claude | – | done | #38 at `d604def` (code), then `09359e6` (docs-only merge of #31's new docs). Cloud on `d604def`: 86 tests (84 pass, 2 skipped), assembleRelease and assembleDev pass, lint 0 errors, 204 warnings. For PC step 1.4, either head is fine | 2026-12-19 Claude |
 | 2.2 | New Nova Dev APK from refreshed #38 (old `nova-dev-combined-31-37.apk` is obsolete: don't install it) | Claude | 2.1 | in progress | |  2026-12-19 Claude |
 | 2.3 | Final review of #31–#39 at current heads | Claude | – | done | Re-read #33, #35, #37 diffs; secret scan of all PR diffs: no key, password or `TG_*` value added; every PR mergeable; #34 reads `TG_*` only from env (unset gives 0 and ""). No new issues | 2026-12-19 Claude |
