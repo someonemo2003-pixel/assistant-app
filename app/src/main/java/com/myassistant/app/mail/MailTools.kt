@@ -142,6 +142,7 @@ class SendEmailTool : Tool {
         required = listOf("body"),
     )
     override val requiresConfirmation = true
+    override val isSend = true
     override fun describe(args: JSONObject) =
         "إرسال إيميل ${args.str("to").ifEmpty { "(رد)" }}: \"${args.str("subject").ifEmpty { args.str("body") }.take(70)}\""
 

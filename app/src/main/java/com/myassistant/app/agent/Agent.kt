@@ -5,6 +5,7 @@ import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
 import com.myassistant.app.fast.FastBrain
 import com.myassistant.app.memory.MemoryStore
+import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.ToolRegistry
 import com.myassistant.app.tools.has
@@ -63,7 +64,7 @@ class Agent(
         if (sheet.shown.isNotBlank()) AgentStatus.set("فهمت: ${sheet.shown}")
         sheet.direct?.let { (name, args) ->
             val tool = tools[name]
-            if (tool != null && !tool.requiresConfirmation) {
+            if (tool != null && !tool.requiresConfirmation && !tool.needsConfirmation(args, toolContext)) {
                 val result = runCatching { tool.execute(args, toolContext) }.getOrElse { "Error: ${it.message}" }
                 if (!result.startsWith("Error")) {
                     val msg = ChatMessage(role = Role.ASSISTANT, text = result, providerName = "⚡ فهمت: ${sheet.shown}")
@@ -231,8 +232,12 @@ class Agent(
                             "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +
                                 "Tell the user to enable it: → الصلاحيات."
                         } else {
-                            val sendSkip = tool.requiresConfirmation && !settings.confirmSends.value
-                            val needsOk = !sendSkip && tool.needsConfirmation(args, toolContext) && tool.group !in approvedGroups
+                            // The "ask before sending" switch covers messages only; deletes, locks and module actions
+                            // marked confirm are always asked about (Tool.askFirst).
+                            val needsOk = Tool.askFirst(
+                                perCall = tool.needsConfirmation(args, toolContext), isSend = tool.isSend,
+                                confirmSends = settings.confirmSends.value, groupApproved = tool.group in approvedGroups,
+                            )
                             val ok = !needsOk || confirm(
                                 if (tool.group == "screen") "التحكم في الشاشة لتنفيذ طلبك (أول خطوة: ${tool.describe(args)})" else tool.describe(args),
                             )
