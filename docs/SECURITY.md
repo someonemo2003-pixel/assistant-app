@@ -54,8 +54,8 @@ Repository Actions secrets: `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
 | Device | `WRITE_SETTINGS`, `BLUETOOTH`, `BLUETOOTH_ADMIN`, `BLUETOOTH_CONNECT`, `com.android.alarm.permission.SET_ALARM` | Device toggles, alarms |
 | Termux | `com.termux.permission.RUN_COMMAND` | Terminal and OpenCode tools |
 
-The Permissions screen (`ui/PermissionsScreen.kt`) and setup (`setup/Setup.kt`, `ui/SetupScreen.kt`) walk users
-through granting them.
+The Permissions screen (`ui/PermissionsScreen.kt`) walks the user through granting them. (The first-run setup
+wizard for other phones was removed: Nova is the owner's own phone only.)
 
 ## Protection features are deliberately hard to undo
 

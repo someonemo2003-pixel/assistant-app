@@ -76,9 +76,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var screen by mutableStateOf(Screen.Chat)
 
-    /** A new phone sees the setup wizard until it's finished (an install already in use never does). */
-    var setupDone by mutableStateOf(com.myassistant.app.setup.Setup.done(app))
-
     /** Which setup panel the Settings screen shows: providers | gmail | backup. */
     var setupSection by mutableStateOf("providers")
 

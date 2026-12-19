@@ -169,7 +169,6 @@ class AppGraph(context: Context) {
     private val appContext = context.applicationContext
 
     fun startBackground() {
-        runCatching { com.myassistant.app.setup.Setup.migrate(appContext) }
         // Expense tracking was removed: its saved data goes too (the database and its settings).
         runCatching {
             appContext.deleteDatabase("expenses.db")

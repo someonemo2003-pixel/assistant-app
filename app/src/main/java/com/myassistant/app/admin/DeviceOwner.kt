@@ -187,14 +187,14 @@ object DeviceOwner {
     /** Adds the default lists once each (keeps anything the user removed later removed). */
     fun seedDefaults(ctx: Context) {
         val p = prefs(ctx)
-        // A new phone gets the blocks once its owner went through the setup wizard (and agreed to the protection).
-        val ready = com.myassistant.app.setup.Setup.done(ctx)
-        if (ready && !p.getBoolean("seeded_v1", false)) {
+        // Nova is the owner's own phone only (the first-run wizard for other phones was removed), so the defaults
+        // always apply, as they did there once setup was done.
+        if (!p.getBoolean("seeded_v1", false)) {
             seed(ctx, DEFAULT_BLOCKED, emptyList())
             p.edit().putBoolean("seeded_v1", true).apply()
         }
-        // Reels, short videos, live streaming and social: every phone, always (re-added if missing).
-        if (ready) {
+        // Reels, short videos, live streaming and social: always (re-added if missing).
+        run {
             val have = blocked(ctx)
             val missing = MANDATORY_PKGS.any { pk -> have.none { it.pkg == pk } } ||
                 (REELS_NAMES + LIVE_NAMES).any { n -> have.none { it.name.equals(n, true) } }
