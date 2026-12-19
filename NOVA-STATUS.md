@@ -76,7 +76,9 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 7.4 | A-6: update the real Nova through its updater; full real-device checks | Owner + Codex | 7.3 | waiting | | |
 | 7.5 | Final report; docs on `main` | Claude | 7.4 | todo | | |
 | G | **Gate G: feature development begins** (plan section 5, "GATE G") | All | 0.5, 3.x, 6.x, 7.5 | todo | | |
-| K | Track K: real key rotation (gate only if D-1 = compromised) | Owner | 0.5 | todo | Gate before 7.2 (D-1 = exposed). Next: Claude writes the PowerShell runbook for K.1–K.2 (new key and lineage on the PC, owner present) | 2026-12-19 Claude |
+| K | Track K: real key rotation (gate only if D-1 = compromised) | Owner | 0.5 | todo | Gate before 7.2 (D-1 = exposed). Runbook ready: `docs/KEY-ROTATION-WINDOWS.md` on #33 (`400cfb0`). Next: K.1–K.2 by the owner on the PC; needs the original old keystore file | 2026-12-19 Claude |
+| K.1 | Owner (Codex may type, owner present): old keystore found and matches `6c3dd021…`; new key and lineage made; optional emulator dry run; backups (runbook steps 0–6) | Owner | 1.3 | todo | | |
+| K.3 | A-7: GitHub secrets and variables per runbook step 7; `NOVA_KEY_ROTATION=on` last, after #33 is merged | Owner | K.1, 6.x | waiting | | |
 | S | Track S: SEC-04 implementation (needs D-4) | Claude/Codex | D-4 | waiting | | |
 
 ---
