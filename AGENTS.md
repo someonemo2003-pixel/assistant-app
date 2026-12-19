@@ -18,6 +18,8 @@ Full handover docs: `docs/HANDOVER.md` (architecture, setup, security, design sy
 ## Extension points
 - **New tool** → implement `tools/Tool` in one file, then add it to the list in `AppGraph` (`AssistantApp.kt`).
   Set `requiresConfirmation = true` for anything that sends, deletes, pays or posts.
+  For a message to a person also set `isSend = true`: then the "ask before sending" switch may skip the question.
+  Every other confirmed tool is always asked about (`Tool.askFirst`).
 - **New provider kind** → implement `ai/LlmProvider`, add a `ProviderType` and a branch in `ProviderFactory`.
   Any OpenAI-compatible service needs no code: add it from the Settings screen (or a preset in `ProviderPresets`).
 - **Memory backend** → implement `memory/MemoryStore` (e.g. on-device embeddings) and swap it in `AppGraph`.
