@@ -269,7 +269,8 @@ class ModuleHost(
                 when {
                     t == null -> "{\"error\":\"no tool $tool\"}"
                     !m.mayUseTool(tool) -> deny("the tool $tool")
-                    t.requiresConfirmation -> deny("$tool here (it needs the user's OK; ask Nova to do it instead)")
+                    t.requiresConfirmation || t.needsConfirmation(a.optJSONObject("args") ?: JSONObject(), toolContext) ->
+                        deny("$tool here (it needs the user's OK; ask Nova to do it instead)")
                     t.permissions.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } ->
                         "{\"error\":" + ModuleScript.quote("Nova doesn't have the Android permission for $tool yet.") + "}"
                     else -> ModuleScript.quote(runBlocking { withTimeout(30_000) { t.execute(a.optJSONObject("args") ?: JSONObject(), toolContext) } })

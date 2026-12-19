@@ -104,6 +104,7 @@ class SendWhatsAppTool : com.myassistant.app.tools.Tool {
         required = listOf("to", "message"),
     )
     override val requiresConfirmation = true
+    override val isSend = true
     override fun describe(args: org.json.JSONObject) =
         "واتساب لـ ${args.optString("to")}: \"${args.optString("message").take(80)}\""
 
