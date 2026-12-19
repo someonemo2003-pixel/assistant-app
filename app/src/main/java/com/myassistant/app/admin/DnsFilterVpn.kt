@@ -4,6 +4,7 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -34,7 +35,7 @@ class DnsFilterVpn : VpnService() {
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("dns_vpn", Context.MODE_PRIVATE)
 
         /** True when the phone-wide family DNS (Private DNS) is set: then this VPN must NOT run (with both, every lookup failed). */
-        fun phoneWideDnsOn(ctx: Context): Boolean = runCatching {
+        fun phoneWideDnsOn(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 29 && runCatching {
             val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
             val a = DeviceOwner.admin(ctx)
             dpm.getGlobalPrivateDnsMode(a) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME && dpm.getGlobalPrivateDnsHost(a) == ProtectionLock.DNS_HOST
@@ -78,7 +79,9 @@ class DnsFilterVpn : VpnService() {
     private val writeLock = Any()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "stop" || phoneWideDnsOn(this)) { stopAll(); return START_NOT_STICKY }
+        if (intent?.action == "stop" || phoneWideDnsOn(this) ||
+            !com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.VPN)
+        ) { stopAll(); return START_NOT_STICKY }
         if (tun == null) start()
         return START_STICKY
     }

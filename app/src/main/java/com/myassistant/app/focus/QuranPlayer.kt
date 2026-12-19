@@ -1,14 +1,18 @@
 package com.myassistant.app.focus
 
+import android.Manifest
 import android.content.ContentUris
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.ContextCompat
 
 /**
  * Nova's own little Quran player, so the strict mode can keep the recitation going without allowing a music app.
@@ -100,7 +104,12 @@ object QuranPlayer {
     @Suppress("DEPRECATION")
     fun turnOnBluetooth(ctx: Context): Boolean = runCatching {
         val a = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter ?: return false
-        a.isEnabled || a.enable()
+        // Without BLUETOOTH_CONNECT (Android 12+) enable() throws, which used to end here as false anyway.
+        a.isEnabled || (
+            (Build.VERSION.SDK_INT < 31 ||
+                ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) &&
+                a.enable()
+            )
     }.getOrDefault(false)
 
     fun next(ctx: Context) { if (tracks.isNotEmpty()) play(ctx, (index + 1) % tracks.size) }

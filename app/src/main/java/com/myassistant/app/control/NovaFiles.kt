@@ -20,15 +20,15 @@ object NovaFiles {
         val r = ctx.contentResolver
         runCatching {
             r.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, "Download/Nova/"))
+                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, com.myassistant.app.core.DevIsolation.downloadsPath))
         }
         val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, "Download/Nova/")
+            put(MediaStore.Downloads.RELATIVE_PATH, com.myassistant.app.core.DevIsolation.downloadsPath)
         }) ?: error("couldn't write to Downloads")
         r.openOutputStream(uri)?.use { it.write(bytes) }
-        return "Download/Nova/$name"
+        return com.myassistant.app.core.DevIsolation.downloadsPath + name
     }
 
     fun stamp(): String = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())

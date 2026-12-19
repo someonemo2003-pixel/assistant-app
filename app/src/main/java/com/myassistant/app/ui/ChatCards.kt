@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -20,25 +21,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.PictureAsPdf
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
 import androidx.compose.ui.text.withStyle
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -58,23 +40,22 @@ import java.io.File
 /** Nova asks before it does something: a card in the chat (like Claude's), not a pop-up. */
 @Composable
 fun ConfirmCard(text: String, onAnswer: (Boolean) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-            .padding(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.VerifiedUser, null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(22.dp))
-            Spacer(Modifier.size(8.dp))
-            Text("نوفا محتاج إذنك", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        }
-        Box(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(top = 8.dp)) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            Button(onClick = { onAnswer(true) }, modifier = Modifier.weight(1f)) { Text("اسمح") }
-            OutlinedButton(onClick = { onAnswer(false) }, modifier = Modifier.weight(1f)) { Text("لأ") }
+    LunarCard(Modifier.fillMaxWidth(), tone = CardTone.Accent, shape = Lunar.shapes.panel) {
+        Column(Modifier.padding(18.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconWell(size = 34.dp, color = Lunar.colors.novaDeep.copy(alpha = 0.28f)) {
+                    Icon(NovaIcons.ShieldCheck, null, tint = Lunar.colors.nova, modifier = Modifier.size(19.dp))
+                }
+                Spacer(Modifier.size(12.dp))
+                Text("نوفا محتاج إذنك", style = Lunar.type.heading)
+            }
+            Box(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
+                Text(text, style = Lunar.type.bodyMid, color = Lunar.colors.textMuted)
+            }
+            Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                LunarButton(onClick = { onAnswer(true) }, modifier = Modifier.weight(1f)) { Text("اسمح") }
+                LunarButton(kind = ButtonKind.Quiet, onClick = { onAnswer(false) }, modifier = Modifier.weight(1f)) { Text("لأ") }
+            }
         }
     }
 }
@@ -82,25 +63,23 @@ fun ConfirmCard(text: String, onAnswer: (Boolean) -> Unit) {
 /** A switched-off phone permission a step needed: one tap to the permissions page. */
 @Composable
 fun PermissionCard(what: String, onOpen: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.tertiaryContainer).padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(Icons.Filled.Shield, null, tint = MaterialTheme.colorScheme.onTertiaryContainer)
-        Spacer(Modifier.size(10.dp))
-        Column(Modifier.weight(1f)) {
-            Text("صلاحية مقفولة", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onTertiaryContainer)
-            Text(what, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onTertiaryContainer, maxLines = 2)
+    LunarCard(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconWell(size = 36.dp) { Icon(NovaIcons.Lock, null, modifier = Modifier.size(19.dp)) }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("صلاحية مقفولة", style = Lunar.type.headingSmall, color = Lunar.colors.text)
+                Text(what, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted, maxLines = 2)
+            }
+            LunarButton(kind = ButtonKind.Soft, onClick = onOpen) { Text("افتحها") }
         }
-        FilledTonalButton(onClick = onOpen) { Text("افتحها") }
     }
 }
 
 private fun iconFor(name: String, mime: String) = when {
-    mime.startsWith("image/") -> Icons.Filled.Image
-    name.endsWith(".pdf", true) -> Icons.Filled.PictureAsPdf
-    else -> Icons.Filled.Description
+    mime.startsWith("image/") -> NovaIcons.Image
+    name.endsWith(".pdf", true) -> NovaIcons.Pdf
+    else -> NovaIcons.Document
 }
 
 /** A file in the chat: name, size, open and share. */
@@ -108,24 +87,24 @@ private fun iconFor(name: String, mime: String) = when {
 fun FileCard(file: File, title: String = file.name) {
     val ctx = LocalContext.current
     Row(
-        Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(Lunar.shapes.card)
+            .background(Lunar.colors.panel).border(0.8.dp, Lunar.colors.rim, Lunar.shapes.card)
             .clickable { FileActions.open(ctx, file) }
             .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+            Modifier.size(40.dp).clip(Lunar.shapes.small).background(Lunar.colors.panelTop),
             contentAlignment = Alignment.Center,
-        ) { Icon(iconFor(file.name, Attachments.guessMime(file.name)), null, tint = MaterialTheme.colorScheme.onPrimaryContainer) }
+        ) { Icon(iconFor(file.name, Attachments.guessMime(file.name)), null, tint = Lunar.colors.text) }
         Spacer(Modifier.size(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, style = Lunar.type.body, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(file.extension.uppercase().ifBlank { "FILE" } + " · " + Attachments.human(file.length()),
-                style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                style = Lunar.type.micro, color = Lunar.colors.textMuted)
         }
-        IconButton(onClick = { FileActions.open(ctx, file) }) { Icon(Icons.AutoMirrored.Filled.OpenInNew, "افتح") }
-        IconButton(onClick = { FileActions.share(ctx, file) }) { Icon(Icons.Filled.Share, "شارك", tint = MaterialTheme.colorScheme.primary) }
+        LunarIconButton(onClick = { FileActions.open(ctx, file) }) { Icon(NovaIcons.OpenOut, "افتح") }
+        LunarIconButton(onClick = { FileActions.share(ctx, file) }) { Icon(NovaIcons.Share, "شارك", tint = Lunar.colors.accent) }
     }
 }
 
@@ -147,15 +126,15 @@ fun PendingFiles(list: List<Attachment>, onRemove: (Attachment) -> Unit) {
     ) {
         list.forEach { a ->
             Row(
-                Modifier.clip(RoundedCornerShape(50)).background(MaterialTheme.colorScheme.secondaryContainer)
+                Modifier.glass(Lunar.shapes.pill)
                     .padding(start = 12.dp, end = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Icon(iconFor(a.name, a.mime), null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                Icon(iconFor(a.name, a.mime), null, modifier = Modifier.size(18.dp), tint = Lunar.colors.text)
                 Spacer(Modifier.size(6.dp))
-                Text(a.name, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 160.dp), color = MaterialTheme.colorScheme.onSecondaryContainer)
-                IconButton(onClick = { onRemove(a) }, modifier = Modifier.size(32.dp)) { Icon(Icons.Filled.Close, "شيل", modifier = Modifier.size(16.dp)) }
+                Text(a.name, style = Lunar.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 160.dp), color = Lunar.colors.text)
+                LunarIconButton(onClick = { onRemove(a) }, modifier = Modifier.size(32.dp)) { Icon(NovaIcons.Close, "شيل", modifier = Modifier.size(16.dp)) }
             }
         }
     }
@@ -165,18 +144,18 @@ fun PendingFiles(list: List<Attachment>, onRemove: (Attachment) -> Unit) {
 @Composable
 fun AnswerActions(text: String, onAgain: (() -> Unit)? = null, onReply: (() -> Unit)? = null) {
     val ctx = LocalContext.current
-    Row(Modifier.padding(top = 2.dp)) {
-        if (onReply != null) IconButton(onClick = onReply, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.AutoMirrored.Filled.Reply, "رد", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.padding(start = 8.dp)) {
+        if (onReply != null) LunarIconButton(onClick = onReply, modifier = Modifier.size(36.dp)) {
+            Icon(NovaIcons.Reply, "رد", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
-        if (onAgain != null) IconButton(onClick = onAgain, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Filled.Refresh, "رد تاني", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (onAgain != null) LunarIconButton(onClick = onAgain, modifier = Modifier.size(36.dp)) {
+            Icon(NovaIcons.Refresh, "رد تاني", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
-        IconButton(onClick = { FileActions.copy(ctx, text) }, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Filled.ContentCopy, "انسخ", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        LunarIconButton(onClick = { FileActions.copy(ctx, text) }, modifier = Modifier.size(36.dp)) {
+            Icon(NovaIcons.Copy, "انسخ", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
-        IconButton(onClick = { FileActions.shareText(ctx, text) }, modifier = Modifier.size(36.dp)) {
-            Icon(Icons.Filled.Share, "شارك", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        LunarIconButton(onClick = { FileActions.shareText(ctx, text) }, modifier = Modifier.size(36.dp)) {
+            Icon(NovaIcons.Share, "شارك", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
     }
 }
@@ -251,59 +230,59 @@ fun VideoCard(v: VideoPick, onExclude: ((VideoPick, String, Boolean) -> Unit)? =
     var excluded by androidx.compose.runtime.saveable.rememberSaveable(v.url) { androidx.compose.runtime.mutableStateOf(false) }
     var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Column(
-        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(Lunar.shapes.card)
+            .background(Lunar.colors.panel).border(0.8.dp, Lunar.colors.rim, Lunar.shapes.card)
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)).background(MaterialTheme.colorScheme.primaryContainer),
+                Modifier.size(44.dp).clip(Lunar.shapes.small).background(Lunar.colors.panelTop),
                 contentAlignment = Alignment.Center,
-            ) { Text(if (v.n > 0) v.n.toString() else "▶", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer) }
+            ) { Text(if (v.n > 0) v.n.toString() else "▶", style = Lunar.type.heading, color = Lunar.colors.text) }
             Spacer(Modifier.size(12.dp))
             Column(Modifier.weight(1f)) {
-                Text(v.title, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    color = if (excluded) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface)
+                Text(v.title, style = Lunar.type.body, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    color = if (excluded) Lunar.colors.textMuted else Lunar.colors.text)
                 Text(listOf(v.channel, v.length).filter { it.isNotBlank() }.joinToString(" · "),
-                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (v.why.isNotBlank() && !excluded) Text(v.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 2.dp))
+                    style = Lunar.type.label, color = Lunar.colors.textMuted)
+                if (v.why.isNotBlank() && !excluded) Text(v.why, style = Lunar.type.bodySmall, color = Lunar.colors.accent, modifier = Modifier.padding(top = 2.dp))
             }
-            IconButton(onClick = { FileActions.shareText(ctx, v.title + "\n" + v.url) }) { Icon(Icons.Filled.Share, "شارك", modifier = Modifier.size(20.dp)) }
+            LunarIconButton(onClick = { FileActions.shareText(ctx, v.title + "\n" + v.url) }) { Icon(NovaIcons.Share, "شارك", modifier = Modifier.size(20.dp)) }
         }
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (excluded) {
-                Text("اتستبعد — مش هيتقترح تاني", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                Text("اتستبعد — مش هيتقترح تاني", style = Lunar.type.label, color = Lunar.colors.textMuted,
                     modifier = Modifier.weight(1f).padding(start = 4.dp))
             } else {
-                Button(onClick = { FileActions.openLink(ctx, v.url) }, modifier = Modifier.weight(1f)) { Text("فتح") }
-                if (onExclude != null) OutlinedButton(onClick = { asking = true }, modifier = Modifier.weight(1f)) { Text("استبعاد") }
+                LunarButton(onClick = { FileActions.openLink(ctx, v.url) }, modifier = Modifier.weight(1f)) { Text("فتح") }
+                if (onExclude != null) LunarButton(kind = ButtonKind.Quiet, onClick = { asking = true }, modifier = Modifier.weight(1f)) { Text("استبعاد") }
             }
         }
     }
     if (asking && onExclude != null) {
         var reason by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
         var wholeChannel by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
-        androidx.compose.material3.AlertDialog(
+        LunarDialog(
             onDismissRequest = { asking = false },
             title = { Text("ليه مش عايزه؟") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(v.title, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
+                    Text(v.title, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted, maxLines = 2)
                     androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         EXCLUDE_REASONS.forEach { r ->
-                            androidx.compose.material3.FilterChip(selected = reason == r, onClick = { reason = if (reason == r) "" else r }, label = { Text(r) })
+                            LunarChip(selected = reason == r, onClick = { reason = if (reason == r) "" else r }, label = { Text(r) })
                         }
                     }
-                    androidx.compose.material3.OutlinedTextField(value = reason, onValueChange = { reason = it.take(300) },
+                    LunarField(value = reason, onValueChange = { reason = it.take(300) },
                         placeholder = { Text("أو اكتب السبب…") }, modifier = Modifier.fillMaxWidth(), maxLines = 3)
                     if (v.channel.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { wholeChannel = !wholeChannel }) {
-                        androidx.compose.material3.Checkbox(checked = wholeChannel, onCheckedChange = { wholeChannel = it })
-                        Text("ومتقترحش من «${v.channel}» تاني", style = MaterialTheme.typography.bodyMedium)
+                        LunarCheck(checked = wholeChannel, onCheckedChange = { wholeChannel = it })
+                        Text("ومتقترحش من «${v.channel}» تاني", style = Lunar.type.bodyMid)
                     }
                 }
             },
-            confirmButton = { Button(onClick = { asking = false; excluded = true; onExclude(v, reason.trim(), wholeChannel) }) { Text("استبعد") } },
-            dismissButton = { androidx.compose.material3.TextButton(onClick = { asking = false }) { Text("إلغاء") } },
+            confirmButton = { LunarButton(onClick = { asking = false; excluded = true; onExclude(v, reason.trim(), wholeChannel) }) { Text("استبعد") } },
+            dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = { asking = false }) { Text("إلغاء") } },
         )
     }
 }
@@ -344,23 +323,23 @@ fun StrictModeDialog(onDismiss: () -> Unit) {
     var custom by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
     val chosen = custom.toIntOrNull()?.takeIf { it in 1..S.MAX_MINUTES } ?: minutes
     val active = S.active(ctx)
-    androidx.compose.material3.AlertDialog(
+    LunarDialog(
         onDismissRequest = onDismiss,
-        icon = { Icon(Icons.Filled.Shield, null) },
+        icon = { Icon(NovaIcons.Shield, null) },
         title = { Text(if (active) "الوضع الحازم شغال" else "الوضع الحازم") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
                     if (active) "فاضل ${S.leftMs(ctx) / 60000 + 1} دقيقة. تقدر تزوّد الوقت، بس مينفعش تقلّله أو تلغيه."
                     else "الموبايل هيتقفل زي قفل الصلاة، ومش هيشتغل غير المكالمات والواتساب والتليجرام والقرآن وHonor Docs (والمسموح تغيّره من موديول الوضع الحازم). مينفعش يتلغي قبل ما الوقت يخلص.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = Lunar.type.bodyMid, color = Lunar.colors.textMuted,
                 )
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     S.PRESETS.forEach { (m, label) ->
-                        androidx.compose.material3.FilterChip(selected = custom.isBlank() && minutes == m, onClick = { minutes = m; custom = "" }, label = { Text(label) })
+                        LunarChip(selected = custom.isBlank() && minutes == m, onClick = { minutes = m; custom = "" }, label = { Text(label) })
                     }
                 }
-                androidx.compose.material3.OutlinedTextField(
+                LunarField(
                     value = custom, onValueChange = { custom = it.filter(Char::isDigit).take(3) },
                     label = { Text("أو عدد دقايق") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
@@ -368,9 +347,9 @@ fun StrictModeDialog(onDismiss: () -> Unit) {
             }
         },
         confirmButton = {
-            Button(onClick = { S.start(ctx, chosen); onDismiss() }) { Text((if (active) "زوّد " else "ابدأ ") + S.label(chosen)) }
+            LunarButton(onClick = { S.start(ctx, chosen); onDismiss() }) { Text((if (active) "زوّد " else "ابدأ ") + S.label(chosen)) }
         },
-        dismissButton = { androidx.compose.material3.TextButton(onClick = onDismiss) { Text("إلغاء") } },
+        dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = onDismiss) { Text("إلغاء") } },
     )
 }
 

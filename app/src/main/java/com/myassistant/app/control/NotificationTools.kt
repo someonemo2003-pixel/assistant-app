@@ -99,6 +99,7 @@ class ReplyNotificationTool : Tool {
         required = listOf("to", "message"),
     )
     override val requiresConfirmation = true
+    override val isSend = true
     override fun describe(args: JSONObject) = "رد على ${args.str("to")}: \"${args.str("message").take(80)}\""
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {

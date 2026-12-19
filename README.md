@@ -28,7 +28,27 @@
 اكتب `/modules` في الشات عشان تشوفها أو تقفلها. التفاصيل في `modules/README.md`.
 
 ## للمطوّر
-- Kotlin + Jetpack Compose، موديول واحد `app`. ملاحظات المعمارية في `AGENTS.md`.
-- `build.yml` بيبني APK موقّع ويعمل Release لما رسالة الـ commit على `main` فيها `[release vX]`.
+- Kotlin + Jetpack Compose، موديول واحد `app`. ملاحظات المعمارية في `AGENTS.md`، والتسليم الكامل في `docs/HANDOVER.md`.
+- `build.yml` بيختبر ويبني مع كل push على `main`، وبيعمل Release بس لما يتعمل tag `vX` أو رسالة الـ commit فيها `[release vX]`.
 - `modules.yml` بيوقّع القطع وينشرها على فرع `modules-dist`.
-- الاختبارات في `app/src/test` (JUnit): `./gradlew testDebugUnitTest`.
+- الاختبارات في `app/src/test` (JUnit): `gradle :app:testDebugUnitTest` (Gradle 9.9.3، مفيش wrapper في الـ repo).
+
+## Developer documentation (English)
+
+Nova is a single-module Kotlin + Jetpack Compose Android app (`com.myassistant.app`, minSdk 26, targetSdk 35,
+compileSdk 37.2, arm64 only) with its own design system, Lunar Soul, and no Material library.
+
+- [docs/HANDOVER.md](docs/HANDOVER.md): start here (status, next steps, index)
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): stack, packages, AI routing, agent, tools, memory, services
+- [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): Windows 11 setup, build, test, debug, install
+- [docs/SECURITY.md](docs/SECURITY.md): permissions and sensitive data
+- [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md): Lunar Soul and Nova Orb
+- [docs/RELEASES.md](docs/RELEASES.md): GitHub Actions and publishing
+- [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md): bugs, debt, performance
+
+Quick build (JDK 21, Gradle 9.9.3, Android SDK platform 37.2, TDLib unpacked into `app/tdlib`; details in
+DEVELOPMENT.md):
+
+```
+gradle :app:testDebugUnitTest :app:assembleDebug
+```

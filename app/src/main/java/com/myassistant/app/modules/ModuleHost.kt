@@ -269,7 +269,8 @@ class ModuleHost(
                 when {
                     t == null -> "{\"error\":\"no tool $tool\"}"
                     !m.mayUseTool(tool) -> deny("the tool $tool")
-                    t.requiresConfirmation -> deny("$tool here (it needs the user's OK; ask Nova to do it instead)")
+                    t.requiresConfirmation || t.needsConfirmation(a.optJSONObject("args") ?: JSONObject(), toolContext) ->
+                        deny("$tool here (it needs the user's OK; ask Nova to do it instead)")
                     t.permissions.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } ->
                         "{\"error\":" + ModuleScript.quote("Nova doesn't have the Android permission for $tool yet.") + "}"
                     else -> ModuleScript.quote(runBlocking { withTimeout(30_000) { t.execute(a.optJSONObject("args") ?: JSONObject(), toolContext) } })
@@ -359,7 +360,7 @@ class ModuleHost(
                 JSONObject().put("file", runCatching { com.myassistant.app.control.BrowserBridge.diagnose(context) }.getOrElse { "Error: ${it.message}" }).toString()
             "browser.code" -> if (!m.may("browser")) deny("the browser") else JSONObject()
                 .put("code", if (a.optBoolean("new")) com.myassistant.app.control.BrowserBridge.newPairCode(context) else com.myassistant.app.control.BrowserBridge.pairCode(context))
-                .put("port", com.myassistant.app.control.BrowserBridge.PORT).toString()
+                .put("port", com.myassistant.app.control.BrowserBridge.port).toString()
             "reply.log" -> if (!m.may("reply")) deny("replying") else
                 JSONArray(com.myassistant.app.control.AutoReply.log(context).takeLast(a.optInt("limit", 30).coerceIn(1, 60))).toString()
             "replies.similar" -> if (!m.may("messages")) deny("reading messages") else com.myassistant.app.control.ReplyMemory.get(context).let { mem ->

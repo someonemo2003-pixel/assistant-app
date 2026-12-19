@@ -1,5 +1,6 @@
 package com.myassistant.app.terminal
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -180,7 +181,9 @@ object Termux {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(4242, n) }
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) runCatching { NotificationManagerCompat.from(ctx).notify(4242, n) }
     }
 
     private fun clean(s: String) = s.replace(Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]"""), "").replace("\r", "").trim()

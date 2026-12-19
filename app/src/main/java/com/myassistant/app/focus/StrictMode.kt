@@ -1,5 +1,8 @@
 package com.myassistant.app.focus
 
+import com.myassistant.app.ui.lunar.*
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
@@ -22,9 +25,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -224,7 +224,7 @@ class StrictLockActivity : ComponentActivity() {
         enterLockTask()
         val ctx = this
         val apps = StrictMode.allowed(this)
-        setContent {
+        setContent { LunarTheme { androidx.compose.foundation.layout.Box { SkyBackdrop()
             var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
             LaunchedEffect(Unit) {
                 while (true) {
@@ -235,28 +235,28 @@ class StrictLockActivity : ComponentActivity() {
             }
             val left = ((StrictMode.until(ctx) - now) / 1000).coerceAtLeast(0)
             Column(
-                Modifier.fillMaxSize().background(Color(0xFF05041A)).padding(28.dp),
+                Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(28.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
             ) {
-                Text("الوضع الحازم", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                Text("الوضع الحازم", style = Lunar.type.display, color = Lunar.colors.text)
                 Spacer(Modifier.height(8.dp))
-                Text("ركّز. المسموح بس هو اللي تحت.", color = Color(0xFFC9C6EA), fontSize = 16.sp, textAlign = TextAlign.Center)
+                Text("ركّز. المسموح بس هو اللي تحت.", color = Lunar.colors.textMuted, fontSize = 16.sp, textAlign = TextAlign.Center)
                 Spacer(Modifier.height(28.dp))
                 Text(
                     if (left >= 3600) "%d:%02d:%02d".format(left / 3600, left % 3600 / 60, left % 60) else "%02d:%02d".format(left / 60, left % 60),
-                    color = Color(0xFFE9E6FF), fontSize = 54.sp, fontWeight = FontWeight.Bold,
+                    color = Lunar.colors.silver, fontSize = 56.sp, fontWeight = FontWeight.Light,
                 )
-                Text("فاضل", color = Color(0xFF8E89C9), fontSize = 14.sp)
+                Text("فاضل", color = Lunar.colors.textMuted, fontSize = 14.sp)
                 Spacer(Modifier.height(36.dp))
-                val colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF2E2A5C), contentColor = Color.White)
+                val colors = ButtonKind.Quiet
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button(onClick = { openDialer() }, colors = colors, modifier = Modifier.weight(1f).height(56.dp)) { Text("📞 مكالمة", fontSize = 16.sp) }
-                    if (apps.any { it.startsWith("com.whatsapp") }) Button(onClick = { open(listOf("com.whatsapp", "com.whatsapp.w4b")) }, colors = colors,
+                    LunarButton(onClick = { openDialer() }, kind = colors, modifier = Modifier.weight(1f).height(56.dp)) { Text("📞 مكالمة", fontSize = 16.sp) }
+                    if (apps.any { it.startsWith("com.whatsapp") }) LunarButton(onClick = { open(listOf("com.whatsapp", "com.whatsapp.w4b")) }, kind = colors,
                         modifier = Modifier.weight(1f).height(56.dp)) { Text("واتساب", fontSize = 16.sp) }
-                    if (apps.any { "telegram" in it || "challegram" in it }) Button(onClick = {
+                    if (apps.any { "telegram" in it || "challegram" in it }) LunarButton(onClick = {
                         open(listOf("org.telegram.messenger", "org.telegram.messenger.web", "org.thunderdog.challegram"))
-                    }, colors = colors, modifier = Modifier.weight(1f).height(56.dp)) { Text("تليجرام", fontSize = 16.sp) }
+                    }, kind = colors, modifier = Modifier.weight(1f).height(56.dp)) { Text("تليجرام", fontSize = 16.sp) }
                 }
                 val extra = StrictMode.extraApps(ctx).mapNotNull { p ->
                     runCatching { p to packageManager.getApplicationLabel(packageManager.getApplicationInfo(p, 0)).toString() }.getOrNull()
@@ -265,43 +265,43 @@ class StrictLockActivity : ComponentActivity() {
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         extra.take(3).forEach { (p, label) ->
-                            Button(onClick = { open(listOf(p)) }, colors = colors, modifier = Modifier.weight(1f).height(50.dp)) { Text(label, fontSize = 14.sp, maxLines = 1) }
+                            LunarButton(onClick = { open(listOf(p)) }, kind = colors, modifier = Modifier.weight(1f).height(50.dp)) { Text(label, fontSize = 14.sp, maxLines = 1) }
                         }
                     }
                 }
                 Spacer(Modifier.height(18.dp))
                 QuranCard(colors)
                 Spacer(Modifier.height(16.dp))
-                Text("مينفعش يتلغي قبل ما الوقت يخلص.", color = Color(0xFF6F6AA8), fontSize = 13.sp)
+                Text("مينفعش يتلغي قبل ما الوقت يخلص.", color = Lunar.colors.textFaint, fontSize = 13.sp)
             }
-        }
+        } } }
     }
 
     /** 🎧 The Quran mp3s, played by Nova itself (keeps going while you're in WhatsApp etc.). */
     @androidx.compose.runtime.Composable
-    private fun QuranCard(colors: androidx.compose.material3.ButtonColors) {
+    private fun QuranCard(colors: ButtonKind) {
         val ctx = this
         LaunchedEffect(Unit) { if (QuranPlayer.tracks.isEmpty()) QuranPlayer.load(ctx) }
         val tracks = QuranPlayer.tracks
         Column(
-            Modifier.fillMaxWidth().background(Color(0xFF14123A), androidx.compose.foundation.shape.RoundedCornerShape(18.dp)).padding(14.dp),
+            Modifier.fillMaxWidth().glass(Lunar.shapes.panel).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (tracks.isEmpty()) {
-                Text("🎧 القرآن", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+                Text("🎧 القرآن", color = Lunar.colors.text, fontSize = 16.sp, fontWeight = FontWeight.Bold)
                 Text("حط ملفات الـmp3 في فولدر اسمه «Quran» أو «قرآن» (في التنزيلات أو الموسيقى) وهتظهر هنا.",
-                    color = Color(0xFFA9A5D9), fontSize = 13.sp, textAlign = TextAlign.Center)
+                    color = Lunar.colors.textMuted, fontSize = 13.sp, textAlign = TextAlign.Center)
                 return@Column
             }
-            Text(QuranPlayer.current?.title ?: "🎧 القرآن — ${tracks.size} ملف", color = Color.White, fontSize = 16.sp,
+            Text(QuranPlayer.current?.title ?: "🎧 القرآن — ${tracks.size} ملف", color = Lunar.colors.text, fontSize = 16.sp,
                 fontWeight = FontWeight.Medium, maxLines = 1, textAlign = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { QuranPlayer.prev(ctx) }, colors = colors, modifier = Modifier.height(48.dp)) { Text("⏮", fontSize = 18.sp) }
-                Button(onClick = { QuranPlayer.toggle(ctx) }, colors = colors, modifier = Modifier.height(48.dp).weight(1f)) {
+                LunarButton(onClick = { QuranPlayer.prev(ctx) }, kind = colors, modifier = Modifier.height(48.dp)) { Text("⏮", fontSize = 18.sp) }
+                LunarButton(onClick = { QuranPlayer.toggle(ctx) }, kind = colors, modifier = Modifier.height(48.dp).weight(1f)) {
                     Text(if (QuranPlayer.playing) "⏸ وقّف" else "▶ شغّل", fontSize = 16.sp)
                 }
-                Button(onClick = { QuranPlayer.next(ctx) }, colors = colors, modifier = Modifier.height(48.dp)) { Text("⏭", fontSize = 18.sp) }
+                LunarButton(onClick = { QuranPlayer.next(ctx) }, kind = colors, modifier = Modifier.height(48.dp)) { Text("⏭", fontSize = 18.sp) }
             }
             // 🎧 Bluetooth: where the sound goes, and a button to turn Bluetooth on (Quick Settings is off in the lock).
             var btTick by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
@@ -310,14 +310,14 @@ class StrictLockActivity : ComponentActivity() {
             }
             Spacer(Modifier.height(8.dp))
             val hs = QuranPlayer.headset
-            if (hs != null) Text("🎧 شغال على $hs", color = Color(0xFF8FE3B0), fontSize = 13.sp)
+            if (hs != null) Text("🎧 شغال على $hs", color = Lunar.colors.success, fontSize = 13.sp)
             else Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("🔊 من سماعة الموبايل", color = Color(0xFFA9A5D9), fontSize = 13.sp)
+                Text("🔊 من سماعة الموبايل", color = Lunar.colors.textMuted, fontSize = 13.sp)
                 Spacer(Modifier.width(8.dp))
-                androidx.compose.material3.TextButton(onClick = {
+                LunarButton(kind = ButtonKind.Ghost, onClick = {
                     val ok = QuranPlayer.turnOnBluetooth(ctx); btTick++
                     android.widget.Toast.makeText(ctx, if (ok) "البلوتوث اشتغل — شغّل السماعة وهتتوصل لوحدها" else "مقدرتش أشغّل البلوتوث", android.widget.Toast.LENGTH_SHORT).show()
-                }) { Text(if (QuranPlayer.bluetoothOn(ctx)) "مستني السماعة…" else "شغّل البلوتوث", color = Color(0xFFE9E6FF), fontSize = 13.sp) }
+                }) { Text(if (QuranPlayer.bluetoothOn(ctx)) "مستني السماعة…" else "شغّل البلوتوث", color = Lunar.colors.accent, fontSize = 13.sp) }
             }
         }
     }

@@ -31,6 +31,11 @@ interface Tool {
     val parameters: JSONObject
     /** If true, the user must approve before it runs (sending, deleting, paying...). */
     val requiresConfirmation: Boolean get() = false
+    /**
+     * A message to someone (WhatsApp, email, a reply). For these alone the "ask before sending" switch decides:
+     * off = send without asking. Every other tool that needs approval is asked about whatever that switch says.
+     */
+    val isSend: Boolean get() = false
     /** If true, the fast brain may learn phrases that trigger this tool and replay them offline. */
     val learnable: Boolean get() = false
     /** Works quietly: no step shown in the chat and no status line naming it (the user only sees the answer). */
@@ -40,6 +45,16 @@ interface Tool {
 
     /** Whether this particular call needs the user's OK (defaults to [requiresConfirmation]). */
     fun needsConfirmation(args: JSONObject, ctx: ToolContext): Boolean = requiresConfirmation
+
+    companion object {
+        /**
+         * Whether to ask the user before running a call. [perCall] is [needsConfirmation] for these args. The "ask before
+         * sending" switch ([confirmSends]) only skips the question for [isSend] tools; [groupApproved] = the user already
+         * said yes to this tool's group in this request.
+         */
+        fun askFirst(perCall: Boolean, isSend: Boolean, confirmSends: Boolean, groupApproved: Boolean): Boolean =
+            perCall && !(isSend && !confirmSends) && !groupApproved
+    }
 
     /** Android permissions this tool needs (checked before running). */
     val permissions: List<String> get() = emptyList()

@@ -59,17 +59,17 @@ object EdgeExtension {
                 }
             }
         }.toByteArray()
-        require(Build.VERSION.SDK_INT >= 29) { "needs Android 10+" }
+        if (Build.VERSION.SDK_INT < 29) throw IllegalArgumentException("needs Android 10+")
         val r = ctx.contentResolver
         // Replace an earlier copy of ours with the same name (otherwise Android makes "name (1).zip").
         runCatching {
             r.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, "Download/Nova/"))
+                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, com.myassistant.app.core.DevIsolation.downloadsPath))
         }
         val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-            put(MediaStore.Downloads.RELATIVE_PATH, "Download/Nova/")
+            put(MediaStore.Downloads.RELATIVE_PATH, com.myassistant.app.core.DevIsolation.downloadsPath)
         }) ?: error("couldn't write to Downloads")
         r.openOutputStream(uri)?.use { it.write(bytes) }
         return name

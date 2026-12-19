@@ -22,11 +22,16 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.ifBlank { null } ?: "0.1.$buildNumber"
+        // "Nova Dev" (the dev build type below) turns these on/rename it; release and debug keep them as they were.
+        buildConfigField("boolean", "DEV", "false")
+        buildConfigField("String", "DEV_OPT_INS", "\"\"")
+        manifestPlaceholders["appLabel"] = "Nova"
         // Honor 400 and almost all modern phones are 64-bit ARM; keeps the APK small.
         ndk { abiFilters += listOf("arm64-v8a") }
-        // Nova's own Telegram app id (my.telegram.org, Mohamed's), or the repo's secrets if set; 0 → the user types their own.
-        buildConfigField("int", "TG_API_ID", (System.getenv("TG_API_ID")?.toIntOrNull() ?: 31484296).toString())
-        buildConfigField("String", "TG_API_HASH", "\"" + (System.getenv("TG_API_HASH")?.ifBlank { null } ?: "ac31ba4b844c5ea1e6b02c047344ef12") + "\"")
+        // Nova's Telegram app id (my.telegram.org) comes only from the environment: CI passes the repo's TG_API_ID and
+        // TG_API_HASH secrets. Unset (e.g. a local build) → 0 and "", and the Telegram shield asks for the user's own id.
+        buildConfigField("int", "TG_API_ID", (System.getenv("TG_API_ID")?.toIntOrNull() ?: 0).toString())
+        buildConfigField("String", "TG_API_HASH", "\"" + (System.getenv("TG_API_HASH")?.ifBlank { null } ?: "") + "\"")
     }
 
     // One fixed key so every new APK installs as an update (your memory and settings are kept).
@@ -54,6 +59,21 @@ android {
         }
         debug {
             if (stable) signingConfig = signingConfigs.getByName("stable")
+        }
+        // Nova Dev: installs NEXT TO the real Nova (own package com.myassistant.app.dev, own data), signed with the
+        // debug key, never updates itself and never acts as device owner. For trying changes on the owner's phone
+        // without touching the installed Nova. Build: gradle :app:assembleDev (docs/NOVA-DEV.md).
+        create("dev") {
+            initWith(getByName("debug"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            signingConfig = signingConfigs.getByName("debug")
+            buildConfigField("boolean", "DEV", "true")
+            // Integrations Nova Dev may use (core/DevIsolation.kt): -PnovaDevOptIns=browser,vpn,autoreply,telegram,background
+            val optIns = (project.findProperty("novaDevOptIns") as String?).orEmpty().replace("\"", "")
+            buildConfigField("String", "DEV_OPT_INS", "\"$optIns\"")
+            manifestPlaceholders["appLabel"] = "Nova Dev"
+            matchingFallbacks += listOf("debug")
         }
     }
 
@@ -94,14 +114,10 @@ dependencies {
     implementation(composeBom)
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
-    implementation("androidx.compose.material3:material3")
-    implementation("androidx.compose.material:material-icons-core")
-    implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.compose.animation:animation")
+    implementation("androidx.compose.foundation:foundation")
     // Real glass blur behind the top bar and the input bar.
     implementation("dev.chrisbanes.haze:haze:1.3.1")
-    // Smooth ready-made animations (res/raw/*.json).
-    implementation("com.airbnb.android:lottie-compose:6.6.2")
 
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.activity:activity-compose:1.9.3")

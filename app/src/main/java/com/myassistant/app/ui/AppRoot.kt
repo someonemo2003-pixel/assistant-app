@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -11,10 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.myassistant.app.ui.theme.AppBackdrop
@@ -59,7 +57,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
 
     // In the chat the question is a card; elsewhere (rare) a dialog.
     vm.confirmRequest?.takeIf { vm.screen != Screen.Chat }?.let { req ->
-        AlertDialog(
+        LunarDialog(
             onDismissRequest = { req.answer(false) },
             title = { Text("موافقة مطلوبة") },
             text = {
@@ -67,8 +65,8 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                     androidx.compose.ui.Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 ) { Text("المساعد عايز ينفّذ: ${req.text}") }
             },
-            confirmButton = { TextButton(onClick = { req.answer(true) }) { Text("نفّذ") } },
-            dismissButton = { TextButton(onClick = { req.answer(false) }) { Text("لا") } },
+            confirmButton = { LunarButton(kind = ButtonKind.Ghost, onClick = { req.answer(true) }) { Text("نفّذ") } },
+            dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = { req.answer(false) }) { Text("لا") } },
         )
     }
 }

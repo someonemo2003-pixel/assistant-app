@@ -103,6 +103,10 @@ class RunRecipeTool : Tool {
     override val description = "Replay a saved sequence of screen steps (used by learned shortcuts)."
     override val parameters = Schema.obj("steps" to Schema.string("JSON array of steps"), required = listOf("steps"))
     override val learnable = true
+    // Screen control like the other screen tools: asked about when "ask before controlling the screen" is on (one OK
+    // covers the request). The offline replay of a shortcut the user taught doesn't go through this.
+    override val group = "screen"
+    override fun needsConfirmation(args: JSONObject, ctx: ToolContext) = ctx.settings.askBeforeScreen.value
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val s = ScreenService.current ?: return SCREEN_OFF
