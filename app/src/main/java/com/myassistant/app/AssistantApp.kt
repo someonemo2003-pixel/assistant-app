@@ -174,35 +174,38 @@ class AppGraph(context: Context) {
             appContext.deleteDatabase("expenses.db")
             if (android.os.Build.VERSION.SDK_INT >= 24) appContext.deleteSharedPreferences("expenses")
         }
+        // Nova Dev: jobs that act on the phone (alarms, locks, tracking, reports, policies) stay off unless opted in,
+        // so they don't double up with the real Nova's. Always true in Nova itself (core/DevIsolation.kt).
+        val phoneJobs = com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.BACKGROUND)
         runCatching { com.myassistant.app.update.Reporter.prune(appContext) }
-        runCatching { com.myassistant.app.focus.WeeklyReport.schedule(appContext); com.myassistant.app.focus.WeeklyReport.roll(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.focus.WeeklyReport.schedule(appContext); com.myassistant.app.focus.WeeklyReport.roll(appContext) }
         if (com.myassistant.app.telegram.TgShield.linked(appContext)) runCatching {
             com.myassistant.app.telegram.TgShield.start(appContext)
             com.myassistant.app.telegram.TgShieldWorker.schedule(appContext)
         }
         runCatching { com.myassistant.app.admin.DeviceOwner.watchInstalls(appContext) }
-        runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }.reportTo(appContext, "رجوع الحماية بعد البنك فشل")
-        runCatching { com.myassistant.app.admin.BankPause.keepOn(appContext) }.reportTo(appContext, "تشغيل خدمة الوصول فشل")
-        runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
-        runCatching { com.myassistant.app.mail.NovaReport.schedule(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.admin.BankPause.recover(appContext) }.reportTo(appContext, "رجوع الحماية بعد البنك فشل")
+        if (phoneJobs) runCatching { com.myassistant.app.admin.BankPause.keepOn(appContext) }.reportTo(appContext, "تشغيل خدمة الوصول فشل")
+        if (phoneJobs) runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.mail.NovaReport.schedule(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.seedDefaults(appContext) }
         runCatching { com.myassistant.app.admin.DeviceOwner.protectSelf(appContext); com.myassistant.app.admin.DeviceOwner.enforce(appContext) }
-        runCatching { com.myassistant.app.focus.Focus.apply(appContext) }
-        runCatching { com.myassistant.app.places.PlaceTracker.start(appContext) }
-        runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(appContext) }
-        runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.focus.Focus.apply(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.places.PlaceTracker.start(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(appContext) }
         // Browser rules (no InPrivate, no new profiles) and only Edge Canary, every time Nova starts.
-        com.myassistant.app.core.Background.run(appContext, "تطبيق قواعد الموبايل عند التشغيل") {
+        if (phoneJobs) com.myassistant.app.core.Background.run(appContext, "تطبيق قواعد الموبايل عند التشغيل") {
             runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }.onFailure { com.myassistant.app.update.Reporter.report(appContext, "قواعد المتصفح ما اتطبقتش", it) }
             com.myassistant.app.admin.DeviceOwner.enforce(appContext)
         }
-        runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
         runCatching { modules.reload() }
         runCatching { com.myassistant.app.modules.ModuleUpdater.schedule(appContext) }
         appScope.launch { runCatching { moduleUpdater.check() } }
-        runCatching { com.myassistant.app.proactive.Proactive.schedule(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.proactive.Proactive.schedule(appContext) }
         runCatching { com.myassistant.app.update.Updater.schedule(appContext) }
-        runCatching { com.myassistant.app.health.Health.schedule(appContext) }
+        if (phoneJobs) runCatching { com.myassistant.app.health.Health.schedule(appContext) }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.myassistant.app.reminders.ReminderScheduler.rescheduleAll(appContext) }
         }
