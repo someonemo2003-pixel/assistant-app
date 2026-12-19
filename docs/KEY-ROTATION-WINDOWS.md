@@ -18,10 +18,18 @@ Nothing reaches users until a release is published (plan step 7.2), and PR #33 m
 
 - **The old (current) keystore file is required.** The lineage must be signed by the old key, and GitHub secrets
   can't be read back.
-  - Find the original `.jks`/`.keystore` that `SIGNING_KEYSTORE_BASE64` was made from, plus its store password,
-    key alias and key password.
-  - If you can't find it, **stop here** and tell Claude. There is another way (making the lineage inside a GitHub
-    Actions run), but it needs a separate, reviewed workflow.
+  - The file is still in this repo's history: commit `0cace91` has `app/signing/assistant.keystore`.
+  - Its alias and passwords are written in `app/build.gradle.kts` at the same commit (`keyAlias`, `storePassword`,
+    `keyPassword`). Read them on your screen only, from any clone of the repo:
+    ```powershell
+    New-Item -ItemType Directory -Force C:\nova-keys | Out-Null
+    cd <your repo folder>
+    git fetch origin
+    cmd /c "git show 0cace91:app/signing/assistant.keystore > C:\nova-keys\old.keystore"   # cmd keeps the bytes intact; PowerShell's > would corrupt the file
+    git show 0cace91:app/build.gradle.kts | Select-String 'keyAlias|storePassword|keyPassword'
+    ```
+  - This is also why the key counts as exposed: the file and its passwords are public in the history.
+  - Step 2 below checks the file against the v7.7.31 certificate.
 - **Work folder:** `C:\nova-keys`. It's outside the repo and outside OneDrive, so nothing syncs or gets committed.
 - **Tools:**
   - `keytool`, from JDK 21 (after step 1.3, `java -version` shows 21).
@@ -33,7 +41,6 @@ cd C:\nova-keys
 $bt = "$env:LOCALAPPDATA\Android\Sdk\build-tools\37.0.0"   # change if your SDK is elsewhere
 & "$bt\apksigner.bat" version                              # prints 0.9 or similar
 keytool -help 2>&1 | Select-Object -First 1
-Copy-Item "<path to the old keystore>" C:\nova-keys\old.keystore
 ```
 
 ## 1. Passwords into this window only
