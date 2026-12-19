@@ -1,7 +1,6 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -47,7 +46,15 @@ internal fun Bubble(text: String, mine: Boolean, footer: String? = null, thinkin
         )
         val frame = if (mine) {
             Modifier.widthIn(max = 320.dp).clip(shape)
-                .background(Brush.verticalGradient(listOf(Color(0xFF30435D), Lunar.colors.bubble)), shape)
+                .background(Brush.linearGradient(listOf(Color(0xD6344762), Color(0xC4213048))), shape)
+                .drawBehind {
+                    // Light catching the bubble's top edge, as on a pane of glass.
+                    drawLine(
+                        Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent)),
+                        androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0.8.dp.toPx()),
+                        androidx.compose.ui.geometry.Offset(size.width * 0.88f, 0.8.dp.toPx()), 1.dp.toPx(),
+                    )
+                }
                 .border(0.8.dp, Lunar.colors.rim, shape)
                 .padding(horizontal = 16.dp, vertical = 11.dp)
         } else {
@@ -105,17 +112,24 @@ internal fun Bubble(text: String, mine: Boolean, footer: String? = null, thinkin
     }
 }
 
-/** Nova's voice: a small crescent at the first line and a lavender thread that fades down the start side. */
+/** Nova's voice: a small still moon at the first line and a faint lavender thread that fades down the start side. */
 internal fun Modifier.novaVoice(): Modifier = this.drawBehind {
     val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
     val r = 5.dp.toPx()
     val cx = if (rtl) size.width - r - 1.dp.toPx() else r + 1.dp.toPx()
     val cy = 13.dp.toPx()
-    drawCrescent(Lunar.colors.nova, androidx.compose.ui.geometry.Offset(cx, cy), r,
-        shadow = androidx.compose.ui.geometry.Offset((if (rtl) -1 else 1) * r * 0.55f, -r * 0.3f), shadowScale = 0.86f)
+    val c = androidx.compose.ui.geometry.Offset(cx, cy)
+    drawCircle(Brush.radialGradient(listOf(Lunar.colors.nova.copy(alpha = 0.35f), Color.Transparent), c, r * 2.6f), r * 2.6f, c)
+    drawCircle(
+        Brush.radialGradient(
+            0f to Color(0xFFF3F6F9), 0.45f to Color(0xFFA8B4C4), 1f to Color(0xFF3D4D63),
+            center = c + androidx.compose.ui.geometry.Offset(-r * 0.35f, -r * 0.4f), radius = r * 1.5f,
+        ),
+        r, c,
+    )
     if (size.height > 34.dp.toPx()) drawLine(
-        Brush.verticalGradient(listOf(Lunar.colors.novaDeep.copy(alpha = 0.45f), Color.Transparent), startY = cy + r * 2, endY = size.height),
-        androidx.compose.ui.geometry.Offset(cx, cy + r * 2.2f), androidx.compose.ui.geometry.Offset(cx, size.height - 4.dp.toPx()),
+        Brush.verticalGradient(listOf(Lunar.colors.novaDeep.copy(alpha = 0.35f), Color.Transparent), startY = cy + r * 2, endY = size.height),
+        androidx.compose.ui.geometry.Offset(cx, cy + r * 2.4f), androidx.compose.ui.geometry.Offset(cx, size.height - 4.dp.toPx()),
         strokeWidth = 1.dp.toPx(),
     )
 }
@@ -208,26 +222,8 @@ internal fun WorkingLine() {
     }
 }
 
-/** Nova thinking: three small moons that wax and wane in turn. */
+/** Nova thinking: its orb, with the companion moon circling steadily. */
 @Composable
 internal fun TypingIndicator() {
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "moons")
-    val phase by t.animateFloat(
-        0f, 3f,
-        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1800, easing = androidx.compose.animation.core.LinearEasing)),
-        label = "phase",
-    )
-    androidx.compose.foundation.Canvas(Modifier.size(width = 44.dp, height = 18.dp)) {
-        val r = 4.dp.toPx()
-        val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
-        for (i in 0 until 3) {
-            // 0 → 1 → 0 over this moon's share of the cycle.
-            val d = ((phase - i + 3f) % 3f)
-            val lit = if (d < 1f) kotlin.math.sin(d * Math.PI).toFloat() else 0f
-            val x = r + i * (size.width - 2 * r) / 2f
-            val c = androidx.compose.ui.geometry.Offset(if (ltr) x else size.width - x, size.height / 2 - lit * 2.dp.toPx())
-            drawCrescent(Lunar.colors.silver.copy(alpha = 0.3f + 0.65f * lit), c, r,
-                shadow = androidx.compose.ui.geometry.Offset(r * (0.45f + 1.4f * lit), -r * 0.2f), shadowScale = 0.9f)
-        }
-    }
+    NovaOrb(Modifier.padding(horizontal = 7.dp, vertical = 4.dp), state = OrbState.Thinking, size = 18.dp)
 }

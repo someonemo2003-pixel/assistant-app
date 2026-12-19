@@ -58,6 +58,7 @@ fun ChatScreen(vm: AppViewModel) {
     LaunchedEffect(vm.draft) { vm.draft?.let { input = it; vm.draft = null } }
     val listen by vm.listener.state.collectAsState()
     val speaking by vm.speaker.speaking.collectAsState()
+    val beat by vm.speaker.beat.collectAsState()
     val context = androidx.compose.ui.platform.LocalContext.current
     val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
@@ -123,14 +124,16 @@ fun ChatScreen(vm: AppViewModel) {
                         Modifier.clip(Lunar.shapes.small).clickable { pickerOpen = true }.padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
-                            Modifier.size(34.dp).clip(CircleShape)
-                                .background(Brush.linearGradient(listOf(Lunar.colors.panelTop, Lunar.colors.panel)))
-                                .border(0.8.dp, Lunar.colors.rimStrong, CircleShape),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(NovaIcons.Moon, null, tint = if (readyCount == 0) Lunar.colors.danger else Lunar.colors.silver,
-                                modifier = Modifier.size(17.dp))
+                        Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                            NovaOrb(
+                                state = when {
+                                    listen.listening -> OrbState.Listening
+                                    speaking -> OrbState.Speaking
+                                    vm.busy -> OrbState.Thinking
+                                    else -> OrbState.Idle
+                                },
+                                size = 30.dp, level = { listen.level }, beat = beat, dim = readyCount == 0,
+                            )
                         }
                         Spacer(Modifier.size(10.dp))
                         Column {
@@ -183,6 +186,7 @@ fun ChatScreen(vm: AppViewModel) {
                 speaking = speaking,
                 voiceMode = vm.voiceMode,
                 onStop = { vm.stopVoice() },
+                beat = beat,
             )
             InputBar(
                 value = input,

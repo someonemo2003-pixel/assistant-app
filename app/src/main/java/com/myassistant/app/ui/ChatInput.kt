@@ -296,6 +296,7 @@ internal fun VoiceBar(
     speaking: Boolean,
     voiceMode: Boolean,
     onStop: () -> Unit,
+    beat: Int = 0,
 ) {
     androidx.compose.animation.AnimatedVisibility(
         visible = listening || speaking,
@@ -311,7 +312,7 @@ internal fun VoiceBar(
                 .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            VoiceHalo(listening = listening, level = level, onStop = onStop)
+            VoiceHalo(listening = listening, level = level, beat = beat, onStop = onStop)
             Spacer(Modifier.size(14.dp))
             Column(Modifier.weight(1f)) {
                 Text(
@@ -329,37 +330,22 @@ internal fun VoiceBar(
     }
 }
 
-/** A small moon with rings: they swell with your voice level, or breathe on their own while Nova speaks. */
+/** Nova's orb in the voice panel: its light follows your voice while it listens, and pulses with each word it speaks. */
 @Composable
-private fun VoiceHalo(listening: Boolean, level: Float, onStop: () -> Unit) {
-    val voice by androidx.compose.animation.core.animateFloatAsState(
-        if (listening) level else 0f, androidx.compose.animation.core.spring(dampingRatio = 0.6f, stiffness = 300f), label = "level",
-    )
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "halo")
-    val breath by t.animateFloat(
-        0f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(1600, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "breath",
-    )
-    val swell = if (listening) voice else breath * 0.55f
-    val ring = if (listening) Lunar.colors.accent else Lunar.colors.nova
-    androidx.compose.foundation.Canvas(
+private fun VoiceHalo(listening: Boolean, level: Float, beat: Int, onStop: () -> Unit) {
+    val currentLevel by androidx.compose.runtime.rememberUpdatedState(level)
+    Box(
         Modifier.size(56.dp).clip(CircleShape).clickable(onClick = onStop),
+        contentAlignment = Alignment.Center,
     ) {
-        val core = size.minDimension * 0.22f
-        for (i in 3 downTo 1) {
-            val r = core + (size.minDimension / 2 - core) * (i / 3f) * (0.55f + 0.45f * swell)
-            drawCircle(ring.copy(alpha = 0.07f + 0.05f * (3 - i) + 0.12f * swell), r)
-        }
-        drawCrescent(Lunar.colors.silver, center, core,
-            shadow = androidx.compose.ui.geometry.Offset(core * (0.55f + 1.6f * swell), -core * 0.2f), shadowScale = 0.9f)
+        NovaOrb(
+            state = if (listening) OrbState.Listening else OrbState.Speaking,
+            size = 30.dp, level = { currentLevel }, beat = beat,
+        )
     }
 }
 
-/** Empty chat: Nova's moon, softly lit from one side with a slow sweep of light, and a first question. */
+/** Empty chat: Nova's orb floating in the sky, and a first question. */
 @Composable
 internal fun EmptyState(
     modifier: Modifier,
@@ -367,49 +353,13 @@ internal fun EmptyState(
     needsKey: Boolean,
     openSettings: () -> Unit,
 ) {
-    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "empty")
-    val glow by t.animateFloat(
-        0f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(if (active) 1400 else 4200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "glow",
-    )
-    val float by t.animateFloat(
-        -1f, 1f,
-        androidx.compose.animation.core.infiniteRepeatable(
-            androidx.compose.animation.core.tween(5200, easing = androidx.compose.animation.core.FastOutSlowInEasing),
-            androidx.compose.animation.core.RepeatMode.Reverse,
-        ),
-        label = "float",
-    )
     Column(
         modifier.fillMaxSize().padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        androidx.compose.foundation.Canvas(
-            Modifier.size(150.dp).graphicsLayer { translationY = float * 5.dp.toPx() },
-        ) {
-            val r = size.minDimension * 0.30f
-            drawCircle(
-                androidx.compose.ui.graphics.Brush.radialGradient(
-                    listOf(Lunar.colors.silver.copy(alpha = 0.10f + 0.08f * glow), Color.Transparent),
-                    center, size.minDimension / 2,
-                ),
-            )
-            // The moon, lit from the upper side, with a shadow that turns it into a crescent.
-            drawCrescent(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(Color(0xFFE6ECF2), Lunar.colors.silver, Lunar.colors.mist),
-                    start = center.copy(x = center.x - r, y = center.y - r), end = center.copy(x = center.x + r, y = center.y + r),
-                ),
-                center, r,
-                shadow = androidx.compose.ui.geometry.Offset(r * 0.46f * (if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl) -1 else 1), -r * 0.16f),
-            )
-            // The unlit part still faintly visible, as on a real crescent night.
-            drawCircle(Lunar.colors.silver.copy(alpha = 0.05f), r)
+        Box(Modifier.size(170.dp), contentAlignment = Alignment.Center) {
+            NovaOrb(state = if (active) OrbState.Thinking else OrbState.Idle, size = 84.dp)
         }
         Spacer(Modifier.height(12.dp))
         Text(
