@@ -169,13 +169,15 @@ fun LunarCard(
         CardTone.Danger -> Lunar.colors.dangerDeep
         CardTone.Success -> Lunar.colors.successDeep
     }
-    val edge = when (tone) {
-        CardTone.Accent -> Lunar.colors.novaDeep.copy(alpha = 0.55f)
-        CardTone.Danger -> Lunar.colors.danger.copy(alpha = 0.30f)
-        CardTone.Success -> Lunar.colors.success.copy(alpha = 0.22f)
-        else -> Lunar.colors.rim
+    val edge: Brush = when (tone) {
+        CardTone.Danger -> androidx.compose.ui.graphics.SolidColor(Lunar.colors.danger.copy(alpha = 0.30f))
+        CardTone.Success -> androidx.compose.ui.graphics.SolidColor(Lunar.colors.success.copy(alpha = 0.22f))
+        else -> Lunar.brush.cardRim
     }
-    var m = modifier.clip(shape).background(fill).border(0.8.dp, edge, shape)
+    // A card catches the moonlight: brighter at its upper edge, a shade deeper toward the bottom.
+    var m = modifier.clip(shape).background(fill)
+        .drawBehind { drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.025f), 1f to Color.Black.copy(alpha = 0.10f))) }
+        .border(0.8.dp, edge, shape)
     if (onClick != null) m = m.clickable(onClick = onClick)
     Column(m) {
         CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) { content() }
@@ -185,7 +187,12 @@ fun LunarCard(
 /** A small round well for a leading icon in a row or card. */
 @Composable
 fun IconWell(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = Lunar.colors.panelTop, content: @Composable () -> Unit) {
-    Box(modifier.size(size).clip(Lunar.shapes.small).background(color), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.size(size).clip(Lunar.shapes.small).background(color)
+            .background(Brush.radialGradient(listOf(Lunar.colors.silver.copy(alpha = 0.12f), Color.Transparent)))
+            .border(0.8.dp, Lunar.brush.rim, Lunar.shapes.small),
+        contentAlignment = Alignment.Center,
+    ) {
         CompositionLocalProvider(LocalContentColor provides Lunar.colors.accent) { content() }
     }
 }

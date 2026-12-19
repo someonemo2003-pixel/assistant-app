@@ -89,20 +89,27 @@ fun LunarButton(
         ButtonKind.Primary -> Lunar.colors.onLight
         ButtonKind.Quiet, ButtonKind.Soft -> Lunar.colors.text
         ButtonKind.Ghost -> Lunar.colors.accent
-        ButtonKind.Danger -> Lunar.colors.danger
+        ButtonKind.Danger -> Color(0xFFF3E4E4)
     }
     val surface = when (kind) {
-        ButtonKind.Primary -> Modifier.background(Lunar.brush.moon, shape)
-        ButtonKind.Quiet -> Modifier.background(Lunar.colors.panel, shape).border(0.8.dp, Lunar.colors.rimStrong, shape)
-        ButtonKind.Soft -> Modifier.background(Lunar.colors.panelTop, shape)
+        // Polished moonstone: lit from above, a bright top edge and a little shade at the bottom.
+        ButtonKind.Primary -> Modifier.background(Lunar.brush.moonstone, shape).drawBehind {
+            drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Lunar.colors.navy.copy(alpha = 0.20f)))
+            topEdge(Color.White.copy(alpha = 0.85f))
+        }
+        ButtonKind.Quiet -> Modifier.background(Lunar.brush.pane, shape).drawBehind { topEdge(Color.White.copy(alpha = 0.12f)) }
+            .border(0.8.dp, Lunar.brush.rim, shape)
+        ButtonKind.Soft -> Modifier.background(Lunar.colors.panelTop, shape).border(0.8.dp, Lunar.brush.rim, shape)
         ButtonKind.Ghost -> Modifier
-        ButtonKind.Danger -> Modifier.background(Lunar.colors.dangerDeep, shape).border(0.8.dp, Lunar.colors.danger.copy(alpha = 0.35f), shape)
+        ButtonKind.Danger -> Modifier.background(Lunar.brush.rose, shape).drawBehind { topEdge(Color.White.copy(alpha = 0.10f)) }
+            .border(0.8.dp, Lunar.colors.danger.copy(alpha = 0.30f), shape)
     }
     Row(
         modifier
             .pressScale(source)
             .alpha(if (enabled) 1f else 0.38f)
-            .defaultMinSize(minWidth = 64.dp, minHeight = if (kind == ButtonKind.Ghost) 40.dp else 46.dp)
+            .defaultMinSize(minWidth = 64.dp, minHeight = if (kind == ButtonKind.Ghost) 40.dp else 48.dp)
+            .then(if (kind == ButtonKind.Primary && enabled) Modifier.floating(shape, 8.dp) else Modifier)
             .clip(shape)
             .then(surface)
             .clickable(interactionSource = source, indication = MoonlightIndication, enabled = enabled, role = Role.Button, onClick = onClick)
@@ -139,7 +146,10 @@ fun LunarIconButton(
     }
 }
 
-/** On/off: a small moon that slides across and fills from a crescent to full. */
+/**
+ * On/off as an eclipse: a small moon in a recessed slot. Off, it sits in shadow at the start; on, it slides to the
+ * end and comes out fully lit, with a faint glow.
+ */
 @Composable
 fun LunarSwitch(
     checked: Boolean,
@@ -147,38 +157,40 @@ fun LunarSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val t by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.7f, stiffness = 500f), label = "switch")
-    val track by animateColorAsState(if (checked) Lunar.colors.dusk else Lunar.colors.well, tween(220), label = "track")
+    val t by animateFloatAsState(if (checked) 1f else 0f, spring(dampingRatio = 0.72f, stiffness = 420f), label = "switch")
     val toggle = if (onCheckedChange != null) Modifier.toggleable(
         value = checked, enabled = enabled, role = Role.Switch,
         interactionSource = remember { MutableInteractionSource() }, indication = null,
         onValueChange = onCheckedChange,
     ) else Modifier
     Box(
-        modifier.then(toggle).alpha(if (enabled) 1f else 0.38f).size(width = 50.dp, height = 30.dp)
-            .clip(Lunar.shapes.pill).background(track)
-            .border(0.8.dp, if (checked) Lunar.colors.rimStrong else Lunar.colors.line, Lunar.shapes.pill)
+        modifier.then(toggle).alpha(if (enabled) 1f else 0.38f).size(width = 56.dp, height = 32.dp)
+            .clip(Lunar.shapes.pill).background(Lunar.colors.well)
             .drawBehind {
-                val r = 10.dp.toPx()
-                val pad = 5.dp.toPx()
+                val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
+                // The lit slot fades in behind the moon.
+                if (t > 0f) drawRect(Brush.horizontalGradient(
+                    if (ltr) listOf(Lunar.colors.navy, Lunar.colors.dusk.copy(alpha = 0.75f)) else listOf(Lunar.colors.dusk.copy(alpha = 0.75f), Lunar.colors.navy),
+                ), alpha = t)
+                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.35f to Color.Transparent))
+                val r = 12.dp.toPx()
+                val pad = 4.dp.toPx()
                 val fromX = pad + r
                 val toX = size.width - pad - r
-                // Follows the reading direction: "on" sits at the end of the line.
-                val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
                 val x = if (ltr) fromX + (toX - fromX) * t else toX - (toX - fromX) * t
                 val c = Offset(x, size.height / 2)
-                drawCircle(Lunar.colors.silver, r, c)
-                // The shadow that makes it a crescent shrinks away as it turns on.
-                val shade = 1f - t
-                if (shade > 0.01f) drawCircle(
-                    track, r * 0.92f,
-                    Offset(c.x + (if (ltr) -1 else 1) * r * (0.35f + 0.9f * (1f - shade)), c.y - r * 0.15f),
-                )
-            },
+                if (t > 0f) drawCircle(Brush.radialGradient(listOf(Lunar.colors.silver.copy(alpha = 0.35f * t), Color.Transparent), c, r * 1.7f), r * 1.7f, c)
+                drawCircle(Color.Black.copy(alpha = 0.35f), r, c + Offset(0f, 1.5.dp.toPx()))
+                moon(c, r)
+                // The eclipse: shadow over the moon while off.
+                if (t < 1f) drawCircle(Lunar.colors.obsidian.copy(alpha = 0.86f * (1f - t)), r, c)
+                drawCircle(Color.White.copy(alpha = 0.10f + 0.10f * t), r - 0.5f, c, style = Stroke(1f))
+            }
+            .border(0.8.dp, Lunar.colors.rim, Lunar.shapes.pill),
     )
 }
 
-/** A tick box with the same rounded corners as the rest of Nova. */
+/** A tick in a moon: an empty ring that fills to a lit moon with a navy tick. */
 @Composable
 fun LunarCheck(
     checked: Boolean,
@@ -186,20 +198,46 @@ fun LunarCheck(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    val fill by animateColorAsState(if (checked) Lunar.colors.dusk else Color.Transparent, tween(160), label = "check")
+    val t by animateFloatAsState(if (checked) 1f else 0f, tween(180), label = "check")
     val toggle = if (onCheckedChange != null) Modifier.toggleable(
         value = checked, enabled = enabled, role = Role.Checkbox,
         interactionSource = remember { MutableInteractionSource() }, indication = null, onValueChange = onCheckedChange,
     ) else Modifier
     Box(modifier.then(toggle).size(40.dp).alpha(if (enabled) 1f else 0.38f), contentAlignment = Alignment.Center) {
         Box(
-            Modifier.size(20.dp).clip(Lunar.shapes.chip).background(fill)
-                .border(1.4.dp, if (checked) Lunar.colors.dusk else Lunar.colors.mist, Lunar.shapes.chip),
+            Modifier.size(22.dp).drawBehind {
+                val r = size.minDimension / 2
+                drawCircle(Lunar.colors.well, r)
+                drawCircle(Lunar.colors.mist.copy(alpha = 0.6f * (1f - t)), r - 0.75.dp.toPx(), style = Stroke(1.5.dp.toPx()))
+                if (t > 0f) {
+                    drawCircle(Brush.radialGradient(listOf(Lunar.colors.silver.copy(alpha = 0.3f * t), Color.Transparent), center, r * 1.6f), r * 1.6f)
+                    moon(center, r * (0.6f + 0.4f * t), alpha = t)
+                }
+            },
             contentAlignment = Alignment.Center,
         ) {
-            if (checked) Icon(NovaIcons.Check, null, Modifier.size(15.dp), tint = Lunar.colors.text)
+            if (checked) Icon(NovaIcons.Check, null, Modifier.size(14.dp).alpha(t), tint = Lunar.colors.navy)
         }
     }
+}
+
+/** A lit sphere: the shared look of every small moon in the controls. */
+fun androidx.compose.ui.graphics.drawscope.DrawScope.moon(c: Offset, r: Float, alpha: Float = 1f) {
+    drawCircle(
+        Brush.radialGradient(
+            0f to Color(0xFFF5F7FA), 0.3f to Color(0xFFC9D2DD), 0.66f to Color(0xFF8999AD), 1f to Color(0xFF3A4A60),
+            center = c + Offset(-r * 0.32f, -r * 0.4f), radius = r * 1.5f,
+        ),
+        r, c, alpha = alpha,
+    )
+}
+
+/** A bright hairline where light catches a surface's top edge. */
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.topEdge(color: Color) {
+    drawLine(
+        Brush.horizontalGradient(0f to Color.Transparent, 0.5f to color, 1f to Color.Transparent, startX = size.width * 0.12f, endX = size.width * 0.88f),
+        Offset(size.width * 0.12f, 0.8.dp.toPx()), Offset(size.width * 0.88f, 0.8.dp.toPx()), 1.dp.toPx(),
+    )
 }
 
 /** A pill to pick or filter: an outline that fills with dusty blue when chosen. */
@@ -214,20 +252,23 @@ fun LunarChip(
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
-    val bg by animateColorAsState(if (selected) Lunar.colors.dusk.copy(alpha = 0.55f) else Color.Transparent, tween(180), label = "chip")
+    val shape = Lunar.shapes.pill
     Row(
-        modifier.pressScale(source).alpha(if (enabled) 1f else 0.38f).height(36.dp).clip(Lunar.shapes.pill).background(bg)
-            .border(0.8.dp, if (selected) Lunar.colors.accent.copy(alpha = 0.45f) else Lunar.colors.line, Lunar.shapes.pill)
+        modifier.pressScale(source).alpha(if (enabled) 1f else 0.38f).height(36.dp).clip(shape)
+            .then(
+                if (selected) Modifier.background(Lunar.brush.moonstone, shape).drawBehind { topEdge(Color.White.copy(alpha = 0.8f)) }
+                else Modifier.background(Lunar.brush.pane, shape).border(0.8.dp, Lunar.brush.rim, shape),
+            )
             .clickable(interactionSource = source, indication = MoonlightIndication, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         CompositionLocalProvider(
-            LocalContentColor provides if (selected) Lunar.colors.text else Lunar.colors.textMuted,
+            LocalContentColor provides if (selected) Lunar.colors.navy else Lunar.colors.textMuted,
             LocalTextStyle provides Lunar.type.label,
         ) {
-            if (selected && leadingIcon == null) Icon(NovaIcons.Check, null, Modifier.size(15.dp))
+            if (selected && leadingIcon == null) Box(Modifier.size(7.dp).clip(CircleShape).background(Lunar.colors.navy))
             leadingIcon?.invoke()
             label()
             trailingIcon?.invoke()

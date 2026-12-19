@@ -92,7 +92,12 @@ fun LunarDialog(
                 }
                 .floating(shape, 28.dp)
                 .background(Lunar.colors.panelHigh, shape)
-                .border(0.8.dp, Lunar.brush.rim, shape)
+                .drawBehind {
+                    drawRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.055f), 0.35f to Color.Transparent,
+                        start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width * 0.6f, size.height)))
+                    topEdge(Color.White.copy(alpha = 0.2f))
+                }
+                .border(0.8.dp, Lunar.brush.cardRim, shape)
                 .padding(start = 22.dp, end = 22.dp, top = 22.dp, bottom = 14.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) {
@@ -163,7 +168,12 @@ fun LunarMenu(
                 }
                 .floating(shape, 20.dp)
                 .background(Lunar.colors.panelHigh, shape)
-                .border(0.8.dp, Lunar.brush.rim, shape)
+                .drawBehind {
+                    drawRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.055f), 0.35f to Color.Transparent,
+                        start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width * 0.6f, size.height)))
+                    topEdge(Color.White.copy(alpha = 0.2f))
+                }
+                .border(0.8.dp, Lunar.brush.cardRim, shape)
                 .width(IntrinsicSize.Max)
                 .widthIn(min = 180.dp, max = 320.dp)
                 .heightIn(max = 460.dp)
@@ -240,6 +250,11 @@ fun LunarSheet(
                     }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .background(Brush.verticalGradient(listOf(Lunar.colors.panelHigh, Lunar.colors.panel)), shape)
+                    .drawBehind {
+                    drawRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.055f), 0.35f to Color.Transparent,
+                        start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width * 0.6f, size.height)))
+                    topEdge(Color.White.copy(alpha = 0.2f))
+                }
                     .border(0.8.dp, Lunar.brush.rim, shape)
                     .navigationBarsPadding()
                     .imePadding(),

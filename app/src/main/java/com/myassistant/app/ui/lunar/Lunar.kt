@@ -83,6 +83,20 @@ object Lunar {
         /** The top-lit edge of a glass surface. */
         val rim = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.5f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.02f))
 
+        /** Polished moonstone, for the main action and chosen chips. */
+        val moonstone = Brush.verticalGradient(0f to Color(0xFFEEF2F6), 0.52f to Color(0xFFC3CDD9), 1f to Color(0xFF9FAEC0))
+
+        /** A translucent pane for quiet buttons and resting chips. */
+        val pane = Brush.verticalGradient(0f to Color(0x8C22324B), 1f to Color(0x8C111B2B))
+
+        /** Muted rose, for actions that can't be undone. */
+        val rose = Brush.verticalGradient(0f to Color(0x73966068), 1f to Color(0x80623A42))
+
+        /** A card's edge, lit from the top corner and fading round the sides. */
+        val cardRim = Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.26f), 0.38f to Color.White.copy(alpha = 0.05f), 1f to Color(0x2E77758D),
+        )
+
         /** Primary fill: moonlit silver with a soft top light. */
         val moon = Brush.verticalGradient(0f to Color(0xFFDDE4EC), 1f to Color(0xFFB4C0CE))
     }
