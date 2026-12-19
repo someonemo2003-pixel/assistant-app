@@ -111,10 +111,14 @@ jobs:
           NEW_KEY_PASSWORD: ${{ secrets.NEW_SIGNING_KEY_PASSWORD || secrets.NEW_SIGNING_STORE_PASSWORD }}
           NEW_KEY_ALIAS: ${{ secrets.NEW_SIGNING_KEY_ALIAS }}
           ROTATION_MIN_SDK: ${{ vars.NOVA_ROTATION_MIN_SDK }}
+          # Public certificate fingerprints (not secrets): the script refuses keys or a lineage that don't match.
+          EXPECTED_OLD_CERT_SHA256: ${{ vars.NOVA_OLD_CERT_SHA256 }}
+          EXPECTED_NEW_CERT_SHA256: ${{ vars.NOVA_NEW_CERT_SHA256 }}
         run: |
           # Fail (and so publish nothing) rather than ship an APK without the rotation that was asked for.
-          for v in NEW_SIGNING_KEYSTORE_BASE64 SIGNING_LINEAGE_BASE64 NEW_STORE_PASSWORD NEW_KEY_ALIAS; do
-            if [ -z "${!v}" ]; then echo "::error::NOVA_KEY_ROTATION is on but the secret behind $v is missing."; exit 1; fi
+          for v in NEW_SIGNING_KEYSTORE_BASE64 SIGNING_LINEAGE_BASE64 NEW_STORE_PASSWORD NEW_KEY_ALIAS \
+                   EXPECTED_OLD_CERT_SHA256 EXPECTED_NEW_CERT_SHA256; do
+            if [ -z "${!v}" ]; then echo "::error::NOVA_KEY_ROTATION is on but the secret or variable behind $v is missing."; exit 1; fi
           done
           printf '%s' "$NEW_SIGNING_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/new.keystore"
           printf '%s' "$SIGNING_LINEAGE_BASE64" | base64 -d > "$RUNNER_TEMP/signing.lineage"
@@ -122,7 +126,14 @@ jobs:
           OLD_KEYSTORE="$SIGNING_KEYSTORE" NEW_KEYSTORE="$RUNNER_TEMP/new.keystore" SIGNING_LINEAGE="$RUNNER_TEMP/signing.lineage" \
             bash scripts/sign_rotated.sh "$apk" "$apk.rotated"
           mv "$apk.rotated" "$apk"
-          rm -f "$RUNNER_TEMP/new.keystore"
+          rm -f "$RUNNER_TEMP/new.keystore" "$RUNNER_TEMP/signing.lineage"
+
+      # After the migration the owner commits .github/signing/rotation-required (docs/KEY-ROTATION.md). From then on a
+      # release whose APK isn't signed with the rotated key for Android 13+ (or 9+) is refused here, even if
+      # NOVA_KEY_ROTATION was switched off. Without that file this step only prints that there's nothing to check.
+      - name: Signing continuity check
+        if: steps.rel.outputs.version != ''
+        run: bash scripts/check_signing_continuity.sh "assistant-${{ steps.rel.outputs.version }}.apk"
 
       - name: Keep the APK (build branch)
         if: startsWith(github.ref_name, 'claude/build-')
