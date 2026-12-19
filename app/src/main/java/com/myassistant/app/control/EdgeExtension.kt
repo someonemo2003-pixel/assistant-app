@@ -59,7 +59,7 @@ object EdgeExtension {
                 }
             }
         }.toByteArray()
-        require(Build.VERSION.SDK_INT >= 29) { "needs Android 10+" }
+        if (Build.VERSION.SDK_INT < 29) throw IllegalArgumentException("needs Android 10+")
         val r = ctx.contentResolver
         // Replace an earlier copy of ours with the same name (otherwise Android makes "name (1).zip").
         runCatching {

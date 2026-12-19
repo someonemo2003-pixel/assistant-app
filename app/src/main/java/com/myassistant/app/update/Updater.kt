@@ -1,5 +1,6 @@
 package com.myassistant.app.update
 
+import android.Manifest
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -7,9 +8,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.content.pm.PackageManager
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -105,7 +108,9 @@ object Updater {
             .setContentText("هتنزل لوحدها أول ما تفتح واي فاي (حوالي 100 ميجا).")
             .addAction(0, "نزّلها دلوقتي على الداتا", now)
             .setAutoCancel(true).build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(7071, n) }
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) runCatching { NotificationManagerCompat.from(ctx).notify(7071, n) }
     }
 
     /** Checks and installs if there's a newer version. Returns a short status for the UI. */
@@ -173,6 +178,9 @@ object Updater {
     const val ACTION_NOW = "com.myassistant.app.UPDATE_NOW"
 
     fun notify(ctx: Context, title: String, text: String, intent: Intent? = null) {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "التحديثات", NotificationManager.IMPORTANCE_DEFAULT))

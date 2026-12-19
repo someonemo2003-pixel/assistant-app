@@ -43,6 +43,25 @@ Lint differences branch vs main, warnings only: `res/raw/nova_thinking.json` unu
 `navy` colour that the branch added was removed in Phase 3. `R.color.icon_bg`, `drawable/ic_launcher_art.png` and
 `drawable/nova_moon.webp` are unused on both.
 
+### Fixes for the 13 errors (branch `claude/fix-old-lint-errors`, stacked on PR #31)
+
+Each fix adds the check lint asks for. None changes what the app does when the check passes, and in every case the
+old code already ended the same way when it failed (inside `runCatching`).
+
+| Lint id | Where | Fix | Why behaviour is the same |
+|---|---|---|---|
+| `MissingPermission` | `Prayers.onHalf`, `Reading.notify`, `Updater.notify` | Return early on Android 13+ without `POST_NOTIFICATIONS`, the same guard `Reminders.notify` already uses | Without the permission Android drops the notification anyway. The only skipped work is creating the channel and building the notification |
+| `MissingPermission` | `Updater.backgroundCheck`, `Termux` job notification | Post only when Android < 13 or the permission is granted. The guard wraps just the `notify` call | `backgroundCheck` still records the version as asked before posting, as before |
+| `MissingPermission` | `QuranPlayer.turnOnBluetooth` | Call `enable()` only when Android < 12 or `BLUETOOTH_CONNECT` is granted | Without it `enable()` threw `SecurityException`, which `runCatching` turned into `false`; now it returns `false` directly |
+| `NewApi` | `DnsFilterVpn.phoneWideDnsOn` | `Build.VERSION.SDK_INT >= 29 &&` in front | Below Android 10 the call threw `NoSuchMethodError`, which `runCatching` turned into `false` |
+| `NewApi` | `ProtectionLock.status` (`privateDnsMode`, `privateDnsHost`) | Device-owner getters only on Android 10+, else straight to the `Settings.Global` fallback | Same fallback values as when the call threw before |
+| `NewApi` | `EdgeExtension` (MediaStore.Downloads) | `require(SDK_INT >= 29)` rewritten as `if (SDK_INT < 29) throw IllegalArgumentException(...)`, which lint understands | `require` throws the same exception with the same message |
+| `RememberReturnType` | `TelegramShieldScreen` | `remember { if (linked) schedule(); 0 }` became `LaunchedEffect(Unit) { if (linked) schedule() }` | Runs once when the screen opens, as before; `schedule` uses `KEEP`-style unique work, so the call itself is unchanged |
+
+Result on that branch (cloud, 2026-12-19): `compileDebugKotlin lintDebug testDebugUnitTest --continue` exit 0;
+full lint **0 errors**, 202 warnings, 5 hints; 77 tests, 75 passed, 0 failed, 2 skipped. `pr-check.yml` there runs
+full lint as a blocking step.
+
 ### PR #31 diff review (main...branch)
 
 59 files. Checked mechanically and by reading:

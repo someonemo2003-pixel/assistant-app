@@ -14,7 +14,7 @@ where the evidence is.
 | 4 | Functional regression testing | Not started. Checklist ready | `DEVICE-TEST-PLAN.md`, run in Nova Dev (PR #37) on the owner's phone |
 | 5 | Physical-device testing | Not started | Voice and orb pulse, files, sign-in, lock screens, blur smoothness, battery, upgrade with data |
 | 6 | Performance, battery, memory, API efficiency | Not started | Ideas in `KNOWN-ISSUES.md` (performance section) |
-| 7 | Incremental architecture and maintainability | Not started | Split `AppViewModel`, `Agent`, `DeviceOwner`; fix the 13 lint errors; lint baseline |
+| 7 | Incremental architecture and maintainability | Not started | Split `AppViewModel`, `Agent`, `DeviceOwner`. The 13 lint errors are fixed on `claude/fix-old-lint-errors` (separate PR, not merged) |
 | 8 | Controlled release preparation, owner approval | Not started | Merge PR #31 only with owner approval; publish with a `v*` tag or `[release vX]` (`RELEASES.md`) |
 
 ## Security findings (from the owner's handover; status here is what the repo shows)
@@ -41,6 +41,7 @@ where the evidence is.
 ## CI
 
 - `.github/workflows/pr-check.yml` (added in Phase 3): on pull requests to `main`, runs unit tests and an unsigned R8
-  release build, then full lint as report-only. It has read-only permissions, uses no secrets, and cannot publish.
+  release build, then full lint (report-only on PR #31; blocking on `claude/fix-old-lint-errors`, where the 13 errors
+  are fixed). It has read-only permissions, uses no secrets, and cannot publish.
   It first runs when a pull request is opened or updated after this file is on the PR's branch.
 - `build.yml` is unchanged: it still publishes on `v*` tags, `[release vX]` in a `main` commit, or a manual run.

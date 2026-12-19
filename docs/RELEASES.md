@@ -30,8 +30,8 @@ because the trigger only lists `main`, pushes to such branches never start the w
 ## `pr-check.yml`: pull-request check (never publishes)
 
 On pull requests to `main` (ignoring docs, markdown and `modules/**`): JDK 21, Gradle 9.9.3, TDLib download, then
-`gradle testDebugUnitTest assembleRelease` (unsigned, R8, vital lint) and full `lintDebug` as report-only (it fails
-today because of 13 pre-existing errors). Read-only token, no secrets, uploads test and lint reports for 7 days.
+`gradle testDebugUnitTest assembleRelease` (unsigned, R8, vital lint) and full `lintDebug`, which is blocking: any
+lint error fails the check (the 13 old ones are fixed on this branch; warnings don't fail it). Read-only token, no secrets, uploads test and lint reports for 7 days.
 Use it instead of a manual `build.yml` run to check work.
 
 ## `modules.yml`: signed modules
