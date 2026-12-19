@@ -7,7 +7,7 @@ on:
     branches: [main]
     tags: ['v*']
     # Module changes don't need an APK: they're signed and published by modules.yml.
-    paths-ignore: ['modules/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml', '.github/workflows/tdlib.yml']
+    paths-ignore: ['modules/**', 'scripts/sign_modules.py', '.github/workflows/modules.yml', '.github/workflows/tdlib.yml', 'windows/**', 'scripts/sign_file.py', '.github/workflows/windows.yml']
   workflow_dispatch:
 
 permissions:

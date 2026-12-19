@@ -1,0 +1,84 @@
+name: Windows (Nova Guard)
+
+# Builds and tests the laptop version (windows/). When windows/VERSION holds a version that has no release yet,
+# the exe is signed with the modules key and published as release win-v<VERSION> (never marked "latest", so the
+# Android app's updater keeps seeing only APK releases). Installed copies update themselves from these releases.
+on:
+  push:
+    branches: [main]
+    paths: ['windows/**', 'modules/blocklist/**', 'extensions/edge/**', 'scripts/sign_file.py', '.github/workflows/windows.yml']
+  pull_request:
+    paths: ['windows/**', '.github/workflows/windows.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: windows/go.mod
+          cache-dependency-path: windows/go.sum
+
+      - name: Test
+        working-directory: windows
+        run: go test ./...
+
+      - name: Build
+        id: build
+        run: |
+          v=$(tr -d ' \n' < windows/VERSION)
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          windows/build.sh "$v"
+          GOOS=windows go -C windows vet .
+
+      - name: Is it a new version?
+        id: rel
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "win-v${{ steps.build.outputs.version }}" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "new=0" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=1" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign
+        id: sign
+        if: steps.rel.outputs.new == '1'
+        env:
+          NOVA_MODULES_KEY: ${{ secrets.NOVA_MODULES_KEY }}
+        run: |
+          if [ -z "$NOVA_MODULES_KEY" ]; then
+            echo "::warning::NOVA_MODULES_KEY secret is missing: built but not published."
+            echo "skip=1" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          pip install --quiet cryptography
+          python3 scripts/sign_file.py windows/nova-windows.exe
+
+      - name: Publish
+        if: steps.rel.outputs.new == '1' && steps.sign.outputs.skip != '1'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v="${{ steps.build.outputs.version }}"
+          gh release create "win-v$v" windows/nova-windows.exe windows/nova-windows.exe.sig \
+            -R "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+            --title "نوفا للابتوب $v" \
+            --notes "نسخة ويندوز من حماية نوفا. نزّل nova-windows.exe وشغّله (هيطلب صلاحية الأدمن). النسخ المتسطّبة بتتحدّث لوحدها."
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nova-windows
+          path: windows/nova-windows.exe
