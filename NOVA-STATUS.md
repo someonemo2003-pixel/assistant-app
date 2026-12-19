@@ -49,9 +49,9 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 0.5 | D-1: is the current key compromised? | Owner | 0.4 | done | Owner decided D-1 = **exposed**: change the key with the first release (decision card, 2026-12-19). Phase 0 closed. Track K is now a gate before step 7.2 | 2026-12-19 Owner (logged by Claude) |
 | 1.1 | `git fetch`, save `git status --short` | Codex | – | done | PASS. Untracked `.kotlin/`, `gradle/`, `gradlew`, `gradlew.bat` preserved; list saved in lab notes | 2026-12-19 Codex (logged by Claude) |
 | 1.2 | `setup-dev.ps1` dry run from the `C:\nova\winsetup` worktree | Codex | 1.1 | done | PASS (dry run, exit 0). Problems: invalid `JAVA_HOME` (JDK 21 present); Gradle 9.9.3 missing. TDLib missing in the winsetup worktree (expected). SDK 37.2 and build-tools 37 OK; 8 GB RAM warning | 2026-12-19 Codex (logged by Claude) |
-| 1.3 | A-1, then `-Apply -InstallMissing -Persist`; java 21, gradle 9.9.3, adb | Owner → Codex | 1.2 | waiting | Owner approval A-1 needed for `-Apply -InstallMissing -Persist` | 2026-12-19 Claude |
+| 1.3 | A-1, then `-Apply -InstallMissing -Persist`; java 21, gradle 9.9.3, adb | Owner → Codex | 1.2 | done | A-1 approved. JDK 21, Gradle 9.9.3, adb OK in a new shell; old env saved to `%USERPROFILE%\nova-env-backup-20261219-224416.txt`. Deviation: `-InstallMissing` stopped at the Gradle checksum on PowerShell 5.1 (`[System.Byte]`…`Trim`); the official SHA-256 matched, the zip was extracted by hand, then `-Apply -Persist` ran. Script fixed in `50f2426` on #36 | 2026-12-19 Codex (logged by Claude) |
 | 1.4 | Worktrees `C:\nova\main`, `preview`, `rotation` | Codex | 1.1 | done | PASS. `C:\nova\main`, `preview` (`09359e6`), `rotation` (`e0bad9d`) created | 2026-12-19 Codex (logged by Claude) |
-| 1.5 | TDLib and `local.properties` in the build worktrees | Codex | 1.3, 1.4 | todo | | |
+| 1.5 | TDLib and `local.properties` in the build worktrees | Codex | 1.3, 1.4 | done | TDLib and `local.properties` in `C:\nova\main` and `C:\nova\preview` | 2026-12-19 Codex (logged by Claude) |
 | 1.6 | Report OneDrive, RAM, Gradle-on-PATH, wrapper files, daemon issues | Codex | 1.2 | done | Repo is inside OneDrive; 8 GB RAM; untracked Gradle 9.6.0 wrapper; Gradle not on PATH; Kotlin daemon not tested yet. Worktrees under `C:\nova\` avoid OneDrive | 2026-12-19 Codex (logged by Claude) |
 | 1.7 | Fix `setup-dev.ps1` issues found on Windows (PR #36) | Claude | 1.2 | done | `setup-dev.ps1` needed no change. The Windows issue was in `sign_rotated.sh`/`check_signing_continuity.sh` (`apksigner.bat`), fixed in `5212657` on #33 (22/22 tests pass) and merged into #38 | 2026-12-19 Claude |
 | 2.1 | Refresh draft PR #38 with `e1ad850`, `e0bad9d`, `2b85871` | Claude | – | done | #38 at `d604def` (code), then `09359e6` (docs-only merge of #31's new docs). Cloud on `d604def`: 86 tests (84 pass, 2 skipped), assembleRelease and assembleDev pass, lint 0 errors, 204 warnings. For PC step 1.4, either head is fine | 2026-12-19 Claude |
@@ -60,12 +60,12 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 2.4 | `docs/DEVICE-TEST-PLAN.md` with expected results | Claude | – | done | `docs/DEVICE-TEST-PLAN.md` on #31 (`8ac3709`), merged into #32 (`efa46b8`) and #38 (`09359e6`) | 2026-12-19 Claude |
 | 2.5 | Release notes draft and exact merge/release instructions | Claude | – | done | `RELEASE-PREP-v7.7.32.md` in Claude project files: merge order, Arabic release notes, tag command, checks. Note: build.yml writes a fixed release body (line 167) | 2026-12-19 Claude |
 | 2.6 | Update HANDOVER/ROADMAP on #31 with this plan's status | Claude | – | done | HANDOVER and ROADMAP on #31 now point to NOVA-STATUS.md and the test plan (`8ac3709`) | 2026-12-19 Claude |
-| 3.1 | PC baseline on `main`: 77 tests (75/2), 13 old lint errors expected | Codex | 1.5 | todo | | |
-| 3.2 | PC check of refreshed preview: exit 0, 86 tests, lint 0 errors expected | Codex | 2.1, 1.5 | todo | | |
-| 3.3 | Build Nova Dev on the PC; record SHA-256 | Codex | 3.2 | todo | | |
+| 3.1 | PC baseline on `main`: 77 tests (75/2), 13 old lint errors expected | Codex | 1.5 | done | As expected: 77 tests (75 pass, 2 skipped); debug and release assemble; lintDebug 13 old errors (exit 1) | 2026-12-19 Codex (logged by Claude) |
+| 3.2 | PC check of refreshed preview: exit 0, 86 tests, lint 0 errors expected | Codex | 2.1, 1.5 | done | Preview `d2a879e`: exit 0, 86 tests (84 pass, 2 skipped), release + dev + lint OK. Transient Kotlin daemon connection errors, build still succeeded. About 30 min | 2026-12-19 Codex (logged by Claude) |
+| 3.3 | Build Nova Dev on the PC; record SHA-256 | Codex | 3.2 | done | `C:\nova\preview\app\build\outputs\apk\dev\app-dev.apk`, package `com.myassistant.app.dev`, SHA-256 `589087e63489366aa7e465e4ddbfad1586f09cbac5ba77b7759cf09129bb62a9`. Use this one on the phone | 2026-12-19 Codex (logged by Claude) |
 | 4.0 | A-2: approve installing Nova Dev on the phone | Owner | – | waiting | | |
 | 4.1 | Install Nova Dev; real Nova and device owner untouched | Codex | 3.3, 4.0 | todo | | |
-| 4.2 | Device checklist in Nova Dev (plan phase 4) | Codex + Owner | 4.1, 2.4 | todo | | |
+| 4.2 | Device checklist in Nova Dev (plan phase 4); owner taps through the checklist himself, Codex only for adb if needed | Owner (+ Codex) | 4.1, 2.4 | todo | | |
 | 5.0 | A-3: confirm the `TG_API_ID`/`TG_API_HASH` secrets exist (names only) | Owner | – | waiting | | |
 | 5.1 | Fix failures from phases 3–4 | Claude | 3.x, 4.2 | todo | | |
 | 5.2 | Re-test failed items | Codex | 5.1 | todo | | |
