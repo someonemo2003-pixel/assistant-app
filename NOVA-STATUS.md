@@ -65,7 +65,7 @@ Status values: `todo`, `in progress`, `done`, `failed`, `blocked`, `waiting` (on
 | 3.3 | Build Nova Dev on the PC; record SHA-256 | Codex | 3.2 | done | `C:\nova\preview\app\build\outputs\apk\dev\app-dev.apk`, package `com.myassistant.app.dev`, SHA-256 `589087e63489366aa7e465e4ddbfad1586f09cbac5ba77b7759cf09129bb62a9`. Use this one on the phone | 2026-12-19 Codex (logged by Claude) |
 | 4.0 | A-2: approve installing Nova Dev on the phone | Owner | – | waiting | | |
 | 4.1 | Install Nova Dev; real Nova and device owner untouched | Codex | 3.3, 4.0 | todo | | |
-| 4.2 | Device checklist in Nova Dev (plan phase 4); owner taps through the checklist himself, Codex only for adb if needed | Owner (+ Codex) | 4.1, 2.4 | todo | | |
+| 4.2 | Device checklist in Nova Dev (plan phase 4); the owner taps through the checklist; Codex only for adb if needed | Owner (+ Codex) | 4.1, 2.4 | todo | | |
 | 5.0 | A-3: confirm the `TG_API_ID`/`TG_API_HASH` secrets exist (names only) | Owner | – | waiting | | |
 | 5.1 | Fix failures from phases 3–4 | Claude | 3.x, 4.2 | todo | | |
 | 5.2 | Re-test failed items | Codex | 5.1 | todo | | |
