@@ -11,7 +11,9 @@ the new step in `.github/workflows/build.yml` is skipped and releases are signed
 
 | File | What it does |
 |---|---|
-| `scripts/sign_rotated.sh` | Re-signs a release APK with the old key **and** the new key plus the lineage (`apksigner sign … --next-signer … --lineage …`), then refuses to hand it over unless `apksigner verify` passes with v3 and the lineage in the APK holds at least 2 signers. Reads passwords from environment variables only (`--ks-pass env:…`), never prints them, never creates keys |
+| `scripts/sign_rotated.sh` | Re-signs a release APK with the old key **and** the new key plus the lineage (`apksigner sign … --next-signer … --lineage …`). **Fail-closed** (see "Safeguards"). Reads passwords from environment variables only (`--ks-pass env:…`, `-storepass:env`), never prints them, never creates keys |
+| `scripts/check_signing_continuity.sh` | Before publishing: once `.github/signing/rotation-required` is committed, refuses any release APK that isn't signed with the rotated key from the rotation API level on |
+| `scripts/tests/test_signing_rotation.sh` | 22 positive and negative tests with disposable keys and a generated APK |
 | `.github/workflows/build.yml` | New step **"Rotate signing key (only when NOVA_KEY_ROTATION is on)"** after "Build release APK" and before publishing. Skipped unless `vars.NOVA_KEY_ROTATION == 'on'`. When on and a secret is missing, it fails the job, so nothing is published |
 | `docs/KEY-ROTATION.md` | This runbook |
 
@@ -23,11 +25,36 @@ that APK afterwards.
 | Kind | Name | Holds |
 |---|---|---|
 | Variable | `NOVA_KEY_ROTATION` | `on` to rotate. Unset or anything else: off |
-| Variable (optional) | `NOVA_ROTATION_MIN_SDK` | Lowest Android API that switches to the new key. Unset: apksigner's default, 33 (Android 13) |
+| Variable (optional) | `NOVA_ROTATION_MIN_SDK` | Lowest Android API that switches to the new key: `28` or `33`. Unset: 33 (Android 13). Any other value is refused |
 | Secret (existing) | `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_ALIAS`, `SIGNING_KEY_PASSWORD` | The current (old) key, as today |
 | Secret (new) | `NEW_SIGNING_KEYSTORE_BASE64` | The new keystore, base64 |
 | Secret (new) | `NEW_SIGNING_STORE_PASSWORD`, `NEW_SIGNING_KEY_ALIAS`, `NEW_SIGNING_KEY_PASSWORD` | Its passwords and alias (`KEY_PASSWORD` falls back to `STORE_PASSWORD`) |
 | Secret (new) | `SIGNING_LINEAGE_BASE64` | The lineage file from `apksigner rotate`, base64 |
+| Variable (new) | `NOVA_OLD_CERT_SHA256`, `NOVA_NEW_CERT_SHA256` | Certificate SHA-256 fingerprints of the current and the new key (public values, so variables, not secrets). Get them with `keytool -list -v -keystore <ks> -alias <alias>` (line `SHA256:`) |
+| File (committed after migration) | `.github/signing/rotation-required` | `new_cert_sha256=<hex>` and `rotation_min_sdk=<28 or 33>`. Arms the continuity check |
+
+## Safeguards (fail-closed)
+
+`sign_rotated.sh` exits non-zero and leaves **no** output APK (temporary files are removed by an `EXIT` trap) unless:
+
+1. **Identity:** the old and new keystores hold exactly the certificates `EXPECTED_OLD_CERT_SHA256` /
+   `EXPECTED_NEW_CERT_SHA256` (CI: `NOVA_OLD_CERT_SHA256` / `NOVA_NEW_CERT_SHA256`).
+2. **Lineage:** the lineage ends with OLD → NEW in that order; OLD keeps the installed-data capability (data survives
+   the update) and does **not** have the rollback capability (old-key-only updates are refused after rotation).
+3. **Rotation SDK:** `ROTATION_MIN_SDK` is unset (33) or exactly 28 or 33, the two tested configurations.
+4. **Result:** the APK verifies; the lineage inside it equals the lineage file; and for **every API level 26–37** the
+   signer Android would pick (a v3.1 block covering that level, else v3.0, else v2, as `apksigner verify
+   --min-sdk-version N --max-sdk-version N` reports) is OLD below the rotation level and NEW from it on.
+
+After the migration, `check_signing_continuity.sh` (a build.yml step before "Publish release") refuses a release whose
+APK doesn't use the rotated key from the rotation level on. It is armed by committing
+`.github/signing/rotation-required`; a repository variable alone can't disarm it. Before that file exists the step
+only prints that there is nothing to check.
+
+Tests (disposable keys, nothing real): `ANDROID_HOME=<sdk> bash scripts/tests/test_signing_rotation.sh`. They cover
+both rotation levels, malformed and wrong fingerprints, a different new key, a reversed lineage, a lineage with
+rollback, a lineage without installed data, bad rotation levels, leftover files after failure, and the continuity
+check with and without the marker. In the cloud on 2026-12-19: 22 passed, 0 failed (apksigner 37.0.0).
 
 ## How Android treats a rotated APK (check these on the emulator, step A)
 
@@ -43,7 +70,7 @@ that APK afterwards.
 Verified in the cloud on 2026-12-19 with throwaway test keys and a Nova release APK built from `main` (apksigner
 37.0.0): the default run gives `v2: true, v3: true, v3.1: true`, a v3.1 signer with the new key (`minSdkVersion=33`),
 a v3.0 signer with the old key (`minSdkVersion=24, maxSdkVersion=32`), and a 2-signer lineage. With
-`ROTATION_MIN_SDK=28` it gives `v3: true, v3.1: false`. A missing variable makes the script exit 2 without output.
+`ROTATION_MIN_SDK=28` it gives `v3: true, v3.1: false`. A missing variable makes the script exit 2 without output. (These runs predate the safeguards below, which are covered by the test script.)
 Install behaviour was **not** tested in the cloud (no emulator); that is step A.
 
 ## A. Emulator test (Codex, test keys only, before anything real)
@@ -69,6 +96,8 @@ apksigner sign --ks old.jks --ks-key-alias old --ks-pass env:OLD_STORE_PASSWORD 
 
 # 3. The rotated APK, made by the same script CI uses
 export OLD_KEYSTORE=old.jks OLD_KEY_ALIAS=old NEW_KEYSTORE=new.jks NEW_KEY_ALIAS=new SIGNING_LINEAGE=lineage.bin
+# the "SHA256:" line of: keytool -list -v -keystore old.jks -alias old   (and the same for new.jks)
+export EXPECTED_OLD_CERT_SHA256=… EXPECTED_NEW_CERT_SHA256=…
 bash scripts/sign_rotated.sh old-only.apk rotated.apk
 ```
 
@@ -97,11 +126,14 @@ Then, on an **emulator** (not the phone):
    with the **real current key** as old signer (`apksigner rotate`, as in A.1).
 3. Back up the new keystore, its passwords **and** `lineage.bin` in at least two safe places. Losing the new key
    after rotation means no more updates for rotated phones.
-4. Add the new secrets (`base64 -w0 new.jks`, `base64 -w0 lineage.bin` for the two `_BASE64` ones). Optionally set
-   `NOVA_ROTATION_MIN_SDK`. Then set the variable `NOVA_KEY_ROTATION` to `on`.
+4. Add the new secrets (`base64 -w0 new.jks`, `base64 -w0 lineage.bin` for the two `_BASE64` ones) and the variables
+   `NOVA_OLD_CERT_SHA256` / `NOVA_NEW_CERT_SHA256`. Optionally set `NOVA_ROTATION_MIN_SDK` (28 or 33). Then set the
+   variable `NOVA_KEY_ROTATION` to `on`.
 5. Publish the next release the normal way (`docs/RELEASES.md`). Download the published APK and check it:
    `apksigner verify --verbose --print-certs` and `apksigner lineage --in <apk> --print-certs`.
 6. Let one phone update through the app, check data and device owner, then the rest.
+7. Once phones run the rotated release, commit `.github/signing/rotation-required` (`new_cert_sha256=…`,
+   `rotation_min_sdk=…`). From then on CI refuses to publish an APK without the rotated key.
 
 ## Rules after rotation
 
