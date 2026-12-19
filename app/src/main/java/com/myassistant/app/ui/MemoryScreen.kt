@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -15,28 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,29 +36,23 @@ import java.util.Date
 import java.util.Locale
 
 /** "بياناتي": everything the assistant knows and tracks, organised in tabs and filters. */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MemoryScreen(vm: AppViewModel) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     val tabs = listOf("الذاكرة", "التذكيرات")
 
-    Scaffold(
+    LunarPage(
         topBar = {
-            TopAppBar(
+            LunarTopBar(
                 title = { Text("بياناتي", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    IconButton(onClick = { vm.screen = Screen.Chat }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") }
+                    LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
             )
         },
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            TabRow(selectedTabIndex = tab, containerColor = Color.Transparent) {
-                tabs.forEachIndexed { i, t -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(t) }) }
-            }
+            LunarTabs(tabs, tab, onSelect = { tab = it })
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
@@ -87,12 +60,12 @@ fun MemoryScreen(vm: AppViewModel) {
             ) {
                 item {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Filled.Lock, null, tint = MaterialTheme.colorScheme.tertiary, modifier = Modifier.size(16.dp))
+                        Icon(NovaIcons.Lock, null, tint = Lunar.colors.success, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.size(6.dp))
                         Text(
                             "كل ده محفوظ على موبايلك بس.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = Lunar.type.bodySmall,
+                            color = Lunar.colors.textMuted,
                         )
                     }
                 }
@@ -128,32 +101,32 @@ private fun MemoryFilters(vm: AppViewModel) {
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = filter == null, onClick = { filter = null }, label = { Text("الكل (${vm.memories.size})") })
+            LunarChip(selected = filter == null, onClick = { filter = null }, label = { Text("الكل (${vm.memories.size})") })
             MemoryCategories.all.forEach { (k, label) ->
                 val n = counts[k] ?: 0
-                if (n > 0 || filter == k) FilterChip(selected = filter == k, onClick = { filter = k }, label = { Text("$label ($n)") })
+                if (n > 0 || filter == k) LunarChip(selected = filter == k, onClick = { filter = k }, label = { Text("$label ($n)") })
             }
         }
-        OutlinedTextField(query, { query = it }, placeholder = { Text("دوّر…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        LunarField(query, { query = it }, placeholder = { Text("دوّر…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Row(verticalAlignment = Alignment.CenterVertically) {
-            OutlinedTextField(newText, { newText = it }, placeholder = { Text("ضيف معلومة…") }, modifier = Modifier.weight(1f), maxLines = 3)
+            LunarField(newText, { newText = it }, placeholder = { Text("ضيف معلومة…") }, modifier = Modifier.weight(1f), maxLines = 3)
             Spacer(Modifier.size(6.dp))
             CategoryPicker(newCat, MemoryCategories.all) { newCat = it }
-            FilledIconButton(onClick = { vm.addMemory(newText, newCat); newText = "" }, enabled = newText.isNotBlank()) {
-                Icon(Icons.Filled.Add, "إضافة")
+            LunarIconButton(filled = true, onClick = { vm.addMemory(newText, newCat); newText = "" }, enabled = newText.isNotBlank()) {
+                Icon(NovaIcons.Add, "إضافة")
             }
         }
         val shown = vm.memories.filter { (filter == null || it.category == filter) && (query.isBlank() || it.text.contains(query.trim(), true)) }
         if (shown.isEmpty()) Empty("مفيش حاجة هنا. قول للمساعد مثلاً: \"افتكر إن اسمي أحمد\"")
         shown.forEach { m ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            LunarCard {
                 Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(m.text, style = MaterialTheme.typography.bodyLarge)
-                        Text(fmt.format(Date(m.createdAt)), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(m.text, style = Lunar.type.body)
+                        Text(fmt.format(Date(m.createdAt)), style = Lunar.type.micro, color = Lunar.colors.textMuted)
                     }
                     CategoryPicker(m.category, MemoryCategories.all) { vm.setMemoryCategory(m.id, it) }
-                    IconButton(onClick = { vm.deleteMemory(m.id) }) { Icon(Icons.Filled.Delete, "حذف", tint = MaterialTheme.colorScheme.error) }
+                    LunarIconButton(onClick = { vm.deleteMemory(m.id) }) { Icon(NovaIcons.Delete, "حذف", tint = Lunar.colors.danger) }
                 }
             }
         }
@@ -172,35 +145,35 @@ private fun RemindersView(vm: AppViewModel) {
     val fmt = remember { SimpleDateFormat("EEE d MMM HH:mm", Locale("ar", "EG")) }
     val repeatLabel = mapOf("daily" to "كل يوم", "weekly" to "كل أسبوع", "monthly" to "كل شهر")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("قول للمساعد: \"فكّرني بكرة ٥ أكلم أحمد\" أو \"فكّرني أشتري عيش لما أوصل البيت\".", style = MaterialTheme.typography.bodySmall)
+        Text("قول للمساعد: \"فكّرني بكرة ٥ أكلم أحمد\" أو \"فكّرني أشتري عيش لما أوصل البيت\".", style = Lunar.type.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = !showDone, onClick = { showDone = false }, label = { Text("الجاية") })
-            FilterChip(selected = showDone, onClick = { showDone = true }, label = { Text("اللي خلصت") })
+            LunarChip(selected = !showDone, onClick = { showDone = false }, label = { Text("الجاية") })
+            LunarChip(selected = showDone, onClick = { showDone = true }, label = { Text("اللي خلصت") })
         }
         val shown = vm.reminders.filter { it.done == showDone }
         if (shown.isEmpty()) Empty(if (showDone) "مفيش" else "مفيش تذكيرات جاية")
         shown.forEach { r ->
-            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh)) {
+            LunarCard {
                 Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(r.text, style = MaterialTheme.typography.bodyLarge)
+                        Text(r.text, style = Lunar.type.body)
                         Text(
                             if (r.isPlace) "" + (if (r.event == "leave") "لما تخرج من " else "لما توصل ") + r.place
                             else "" + fmt.format(Date(r.at)) + (repeatLabel[r.repeat]?.let { " · $it" } ?: ""),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = Lunar.type.micro,
+                            color = Lunar.colors.textMuted,
                         )
                     }
-                    IconButton(onClick = { vm.deleteReminder(r) }) { Icon(Icons.Filled.Delete, "حذف", tint = MaterialTheme.colorScheme.error) }
+                    LunarIconButton(onClick = { vm.deleteReminder(r) }) { Icon(NovaIcons.Delete, "حذف", tint = Lunar.colors.danger) }
                 }
             }
         }
-        Text("أماكنك المحفوظة", style = MaterialTheme.typography.titleSmall)
-        if (vm.places.isEmpty()) Text("وإنت في البيت قول: \"احفظ مكاني ده باسم البيت\"", style = MaterialTheme.typography.bodySmall)
+        Text("أماكنك المحفوظة", style = Lunar.type.headingSmall)
+        if (vm.places.isEmpty()) Text("وإنت في البيت قول: \"احفظ مكاني ده باسم البيت\"", style = Lunar.type.bodySmall)
         vm.places.forEach { p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("• ${p.name}", modifier = Modifier.weight(1f))
-                IconButton(onClick = { vm.deletePlace(p.name) }) { Icon(Icons.Filled.Delete, "حذف", tint = MaterialTheme.colorScheme.error) }
+                LunarIconButton(onClick = { vm.deletePlace(p.name) }) { Icon(NovaIcons.Delete, "حذف", tint = Lunar.colors.danger) }
             }
         }
     }
@@ -214,11 +187,11 @@ private fun CategoryPicker(selected: String, options: Map<String, String>, onSel
     Box {
         Text(
             (options[selected] ?: selected).substringBefore(' '),
-            style = MaterialTheme.typography.titleMedium,
+            style = Lunar.type.heading,
             modifier = Modifier.clickable { open = true }.padding(8.dp),
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
-            options.forEach { (k, label) -> DropdownMenuItem(text = { Text(label) }, onClick = { onSelect(k); open = false }) }
+        LunarMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (k, label) -> LunarMenuItem(text = { Text(label) }, onClick = { onSelect(k); open = false }) }
         }
     }
 }
@@ -226,6 +199,6 @@ private fun CategoryPicker(selected: String, options: Map<String, String>, onSel
 @Composable
 private fun Empty(text: String) {
     Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(text, color = Lunar.colors.textMuted)
     }
 }

@@ -1,8 +1,19 @@
 # Architecture notes (for whoever extends this app)
 
-Kotlin + Jetpack Compose (Material 3), single module `app`, package `com.myassistant.app`.
-CI (`.github/workflows/build.yml`) builds a signed release APK on every push to `main` and publishes it as a GitHub Release.
-If a build fails, the log is force-pushed to the `ci-logs` branch as `last-build.log`.
+Kotlin + Jetpack Compose, single module `app`, package `com.myassistant.app`.
+The look is Nova's own design system, Lunar Soul, in `ui/lunar` (colours, type, icons, buttons, fields, dialogs, menus, sheets).
+Screens use only those components; there is no Material library in the build. Keep it that way: add a Lunar component
+rather than a Material one.
+Full handover docs: `docs/HANDOVER.md` (architecture, setup, security, design system, releases, known issues).
+
+## Build and CI
+- JDK 17+ (CI: Temurin 21), Gradle 9.9.3 (no wrapper committed), AGP 9.5.3, Kotlin 2.4.21, SDK platform 37.2.
+- TDLib must be unpacked into `app/tdlib/` before compiling (`docs/DEVELOPMENT.md`).
+- Check with `gradle :app:testDebugUnitTest :app:assembleRelease` (R8 runs only in release).
+- CI (`.github/workflows/build.yml`) tests and builds on every push to `main`. It **publishes a GitHub Release, which
+  every installed Nova then installs**, when a `v*` tag is pushed, when the `main` commit message contains
+  `[release vX]`, or on any manual run. Don't do any of these unless a release is intended.
+- Every build's log is force-pushed to the `ci-logs` branch as `last-build.log`.
 
 ## Extension points
 - **New tool** → implement `tools/Tool` in one file, then add it to the list in `AppGraph` (`AssistantApp.kt`).
@@ -15,7 +26,10 @@ If a build fails, the log is force-pushed to the `ci-logs` branch as `last-build
 - `core/ChatMessage` is the provider-neutral message format; providers translate to/from it.
 - `ProviderRouter` tries enabled providers in order and falls back on any error.
 - Secrets go through `security/SecretStore` (Android Keystore AES-GCM), never plain prefs.
-- UI is Arabic and forced RTL; keep strings short and Egyptian-friendly.
+- UI is Arabic and forced RTL; keep strings short and Egyptian-friendly. Lunar text styles use
+  `TextDirection.Content`, so English reads LTR.
+- Never animate anything that sits under glass (Haze blur); keep the sky still (`docs/DESIGN-SYSTEM.md`).
+- Never put API keys, tokens or signing material in code, docs, logs or the chat. Secrets go through `SecretStore`.
 - **One chat** → Nova has a single chat that is never deleted (`ChatStore.mainConversation()`). Anything that
   should appear in it from outside the chat screen goes through `data/ChatLog.post`; the screen loads it 100 messages
   at a time (`ChatStore.page`). `scripts/one_chat_bench.py` times that on 100k messages.

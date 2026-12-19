@@ -124,6 +124,10 @@ class Speaker(context: Context) {
     private val _speaking = MutableStateFlow(false)
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
 
+    private val _beat = MutableStateFlow(0)
+    /** Goes up by one as each word starts being spoken (where the voice engine reports it); drives Nova's orb. */
+    val beat: StateFlow<Int> = _beat.asStateFlow()
+
     /** False if no Arabic voice is installed. */
     var hasArabic = true
         private set
@@ -144,6 +148,7 @@ class Speaker(context: Context) {
     init {
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) { _speaking.value = true }
+            override fun onRangeStart(utteranceId: String?, start: Int, end: Int, frame: Int) { _beat.value++ }
             override fun onDone(utteranceId: String?) = finish(utteranceId)
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) = finish(utteranceId)

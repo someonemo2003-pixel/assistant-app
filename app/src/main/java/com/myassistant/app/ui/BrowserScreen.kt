@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,26 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -56,7 +37,6 @@ import com.myassistant.app.admin.DeviceOwner
  * "/extension": website rules for Chrome and Edge. Blocked sites are for good (confirm first, no unblock);
  * the switches can be changed, turning one off asks first.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BrowserScreen(vm: AppViewModel) {
     val ctx = vm.getApplication<android.app.Application>()
@@ -68,14 +48,11 @@ fun BrowserScreen(vm: AppViewModel) {
     var confirmOff by remember { mutableStateOf<Pair<String, String>?>(null) } // key to label
     var error by remember { mutableStateOf<String?>(null) }
 
-    Scaffold(
-        containerColor = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+    LunarPage(
         topBar = {
-            TopAppBar(
+            LunarTopBar(
                 title = { Text("المتصفح والمواقع") },
-                navigationIcon = { IconButton(onClick = { vm.screen = Screen.Chat }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "رجوع") } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+                navigationIcon = { LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") } },
             )
         },
     ) { padding ->
@@ -90,17 +67,17 @@ fun BrowserScreen(vm: AppViewModel) {
             item(key = "summary") {
                 Column(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer).padding(horizontal = 20.dp, vertical = 18.dp),
+                        .background(Lunar.colors.panelTop).padding(horizontal = 20.dp, vertical = 18.dp),
                 ) {
-                    Text("${sites.size}", style = MaterialTheme.typography.displayMedium, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer)
-                    Text("موقع محظور نهائيًا", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                    Text("${sites.size}", style = Lunar.type.display, fontWeight = FontWeight.Bold,
+                        color = Lunar.colors.text)
+                    Text("موقع محظور نهائيًا", style = Lunar.type.heading, color = Lunar.colors.text)
                     Spacer(Modifier.size(6.dp))
                     Text(
                         if (owner) "القواعد بتتحط جوه Chrome وEdge نفسهم، ومينفعش تتشال من المتصفح."
                         else "التحكم الكامل مش شغال، فالقواعد دي مش هتتطبق دلوقتي.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                        style = Lunar.type.bodySmall,
+                        color = Lunar.colors.text.copy(alpha = 0.8f),
                     )
                 }
             }
@@ -111,16 +88,16 @@ fun BrowserScreen(vm: AppViewModel) {
                 val applied = remember(tick) { BrowserPolicy.applied(ctx, pkg) }
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 14.dp, vertical = 12.dp),
+                        .background(Lunar.colors.panel).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
-                        Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+                        Modifier.size(40.dp).clip(CircleShape).background(Lunar.colors.panelTop),
                         contentAlignment = Alignment.Center,
-                    ) { Icon(Icons.Filled.Language, null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(20.dp)) }
+                    ) { Icon(NovaIcons.Globe, null, tint = Lunar.colors.text, modifier = Modifier.size(20.dp)) }
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
-                        Text(name, style = MaterialTheme.typography.bodyLarge)
+                        Text(name, style = Lunar.type.body)
                         Text(
                             when {
                                 !installed -> "مش متثبّت، القواعد هتتحط أول ما يتثبّت"
@@ -128,17 +105,17 @@ fun BrowserScreen(vm: AppViewModel) {
                                 sites.isEmpty() && !BrowserPolicy.noIncognito(ctx) -> "مفيش قواعد لسه"
                                 else -> "القواعد لسه ما اتحطتش"
                             },
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = Lunar.type.label, color = Lunar.colors.textMuted,
                         )
                     }
-                    if (installed && applied) Icon(Icons.Filled.Check, "شغال", tint = MaterialTheme.colorScheme.primary)
+                    if (installed && applied) Icon(NovaIcons.Check, "شغال", tint = Lunar.colors.accent)
                 }
             }
 
             item(key = "h-switches") { SectionTitle("إعدادات") }
             item(key = "switches") {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(MaterialTheme.colorScheme.surfaceContainer),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Lunar.colors.panel),
                 ) {
                     listOf(
                         Triple("ad_block", "مانع الإعلانات", "يمنع الإعلانات في كل البرامج والمتصفحات عن طريق AdGuard DNS" +
@@ -154,11 +131,11 @@ fun BrowserScreen(vm: AppViewModel) {
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text(title, style = MaterialTheme.typography.bodyLarge)
-                                Text(hint, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(title, style = Lunar.type.body)
+                                Text(hint, style = Lunar.type.label, color = Lunar.colors.textMuted)
                             }
                             Spacer(Modifier.width(12.dp))
-                            Switch(
+                            LunarSwitch(
                                 checked = checked,
                                 enabled = owner,
                                 onCheckedChange = { v ->
@@ -175,17 +152,17 @@ fun BrowserScreen(vm: AppViewModel) {
                 val left = p.sites.filter { it !in sites }
                 Row(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 12.dp),
+                        .background(Lunar.colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
-                        Text(p.title, style = MaterialTheme.typography.bodyLarge)
+                        Text(p.title, style = Lunar.type.body)
                         Text(p.sites.take(4).joinToString(" · ") + if (p.sites.size > 4) " …" else "",
-                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                            style = Lunar.type.label, color = Lunar.colors.textMuted, maxLines = 1)
                     }
                     Spacer(Modifier.width(8.dp))
-                    if (left.isEmpty()) Icon(Icons.Filled.Lock, "محظور", tint = MaterialTheme.colorScheme.error)
-                    else FilledTonalButton(onClick = { confirmSites = p.title to left }, enabled = owner,
+                    if (left.isEmpty()) Icon(NovaIcons.Lock, "محظور", tint = Lunar.colors.danger)
+                    else LunarButton(kind = ButtonKind.Soft, onClick = { confirmSites = p.title to left }, enabled = owner,
                         contentPadding = PaddingValues(horizontal = 16.dp)) { Text("احظر") }
                 }
             }
@@ -193,20 +170,20 @@ fun BrowserScreen(vm: AppViewModel) {
             item(key = "add") {
                 Column(
                     Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(28.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainer).padding(16.dp),
+                        .background(Lunar.colors.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Text("احظر موقع", style = MaterialTheme.typography.titleMedium)
+                    Text("احظر موقع", style = Lunar.type.heading)
                     Text(
                         "اكتب الموقع، زي tiktok.com. ولو عايز صفحة معيّنة بس اكتبها كاملة، زي youtube.com/shorts.",
-                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = Lunar.type.bodySmall, color = Lunar.colors.textMuted,
                     )
-                    OutlinedTextField(
+                    LunarField(
                         value = typed, onValueChange = { typed = it; error = null }, singleLine = true,
                         placeholder = { Text("example.com") }, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
                         isError = error != null, supportingText = error?.let { { Text(it) } },
                     )
-                    Button(
+                    LunarButton(
                         onClick = {
                             val s = BrowserPolicy.normalize(typed)
                             when {
@@ -226,11 +203,11 @@ fun BrowserScreen(vm: AppViewModel) {
                 items(sites, key = { "s-$it" }) { s ->
                     Row(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
-                            .background(MaterialTheme.colorScheme.surfaceContainer).padding(horizontal = 16.dp, vertical = 12.dp),
+                            .background(Lunar.colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(s, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1)
-                        Icon(Icons.Filled.Lock, "محظور", tint = MaterialTheme.colorScheme.error, modifier = Modifier.size(18.dp))
+                        Text(s, style = Lunar.type.body, modifier = Modifier.weight(1f), maxLines = 1)
+                        Icon(NovaIcons.Lock, "محظور", tint = Lunar.colors.danger, modifier = Modifier.size(18.dp))
                     }
                 }
             }
@@ -238,31 +215,29 @@ fun BrowserScreen(vm: AppViewModel) {
     }
 
     confirmSites?.let { (title, list) ->
-        AlertDialog(
+        LunarDialog(
             onDismissRequest = { confirmSites = null },
-            icon = { Icon(Icons.Filled.Lock, null) },
+            icon = { Icon(NovaIcons.Lock, null) },
             title = { Text("حظر $title؟") },
             text = {
                 Text((if (list.size > 1) list.joinToString("\n") + "\n\n" else "") + "الحظر نهائي، ومش هتقدر ترجّعه من Nova.")
             },
             confirmButton = {
-                Button(
+                LunarButton(
                     onClick = { BrowserPolicy.block(ctx, list); confirmSites = null; typed = ""; tick++ },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.error, contentColor = MaterialTheme.colorScheme.onError,
-                    ),
+                    kind = ButtonKind.Danger,
                 ) { Text("احظر") }
             },
-            dismissButton = { TextButton(onClick = { confirmSites = null }) { Text("لا") } },
+            dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = { confirmSites = null }) { Text("لا") } },
         )
     }
 
     confirmOff?.let { (key, title) ->
-        AlertDialog(
+        LunarDialog(
             onDismissRequest = { confirmOff = null },
             title = { Text("تقفل \"$title\"؟") },
-            confirmButton = { TextButton(onClick = { BrowserPolicy.setSwitch(ctx, key, false); confirmOff = null; tick++ }) { Text("اقفله") } },
-            dismissButton = { Button(onClick = { confirmOff = null }) { Text("سيبه شغال") } },
+            confirmButton = { LunarButton(kind = ButtonKind.Ghost, onClick = { BrowserPolicy.setSwitch(ctx, key, false); confirmOff = null; tick++ }) { Text("اقفله") } },
+            dismissButton = { LunarButton(onClick = { confirmOff = null }) { Text("سيبه شغال") } },
         )
     }
 }
@@ -270,7 +245,7 @@ fun BrowserScreen(vm: AppViewModel) {
 @Composable
 private fun SectionTitle(text: String) {
     Text(
-        text, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        text, style = Lunar.type.headingSmall, color = Lunar.colors.textMuted,
         modifier = Modifier.padding(top = 10.dp, bottom = 2.dp, start = 4.dp),
     )
 }

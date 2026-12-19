@@ -1,5 +1,8 @@
 package com.myassistant.app.ui
 
+import com.myassistant.app.ui.lunar.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.height
 import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -13,10 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,24 +42,24 @@ fun ModulePageScreen(vm: AppViewModel) {
     BackHandler { vm.screen = Screen.Chat }
     val html = remember(id) { vm.modules.pageHtml(id) }
     val title = remember(id) { vm.modules.pageTitle(id) }
-    val c = MaterialTheme.colorScheme
+    val c = Lunar.colors
     val scope = rememberCoroutineScope()
-    val dark = isSystemInDarkTheme()
+    // Module pages share Nova's night palette through these CSS variables.
     fun hex(x: Color) = String.format("#%06X", 0xFFFFFF and x.toArgb())
     val css = """
-        <style>:root{--bg:${hex(c.background)};--surface:${hex(c.surfaceContainerHigh)};--text:${hex(c.onBackground)};
-        --muted:${hex(c.onSurfaceVariant)};--primary:${hex(c.primary)};--on-primary:${hex(c.onPrimary)};--error:${hex(c.error)};
-        --line:${hex(c.outlineVariant)};color-scheme:${if (dark) "dark" else "light"}}</style>
+        <style>:root{--bg:${hex(c.sky)};--surface:${hex(c.panelHigh)};--text:${hex(c.text)};
+        --muted:${hex(c.textMuted)};--primary:${hex(c.accent)};--on-primary:${hex(c.onLight)};--error:${hex(c.danger)};
+        --line:${hex(c.line)};color-scheme:dark}</style>
         <script>window.__novaCbs={};window.__novaDone=function(k,r){var f=__novaCbs[k];delete __novaCbs[k];if(f)f(r);};
         window.novaCall=function(fn,args){return new Promise(function(res){var k='c'+Date.now()+Math.random();__novaCbs[k]=function(r){
         try{res(JSON.parse(r));}catch(e){res(r);}};NovaPage.callAsync(fn,JSON.stringify(args||{}),k);});};</script>
     """.trimIndent()
 
-    Surface(Modifier.fillMaxSize(), color = c.background) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(c.sky)) {
         Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(title, Modifier.weight(1f).padding(start = 12.dp), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                TextButton(onClick = { vm.screen = Screen.Chat }) { Text("رجوع") }
+            Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
+                Text(title, Modifier.weight(1f).padding(start = 6.dp), style = Lunar.type.title, maxLines = 1)
             }
             if (html == null) {
                 Text("الصفحة دي مش موجودة. اتأكد إن القطعة متحدّثة وشغالة.", Modifier.padding(20.dp))
@@ -68,7 +67,7 @@ fun ModulePageScreen(vm: AppViewModel) {
             }
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(c.background.toArgb())
+                    setBackgroundColor(c.sky.toArgb())
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = false
                     settings.allowFileAccess = false
