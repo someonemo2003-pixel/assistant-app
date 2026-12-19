@@ -21,11 +21,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,7 +36,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +53,11 @@ import dev.chrisbanes.haze.hazeEffect
 /** The blur source of the current screen, when it has one; glass surfaces blur what lies under them. */
 val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
 
-/** Frosted glass for the few floating surfaces: real blur where the screen has a source, a tinted veil elsewhere. */
+/**
+ * Glass for the few floating surfaces, built in layers like a real pane: the blurred sky behind it (where the screen
+ * has a blur source, else a tinted veil), a soft angled sheen, a bright hairline where light catches the top edge,
+ * and a rim that is brighter above than below.
+ */
 @Composable
 fun Modifier.glass(shape: Shape, tint: Color = Lunar.colors.glass, rim: Boolean = true): Modifier {
     val haze = LocalHaze.current
@@ -64,68 +65,86 @@ fun Modifier.glass(shape: Shape, tint: Color = Lunar.colors.glass, rim: Boolean 
         HazeStyle(
             backgroundColor = Lunar.colors.sky,
             tint = HazeTint(tint),
-            blurRadius = 28.dp,
-            noiseFactor = 0.035f,
+            blurRadius = 26.dp,
+            noiseFactor = 0.03f,
         )
     }
     val base = this.clip(shape)
     val frosted = if (haze != null) base.hazeEffect(state = haze, style = style) else base.background(tint.copy(alpha = 0.92f))
-    return if (rim) frosted.border(0.8.dp, Lunar.brush.rim, shape) else frosted
+    val lit = frosted.drawWithCache {
+        val sheen = Brush.linearGradient(
+            0f to Color.White.copy(alpha = 0.065f), 0.34f to Color.Transparent,
+            start = Offset.Zero, end = Offset(size.width * 0.55f, size.height * 1.4f),
+        )
+        val depth = Brush.verticalGradient(
+            0.55f to Color.Transparent, 1f to Lunar.colors.obsidian.copy(alpha = 0.22f),
+        )
+        val edge = Brush.horizontalGradient(
+            0f to Color.Transparent, 0.5f to Color.White.copy(alpha = 0.22f), 1f to Color.Transparent,
+            startX = size.width * 0.14f, endX = size.width * 0.86f,
+        )
+        onDrawBehind {
+            drawRect(sheen)
+            drawRect(depth)
+            drawLine(edge, Offset(size.width * 0.14f, 0.7.dp.toPx()), Offset(size.width * 0.86f, 0.7.dp.toPx()), 1.dp.toPx())
+        }
+    }
+    return if (rim) lit.border(0.8.dp, Lunar.brush.rim, shape) else lit
 }
 
 /** A floating surface's soft, long shadow (no hard Material elevation). */
 fun Modifier.floating(shape: Shape, depth: Dp = 18.dp): Modifier =
     this.shadow(depth, shape, clip = false, ambientColor = Color(0xFF000000), spotColor = Color(0xFF02040A))
 
-/** The night sky behind every screen: gradient, still stars, and a large faint moon that drifts slowly. */
+/**
+ * The night sky behind every screen, drawn once and never animated (glass blurs it, so a still sky keeps blur cheap):
+ * a deep gradient, moonlight spilling from the top corner, a faint lavender haze across the middle, stars of uneven
+ * size and brightness scattered as on a real night, and mist rising from the bottom.
+ */
 @Composable
 fun SkyBackdrop(modifier: Modifier = Modifier, moon: Boolean = true) {
-    var drift by remember { mutableFloatStateOf(0f) }
-    if (moon) LaunchedEffect(Unit) {
-        // Two steps a second are enough for a drift this slow, and cost nothing between them.
-        val start = System.currentTimeMillis()
-        while (true) {
-            val t = (System.currentTimeMillis() - start) / 60_000.0
-            drift = kotlin.math.sin(t * 2 * Math.PI).toFloat()
-            kotlinx.coroutines.delay(500)
-        }
-    }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier.fillMaxSize().drawWithCache {
-            val rnd = java.util.Random(7)
-            val stars = List(120) {
-                val y = rnd.nextFloat().let { it * it } * size.height * 0.9f
-                Triple(Offset(rnd.nextFloat() * size.width, y), (0.5f + rnd.nextFloat() * 0.9f).dp.toPx(), 0.12f + rnd.nextFloat() * 0.45f)
+            val w = size.width
+            val h = size.height
+            val rnd = java.util.Random(11)
+            val tints = listOf(Color(0xFFE8EDF3), Lunar.colors.silver, Color(0xFFBEC4E0), Color(0xFFD6DEEC))
+            // Most stars are faint pinpricks; a few are brighter, so the field never looks like a pattern.
+            val stars = List(170) {
+                val y = rnd.nextFloat().let { it * it } * h * 0.92f
+                val bright = rnd.nextFloat()
+                val radius = (if (bright > 0.94f) 1.3f else if (bright > 0.75f) 0.9f else 0.55f) * density
+                val a = if (bright > 0.94f) 0.55f + rnd.nextFloat() * 0.3f else 0.10f + rnd.nextFloat() * 0.32f
+                Triple(Offset(rnd.nextFloat() * w, y), radius, tints[rnd.nextInt(tints.size)].copy(alpha = a))
             }
-            val r = size.minDimension * 0.16f
-            val crescent = Path().apply {
-                op(
-                    Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset.Zero, r)) },
-                    Path().apply { addOval(androidx.compose.ui.geometry.Rect(Offset(-r * 0.36f, -r * 0.22f), r * 0.98f)) },
-                    PathOperation.Difference,
-                )
-            }
-            val glow = Brush.radialGradient(
-                0f to Lunar.colors.silver.copy(alpha = 0.07f),
-                0.5f to Lunar.colors.silver.copy(alpha = 0.025f),
+            val corner = Offset(if (rtl) w * 1.05f else -w * 0.05f, -h * 0.06f)
+            val bloom = Brush.radialGradient(
+                0f to Lunar.colors.silver.copy(alpha = if (moon) 0.10f else 0.06f),
+                0.42f to Lunar.colors.veil.copy(alpha = 0.045f),
                 1f to Color.Transparent,
-                center = Offset.Zero, radius = r * 2.4f,
+                center = corner, radius = w * 0.95f,
+            )
+            val hazeR = w * 0.9f
+            val hazeBand = Brush.radialGradient(
+                0f to Lunar.colors.veil.copy(alpha = 0.09f), 0.5f to Lunar.colors.dusk.copy(alpha = 0.035f), 1f to Color.Transparent,
+                center = Offset.Zero, radius = hazeR,
+            )
+            val mist = Brush.verticalGradient(
+                0f to Color.Transparent, 0.6f to Lunar.colors.navy.copy(alpha = 0.35f), 1f to Lunar.colors.navy.copy(alpha = 0.85f),
+                startY = h * 0.62f, endY = h,
             )
             onDrawBehind {
                 drawRect(Lunar.brush.sky)
-                stars.forEach { (p, rad, a) -> drawCircle(Lunar.colors.silver.copy(alpha = a), rad, p) }
-                if (moon) {
-                    val cx = if (rtl) size.width * 0.2f else size.width * 0.8f
-                    val c = Offset(cx + drift * 6.dp.toPx(), size.height * 0.2f + drift * 3.dp.toPx())
-                    translate(c.x, c.y) {
-                        drawRect(glow, topLeft = Offset(-r * 2.4f, -r * 2.4f), size = androidx.compose.ui.geometry.Size(r * 4.8f, r * 4.8f))
-                        drawPath(crescent, Brush.linearGradient(
-                            listOf(Lunar.colors.silver.copy(alpha = 0.11f), Lunar.colors.silver.copy(alpha = 0.03f)),
-                            start = Offset(r, -r), end = Offset(-r, r),
-                        ))
-                    }
-                }
+                drawRect(bloom)
+                // The haze: a wide soft oval laid diagonally across the sky.
+                withTransform({
+                    translate(w * 0.45f, h * 0.38f)
+                    rotate(if (rtl) 28f else -28f, Offset.Zero)
+                    scale(1f, 0.32f, Offset.Zero)
+                }) { drawCircle(hazeBand, hazeR, Offset.Zero) }
+                stars.forEach { (p, rad, c) -> drawCircle(c, rad, p) }
+                drawRect(mist)
             }
         },
     )

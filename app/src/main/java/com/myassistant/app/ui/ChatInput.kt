@@ -31,6 +31,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.semantics.contentDescription
@@ -153,20 +155,45 @@ internal fun InputBar(
     Box(
         Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 12.dp),
     ) {
-        Row(
+        // A pool of moonlight on the "ground" under the composer.
+        Box(Modifier.matchParentSize().drawBehind {
+            val c = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height + 4.dp.toPx())
+            withTransform({ scale(1f, 0.16f, c) }) {
+                drawCircle(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(Lunar.colors.silver.copy(alpha = 0.13f), Color.Transparent), c, size.width * 0.42f,
+                    ),
+                    size.width * 0.42f, c,
+                )
+            }
+        })
+        // The glass sits behind the row instead of clipping it, so the send moon can rise past the capsule's edge.
+        Box(
             Modifier
-                .fillMaxWidth()
+                .matchParentSize()
                 .floating(Lunar.shapes.composer, 22.dp)
                 .glass(Lunar.shapes.composer)
                 .drawBehind {
                     if (flash.value > 0f) drawRect(Lunar.colors.silver.copy(alpha = 0.10f * flash.value))
-                }
+                },
+        )
+        Row(
+            Modifier
+                .fillMaxWidth()
                 .animateContentSize(androidx.compose.animation.core.spring(dampingRatio = 0.85f, stiffness = 500f))
                 .padding(horizontal = 6.dp, vertical = 6.dp),
             verticalAlignment = Alignment.Bottom,
         ) {
             Box {
-                LunarIconButton(onClick = { plus = true }) { Icon(NovaIcons.Add, "الوضع", tint = Lunar.colors.textMuted) }
+                Box(
+                    Modifier.size(44.dp).padding(2.dp).clip(CircleShape)
+                        .background(androidx.compose.ui.graphics.Brush.radialGradient(
+                            listOf(Lunar.colors.silver.copy(alpha = 0.13f), Lunar.colors.navy.copy(alpha = 0.25f)),
+                        ))
+                        .border(0.8.dp, Lunar.brush.rim, CircleShape),
+                ) {
+                    LunarIconButton(onClick = { plus = true }, size = 40.dp) { Icon(NovaIcons.Add, "الوضع", tint = Lunar.colors.silver) }
+                }
                 LunarMenu(expanded = plus, onDismissRequest = { plus = false }) {
                     LunarMenuItem(
                         text = {
@@ -246,21 +273,51 @@ internal fun InputBar(
             Spacer(Modifier.size(4.dp))
             val orb = when { busy -> Orb.Stop; ready -> Orb.Send; else -> Orb.Voice }
             val orbSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+            val density = androidx.compose.ui.platform.LocalDensity.current.density
+            // The orb: a small lit moon. Silver to send; a darker moon with lavender light for voice or while working.
+            // It measures as 44dp but draws at 56dp, so it rises a little past the capsule.
             Box(
                 Modifier
-                    .size(46.dp)
-                    .pressScale(orbSource, 0.9f)
+                    .layout { m, c ->
+                        val p = m.measure(c)
+                        val lift = 6.dp.roundToPx()
+                        layout(p.width, p.height - 2 * lift) { p.place(0, -lift) }
+                    }
+                    .size(56.dp)
+                    .pressScale(orbSource, 0.92f)
+                    .drawBehind {
+                        if (orb == Orb.Send) drawCircle(
+                            androidx.compose.ui.graphics.Brush.radialGradient(
+                                listOf(Lunar.colors.nova.copy(alpha = 0.30f), Color.Transparent), center, size.minDimension * 0.75f,
+                            ),
+                            size.minDimension * 0.75f,
+                        )
+                    }
+                    .padding(3.dp)
                     .clip(CircleShape)
                     .background(
                         when (orb) {
-                            Orb.Send -> Lunar.brush.moon
-                            Orb.Stop -> androidx.compose.ui.graphics.SolidColor(Lunar.colors.panelTop)
-                            Orb.Voice -> androidx.compose.ui.graphics.Brush.linearGradient(
-                                listOf(Color(0xFF3A3F58), Lunar.colors.panelTop),
+                            Orb.Send -> androidx.compose.ui.graphics.Brush.radialGradient(
+                                0f to Color(0xFFF6F8FB), 0.26f to Color(0xFFD3DBE4), 0.62f to Color(0xFF9AA9BB), 1f to Color(0xFF4E5F76),
+                                center = androidx.compose.ui.geometry.Offset(16.dp.value * density, 14.dp.value * density),
+                                radius = 46.dp.value * density,
+                            )
+                            else -> androidx.compose.ui.graphics.Brush.radialGradient(
+                                0f to Color(0xFF4A4F6C), 0.5f to Color(0xFF2A3550), 1f to Color(0xFF141C2C),
+                                center = androidx.compose.ui.geometry.Offset(16.dp.value * density, 14.dp.value * density),
+                                radius = 46.dp.value * density,
                             )
                         },
                     )
-                    .border(0.8.dp, Lunar.colors.rimStrong, CircleShape)
+                    .drawBehind {
+                        // Shade toward the lower edge, so it reads as a sphere and not a disc.
+                        drawCircle(androidx.compose.ui.graphics.Brush.radialGradient(
+                            0f to Color.Transparent, 0.7f to Color.Transparent, 1f to Lunar.colors.obsidian.copy(alpha = 0.35f),
+                            center = center - androidx.compose.ui.geometry.Offset(size.width * 0.12f, size.height * 0.14f),
+                            radius = size.minDimension * 0.62f,
+                        ))
+                    }
+                    .border(0.8.dp, if (orb == Orb.Send) Color.White.copy(alpha = 0.35f) else Lunar.colors.veil.copy(alpha = 0.45f), CircleShape)
                     .clickable(interactionSource = orbSource, indication = MoonlightIndication, role = androidx.compose.ui.semantics.Role.Button) {
                         haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
                         when { busy -> onStop(); ready -> onSend(); else -> onMic() }
@@ -268,13 +325,13 @@ internal fun InputBar(
                 contentAlignment = Alignment.Center,
             ) {
                 androidx.compose.animation.Crossfade(orb, animationSpec = androidx.compose.animation.core.tween(180), label = "orb") { o ->
-                    Box(Modifier.size(46.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(50.dp), contentAlignment = Alignment.Center) {
                         when (o) {
                             Orb.Stop -> {
-                                LunarSpinner(size = 40.dp, color = Lunar.colors.nova, strokeWidth = 1.4.dp)
+                                LunarSpinner(size = 42.dp, color = Lunar.colors.nova, strokeWidth = 1.4.dp)
                                 Icon(NovaIcons.Stop, "إيقاف", tint = Lunar.colors.text, modifier = Modifier.size(18.dp))
                             }
-                            Orb.Send -> Icon(NovaIcons.Send, "إرسال", tint = Lunar.colors.onLight, modifier = Modifier.size(22.dp))
+                            Orb.Send -> Icon(NovaIcons.Send, "إرسال", tint = Lunar.colors.navy, modifier = Modifier.size(22.dp))
                             Orb.Voice -> Icon(NovaIcons.Voice, "محادثة صوتية", tint = Lunar.colors.nova, modifier = Modifier.size(22.dp))
                         }
                     }

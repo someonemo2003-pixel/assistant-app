@@ -14,7 +14,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
@@ -85,7 +85,7 @@ fun NovaOrb(
         LaunchedEffect(Unit) {
             var last = 0L
             while (true) {
-                withFrameNanos { now ->
+                withInfiniteAnimationFrameNanos { now ->
                     if (last != 0L) {
                         val dt = ((now - last) / 1e9f).coerceAtMost(0.05f)
                         clock += dt
@@ -99,7 +99,7 @@ fun NovaOrb(
         LaunchedEffect(state) {
             if (state != OrbState.Listening) { voice.animateTo(0f, tween(400)); return@LaunchedEffect }
             while (true) {
-                withFrameNanos { }
+                withInfiniteAnimationFrameNanos { }
                 val target = currentLevel().coerceIn(0f, 1f)
                 voice.snapTo(voice.value + (target - voice.value) * 0.12f)
             }
@@ -142,7 +142,7 @@ fun NovaOrb(
                 val crater = Lunar.colors.dusk
                 val rx = r * 1.5f
                 val ringRect = Rect(c - Offset(rx, rx * 0.3f), Size(rx * 2, rx * 0.6f))
-                val satR = (r * 0.12f).coerceAtLeast(1.6.dp.toPx())
+                val satR = (r * 0.075f).coerceIn(1.5.dp.toPx(), 3.5.dp.toPx())
 
                 onDrawBehind {
                     val t = clock
@@ -165,13 +165,13 @@ fun NovaOrb(
                         // The night side: a soft shadow that drifts across, so the moon waxes and wanes.
                         val phase = sin(t * 2f * PI.toFloat() / 24f)
                         val lit = listen * (0.25f + voice.value * 0.5f) + pulse.value * 0.6f
-                        val sc = c + Offset(-r * (1.08f + 0.28f * phase + lit), -r * 0.05f)
+                        val sc = c + Offset(-r * (1.16f + 0.26f * phase + lit), -r * 0.05f)
                         drawCircle(
                             Brush.radialGradient(
-                                0f to Lunar.colors.obsidian.copy(alpha = 0.9f), 0.78f to Lunar.colors.obsidian.copy(alpha = 0.86f),
-                                1f to Color.Transparent, center = sc, radius = r * 1.12f,
+                                0f to Lunar.colors.obsidian.copy(alpha = 0.88f), 0.6f to Lunar.colors.obsidian.copy(alpha = 0.82f),
+                                0.85f to Lunar.colors.obsidian.copy(alpha = 0.35f), 1f to Color.Transparent, center = sc, radius = r * 1.25f,
                             ),
-                            radius = r * 1.12f, center = sc,
+                            radius = r * 1.25f, center = sc,
                         )
                         drawCircle(limb, r, c)
                         if (pulse.value > 0f || voice.value > 0f) drawCircle(
@@ -195,7 +195,7 @@ private fun DrawScope.ringHalf(rect: Rect, c: Offset, back: Boolean, alpha: Floa
         )
         if (sat != null) {
             val p = Offset(rect.center.x + sat.x * rect.width / 2f, rect.center.y + sat.y * rect.height / 2f)
-            drawCircle(Lunar.colors.silver.copy(alpha = 0.35f * alpha), satR * 2.4f, p)
+            drawCircle(Lunar.colors.silver.copy(alpha = 0.22f * alpha), satR * 2f, p)
             drawCircle(Color(0xFFEEF2F7).copy(alpha = 0.5f + 0.5f * alpha), satR, p)
         }
     }
