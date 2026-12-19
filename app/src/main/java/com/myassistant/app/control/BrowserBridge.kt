@@ -24,6 +24,8 @@ import java.util.concurrent.atomic.AtomicLong
  */
 object BrowserBridge {
     const val PORT = 47613
+    /** The port this build listens on: [PORT] in Nova, a different one in Nova Dev (core/DevIsolation.kt). */
+    val port: Int get() = com.myassistant.app.core.DevIsolation.browserPort
     private const val POLL_MS = 25_000L
 
     class Profile(val id: String) {
@@ -65,6 +67,8 @@ object BrowserBridge {
     @Synchronized
     fun start(ctx: Context) {
         app = ctx.applicationContext
+        // Nova Dev: off unless opted in, so it never takes the port the real Nova's Edge extension talks to.
+        if (!com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.BROWSER)) return
         if (server?.isClosed == false) return
         pairCode(app)
         // Remembered profiles (names), so Nova knows them even before Edge says hello again.
@@ -77,7 +81,7 @@ object BrowserBridge {
                 }
             }
         }
-        val s = runCatching { ServerSocket(PORT, 16, InetAddress.getByName("127.0.0.1")) }.getOrNull() ?: return
+        val s = runCatching { ServerSocket(port, 16, InetAddress.getByName("127.0.0.1")) }.getOrNull() ?: return
         server = s
         Thread({
             while (!s.isClosed) {
