@@ -47,6 +47,7 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
+import com.myassistant.app.ui.universe.universeGlass
 
 // The sky, glass, cards, the top bar and the page frame.
 
@@ -61,6 +62,8 @@ val LocalHaze = staticCompositionLocalOf<HazeState?> { null }
 @Composable
 fun Modifier.glass(shape: Shape, tint: Color = Lunar.colors.glass, rim: Boolean = true): Modifier {
     val haze = LocalHaze.current
+    // Pocket Universe: its own smoked glass (bevel, thickness, diffused rim).
+    if (Themes.universe) return universeGlass(shape, com.myassistant.app.ui.universe.GlassKind.Smoked, haze)
     val style = remember(tint) {
         HazeStyle(
             backgroundColor = Lunar.colors.sky,
@@ -178,7 +181,11 @@ fun LunarCard(
     }
     // Lunar Soul: a card catches the moonlight, brighter at its upper edge and a shade deeper toward the bottom.
     // Harbor: flat, with a firmer rim.
-    var m = if (Themes.harbor) modifier.clip(shape).background(fill).border(1.dp, edge, shape)
+    var m = if (Themes.universe) {
+        // Pocket Universe: frosted matte glass; warnings and successes keep their tint underneath.
+        val under = if (tone == CardTone.Danger || tone == CardTone.Success || color != null) modifier.clip(shape).background(fill.copy(alpha = 0.55f)) else modifier
+        under.universeGlass(shape, com.myassistant.app.ui.universe.GlassKind.Frosted)
+    } else if (Themes.harbor) modifier.clip(shape).background(fill).border(1.dp, edge, shape)
     else modifier.clip(shape).background(fill)
         .drawBehind { drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.025f), 1f to Color.Black.copy(alpha = 0.10f))) }
         .border(0.8.dp, edge, shape)
