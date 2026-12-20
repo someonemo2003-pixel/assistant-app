@@ -48,14 +48,6 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
         }
     }
 
-    /** True if the script defines a global function with this name. */
-    fun has(function: String): Boolean = withContext { cx ->
-        val scope = cx.initSafeStandardObjects()
-        ScriptableObject.putProperty(scope, "__call", NativeCall())
-        compiled.exec(cx, scope)
-        ScriptableObject.getProperty(scope, function) is Function
-    }
-
     private inner class NativeCall : BaseFunction() {
         override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>): Any {
             val name = args.getOrNull(0)?.let { Context.toString(it) }.orEmpty()

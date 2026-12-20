@@ -27,13 +27,11 @@ data class BlockedApp(val name: String, val pkg: String?)
 
 /**
  * Full control when the app is the phone's device owner: block installing chosen apps (removed silently if they
- * get in), protect the assistant from being uninstalled, grant its own permissions, suspend apps, lock, reboot.
+ * get in), protect the assistant from being uninstalled, grant its own permissions, suspend apps.
  * Blocking is permanent: there is no unblock and no way to give up control from the app. The only exception is
  * a temporary allow (max 24 h) the user asks for; the block comes back by itself when it ends.
  */
 object DeviceOwner {
-    const val ADB_COMMAND = "adb shell dpm set-device-owner com.myassistant.app/.admin.AdminReceiver"
-
     fun admin(ctx: Context) = ComponentName(ctx, AdminReceiver::class.java)
     private fun dpm(ctx: Context) = ctx.getSystemService(DevicePolicyManager::class.java)
     // Nova Dev never takes the device-owner paths (the real Nova is the phone's device owner).
@@ -519,10 +517,6 @@ object DeviceOwner {
     // ---------- notifications of other apps ----------
 
     fun mutedApps(ctx: Context): Set<String> = prefs(ctx).getStringSet("muted", emptySet()).orEmpty()
-
-    fun lockNow(ctx: Context) = runCatching { dpm(ctx).lockNow() }.isSuccess
-
-    fun reboot(ctx: Context) = isOwner(ctx) && runCatching { dpm(ctx).reboot(admin(ctx)) }.isSuccess
 
 }
 

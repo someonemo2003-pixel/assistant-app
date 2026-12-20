@@ -190,7 +190,6 @@ class Agent(
                 val recipe = toolContext.recorder?.toList().orEmpty()
                 toolContext.recorder = null
                 if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed) {
-                    toolContext.lastRecipe = recipe
                     learnRecipe(lastUser, recipe, reply.text)
                 } else {
                     learn(lastUser, actions, reply.text)

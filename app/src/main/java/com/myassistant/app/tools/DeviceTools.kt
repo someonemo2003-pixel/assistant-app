@@ -112,7 +112,7 @@ class LocationTool : Tool {
             .maxByOrNull { it.time } ?: return@withContext "Location unknown (turn on location/GPS and try again)"
         val address = runCatching {
             @Suppress("DEPRECATION")
-            Geocoder(ctx.app, Locale("ar")).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.getAddressLine(0)
+            Geocoder(ctx.app, Locale.forLanguageTag("ar")).getFromLocation(loc.latitude, loc.longitude, 1)?.firstOrNull()?.getAddressLine(0)
         }.getOrNull()
         val ageMin = (System.currentTimeMillis() - loc.time) / 60_000
         "lat=${loc.latitude}, lng=${loc.longitude} (±${loc.accuracy.toInt()}m, ${ageMin} min ago)" +

@@ -395,7 +395,7 @@ class ScreenService : AccessibilityService() {
         if (typed.length < 2 || !com.myassistant.app.focus.AdultTrigger.matches(typed)) return
         val src = event.source
         val id = src?.viewIdResourceName.orEmpty().lowercase()
-        val hint = (if (android.os.Build.VERSION.SDK_INT >= 26) src?.hintText?.toString() else null).orEmpty().lowercase()
+        val hint = src?.hintText?.toString().orEmpty().lowercase()
         val searchApp = pkg.startsWith("com.microsoft.emmx") || pkg == "com.google.android.googlequicksearchbox" || pkg.contains("youtube") ||
             pkg.contains("browser") || pkg.contains("chrome")
         val searchBox = Regex("search|url|query|omnibox|location_bar|بحث|ابحث|دور|عنوان").containsMatchIn("$id $hint")

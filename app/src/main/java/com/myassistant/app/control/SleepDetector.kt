@@ -86,7 +86,7 @@ object SleepDetector {
     /** The last nights (start = last unlock before sleeping, end = first unlock after), newest last. For modules. */
     fun nights(ctx: Context): String = prefs(ctx).getString("nights", "[]") ?: "[]"
 
-    private fun clock(t: Long) = SimpleDateFormat("h:mm a", Locale("ar")).format(t)
+    private fun clock(t: Long) = SimpleDateFormat("h:mm a", Locale.forLanguageTag("ar")).format(t)
 
     private fun span(ms: Long): String {
         val h = ms / 3_600_000L
@@ -152,7 +152,7 @@ object SleepDetector {
             nextPrayer(ctx)?.let { append("\n$it") }
         }
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+        if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "صباح الخير", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val n = NotificationCompat.Builder(ctx, CHANNEL)

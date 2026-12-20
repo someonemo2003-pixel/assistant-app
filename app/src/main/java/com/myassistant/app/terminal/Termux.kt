@@ -109,7 +109,7 @@ object Termux {
             .putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
             .putExtra("com.termux.RUN_COMMAND_PENDING_INTENT", pi)
         val started = runCatching {
-            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent) else ctx.startService(intent)
+            ctx.startForegroundService(intent)
         }.recoverCatching { ctx.startService(intent) }
         if (started.isFailure) {
             waiting.remove(id)
@@ -156,7 +156,7 @@ object Termux {
             .putExtra("com.termux.RUN_COMMAND_PATH", "$BIN/pkill")
             .putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-TERM", "-f", tag))
             .putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-        runCatching { if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(intent) else ctx.startService(intent) }
+        runCatching { ctx.startForegroundService(intent) }
     }
 
     fun temperature(ctx: Context): Float {
@@ -169,7 +169,7 @@ object Termux {
     /** Tells the user a long job finished (they may have left the app). */
     fun notifyDone(ctx: Context, title: String, text: String) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+        if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "التيرمنال", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val open = PendingIntent.getActivity(ctx, 7, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)

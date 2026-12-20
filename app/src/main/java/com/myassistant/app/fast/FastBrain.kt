@@ -77,7 +77,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
                 listOf(reply(if (items.isEmpty()) "لسه معرفش عنك حاجة. احكيلي عن نفسك وأنا هفتكر." else aboutMe(items)))
             }
             is LocalIntent.AskTime -> listOf(reply("الساعة دلوقتي ${clock(nowHour(), nowMinute())}"))
-            is LocalIntent.AskDate -> listOf(reply("النهارده ${SimpleDateFormat("EEEE d MMMM yyyy", Locale("ar", "EG")).format(Date())}"))
+            is LocalIntent.AskDate -> listOf(reply("النهارده ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.forLanguageTag("ar-EG")).format(Date())}"))
             is LocalIntent.Alarm -> run(
                 "set_alarm", JSONObject().put("hour", intent.hour).put("minute", intent.minute),
                 ok = { it.startsWith("Alarm set") },
@@ -193,7 +193,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
 
     private fun prayerTimeText(i: LocalIntent.PrayerTime): String {
         val times = com.myassistant.app.prayer.Prayers.times(ctx.app, 0)
-        val tf = SimpleDateFormat("h:mm", Locale("ar", "EG"))
+        val tf = SimpleDateFormat("h:mm", Locale.forLanguageTag("ar-EG"))
         val now = System.currentTimeMillis()
         if (i.prayer == null) {
             if (i.remaining) {

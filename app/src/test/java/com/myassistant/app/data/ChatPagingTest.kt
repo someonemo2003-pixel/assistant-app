@@ -8,12 +8,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ChatPagingTest {
+    /** The same test as [ChatPaging.where], in Kotlin: is [k] older than [before]? */
+    private fun isBefore(k: Key, before: Key?): Boolean =
+        before == null || k.createdAt < before.createdAt || (k.createdAt == before.createdAt && k.rowid < before.rowid)
+
+    /** Newest-first order, as the query sorts. */
+    private val newestFirst: Comparator<Key> = compareByDescending<Key> { it.createdAt }.thenByDescending { it.rowid }
+
     /** Reads [all] page by page exactly as ChatStore does (same order, same "before" test, limit + 1 rows). */
     private fun readAll(all: List<Key>, limit: Int): List<List<Key>> {
         val pages = mutableListOf<List<Key>>()
         var before: Key? = null
         do {
-            val rows = all.filter { ChatPaging.isBefore(it, before) }.sortedWith(ChatPaging.newestFirst).take(limit + 1).map { it to it }
+            val rows = all.filter { isBefore(it, before) }.sortedWith(newestFirst).take(limit + 1).map { it to it }
             val (page, older) = ChatPaging.cut(rows, limit)
             if (page.isNotEmpty()) pages += page
             before = older
@@ -30,12 +37,12 @@ class ChatPagingTest {
         assertEquals(all.toSet(), seen.toSet())
         // Pages come newest first, each page oldest first: reversed, the whole thing is one oldest-first list.
         val oldestFirst = pages.asReversed().flatten()
-        assertEquals(all.sortedWith(ChatPaging.newestFirst).asReversed(), oldestFirst)
+        assertEquals(all.sortedWith(newestFirst).asReversed(), oldestFirst)
         assertEquals(10, pages.size)
     }
 
     @Test fun lastPageHasNoOlderKey() {
-        val rows = (1..5).map { Key(it.toLong(), it.toLong()) }.sortedWith(ChatPaging.newestFirst).map { it to it }
+        val rows = (1..5).map { Key(it.toLong(), it.toLong()) }.sortedWith(newestFirst).map { it to it }
         val (page, older) = ChatPaging.cut(rows, 100)
         assertEquals(5, page.size)
         assertEquals(1L, page.first().createdAt) // oldest first
@@ -43,7 +50,7 @@ class ChatPagingTest {
     }
 
     @Test fun fullPageGivesTheOldestKeptAsKey() {
-        val rows = (1..101).map { Key(it.toLong(), it.toLong()) }.sortedWith(ChatPaging.newestFirst).map { it to it }
+        val rows = (1..101).map { Key(it.toLong(), it.toLong()) }.sortedWith(newestFirst).map { it to it }
         val (page, older) = ChatPaging.cut(rows, 100)
         assertEquals(100, page.size)
         assertEquals(Key(2, 2), older)
@@ -51,10 +58,10 @@ class ChatPagingTest {
 
     @Test fun sameMillisecondUsesRowid() {
         val cursor = Key(50, 10)
-        assertTrue(ChatPaging.isBefore(Key(50, 9), cursor))
-        assertFalse(ChatPaging.isBefore(Key(50, 10), cursor))
-        assertFalse(ChatPaging.isBefore(Key(50, 11), cursor))
-        assertTrue(ChatPaging.isBefore(Key(49, 99), cursor))
+        assertTrue(isBefore(Key(50, 9), cursor))
+        assertFalse(isBefore(Key(50, 10), cursor))
+        assertFalse(isBefore(Key(50, 11), cursor))
+        assertTrue(isBefore(Key(49, 99), cursor))
     }
 
     @Test fun whereClauseMatchesTheKey() {

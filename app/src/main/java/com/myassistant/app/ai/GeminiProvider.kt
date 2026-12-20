@@ -136,7 +136,7 @@ class GeminiProvider(
                     val prev = parts.lastOrNull()
                     val mergeable = p.has("text") && !p.has("functionCall") && prev != null && prev.has("text") && !prev.has("functionCall") &&
                         prev.optBoolean("thought") == p.optBoolean("thought")
-                    if (mergeable && prev != null) {
+                    if (mergeable) {
                         prev.put("text", prev.optString("text") + p.optString("text"))
                         p.optString("thoughtSignature").takeIf { it.isNotBlank() }?.let { prev.put("thoughtSignature", it) }
                     } else parts += JSONObject(p.toString())

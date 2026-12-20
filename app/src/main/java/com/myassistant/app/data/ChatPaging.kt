@@ -14,13 +14,6 @@ object ChatPaging {
         else "conv_id = ? AND (created_at < ? OR (created_at = ? AND rowid < ?))" to
             arrayOf(convId.toString(), before.createdAt.toString(), before.createdAt.toString(), before.rowid.toString())
 
-    /** The same test as [where], in Kotlin: is [k] older than [before]? */
-    fun isBefore(k: Key, before: Key?): Boolean =
-        before == null || k.createdAt < before.createdAt || (k.createdAt == before.createdAt && k.rowid < before.rowid)
-
-    /** Newest-first order, as the query sorts. */
-    val newestFirst: Comparator<Key> = compareByDescending<Key> { it.createdAt }.thenByDescending { it.rowid }
-
     /**
      * Turns the rows the query returned (newest first, at most [limit] + 1) into a page: the [limit] newest of them,
      * oldest first, and the key to read the page before it from (null = there is nothing older).

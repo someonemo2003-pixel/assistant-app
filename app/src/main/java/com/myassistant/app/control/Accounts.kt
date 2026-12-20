@@ -15,10 +15,6 @@ object Accounts {
 
     fun customName(ctx: Context, pkg: String, account: String): String? = prefs(ctx).getString(k(pkg, account), null)
 
-    fun rename(ctx: Context, pkg: String, account: String, name: String) {
-        prefs(ctx).edit().apply { if (name.isBlank()) remove(k(pkg, account)) else putString(k(pkg, account), name.trim()) }.apply()
-    }
-
     /** Readable label: the user's name for it, else "WhatsApp (توأم) · Ahmed". */
     fun label(ctx: Context, pkg: String, app: String, account: String): String {
         customName(ctx, pkg, account)?.let { return "$app · $it" }

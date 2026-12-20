@@ -9,11 +9,11 @@ and `AppBackdrop` to `SkyBackdrop`. The app is always dark.
 
 | File | Contents |
 |---|---|
-| `Lunar.kt` | Tokens: `Lunar.colors`, `Lunar.brush`, `Lunar.font`, `Lunar.type`, `Lunar.shapes`, `Lunar.space`; `LocalContentColor`, `LocalTextStyle`; `LunarTheme` (no-ripple indication, selection colours) |
+| `Lunar.kt` | Tokens: `Lunar.colors`, `Lunar.brush`, `Lunar.font`, `Lunar.type`, `Lunar.shapes`; `LocalContentColor`, `LocalTextStyle`; `LunarTheme` (no-ripple indication, selection colours) |
 | `Basics.kt` | `Text` (String and AnnotatedString), `Icon`, `MoonlightIndication` (a soft press wash instead of a ripple) |
-| `NovaIcons.kt` | About 36 line icons drawn as vectors (1.6 stroke). Back, Reply, OpenOut, List and Play mirror in RTL |
-| `Surfaces.kt` | `LocalHaze`, `Modifier.glass`, `Modifier.floating`, `SkyBackdrop`, `LunarCard` + `CardTone`, `IconWell`, `SectionLabel`, `LunarTopBar`, `PageTopBar`, `LunarPage` (scaffold), `LunarDivider`, `drawCrescent` |
-| `Controls.kt` | `LunarButton` + `ButtonKind` (Primary, Quiet, Soft, Ghost, Danger), `LunarIconButton`, `LunarSwitch`, `LunarCheck`, `LunarChip`, `LunarTabs`, `LunarSpinner`, `LunarProgressBar`, `MoonPhaseSteps`, `pressScale`, `moon()` and `topEdge()` draw helpers |
+| `NovaIcons.kt` | 34 line icons drawn as vectors (1.6 stroke). Back, Reply and OpenOut mirror in RTL |
+| `Surfaces.kt` | `LocalHaze`, `Modifier.glass`, `Modifier.floating`, `SkyBackdrop`, `LunarCard` + `CardTone`, `IconWell`, `LunarTopBar`, `LunarPage` (scaffold), `LunarDivider`, `drawCrescent` |
+| `Controls.kt` | `LunarButton` + `ButtonKind` (Primary, Quiet, Soft, Ghost, Danger), `LunarIconButton`, `LunarSwitch`, `LunarCheck`, `LunarChip`, `LunarTabs`, `LunarSpinner`, `LunarProgressBar`, `pressScale`, `moon()` and `topEdge()` draw helpers |
 | `Field.kt` | `LunarField` (same parameters as Material's OutlinedTextField plus `shape`) |
 | `Overlays.kt` | `LunarDialog`, `LunarMenu` + `LunarMenuItem`, `LunarSheet` |
 | `NovaOrb.kt` | `NovaOrb` and `OrbState`, Nova's animated identity |
@@ -23,8 +23,8 @@ and `AppBackdrop` to `SkyBackdrop`. The app is always dark.
 - **Palette**: Obsidian Night `#090D16`, Midnight Navy `#111B2B`, Moonlit Silver `#C5CFDA`, Lunar Mist `#8999AD`,
   Dusty Blue `#647C98`, Muted Lavender `#77758D`, plus derived panels (`panel`, `panelHigh`, `panelTop`, `well`),
   text colours (`text #DCE3EB`, `textMuted`, `textFaint`), and calm status colours (`danger #D9A3A3`,
-  `success #9DBFAE`, `warning`). No neon, no saturated accents.
-- **Brushes**: `sky`, `rim` (top-lit edge), `moon`, `moonstone` (primary buttons, chosen chips), `pane` (quiet
+  `success #9DBFAE`). No neon, no saturated accents.
+- **Brushes**: `sky`, `rim` (top-lit edge), `moonstone` (primary buttons, chosen chips), `pane` (quiet
   buttons, resting chips), `rose` (danger), `cardRim` (card edge lit from the top corner).
 - **Type**: IBM Plex Sans Arabic (OFL, `res/font/plex_arabic_*.ttf`, licence in `tools/IBM_PLEX_LICENSE.txt`), five
   weights. Styles `display` 30, `title` 20, `heading` 17, `headingSmall` 15, `body` 16/27, `bodyMid` 15,

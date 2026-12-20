@@ -20,8 +20,6 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
 
     enum class Kind(val label: String) { PHONE("موبايل"), WEB("مواقع"), HARD("تفكير"), CHAT("كلام") }
 
-    data class Plan(val kind: Kind, val order: List<String>, val tools: List<ToolSpec>?)
-
     private val prefs = context.getSharedPreferences("dispatcher", Context.MODE_PRIVATE)
 
     // ---------- 1) what kind of request ----------

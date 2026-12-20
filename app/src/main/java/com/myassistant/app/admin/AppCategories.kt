@@ -2,7 +2,6 @@ package com.myassistant.app.admin
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import android.os.Build
 
 /** Sections of the /blockapps page. */
 enum class AppCat(val label: String) {
@@ -71,13 +70,11 @@ object AppCategories {
         }
         if (pkg == null) return AppCat.OTHER
         if (pkg in browsers) return AppCat.BROWSER
-        if (Build.VERSION.SDK_INT >= 26) {
-            val c = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).category }.getOrDefault(ApplicationInfo.CATEGORY_UNDEFINED)
-            when (c) {
-                ApplicationInfo.CATEGORY_SOCIAL -> return AppCat.SOCIAL
-                ApplicationInfo.CATEGORY_GAME -> return AppCat.GAMES
-                ApplicationInfo.CATEGORY_AUDIO -> return AppCat.MUSIC
-            }
+        val c = runCatching { ctx.packageManager.getApplicationInfo(pkg, 0).category }.getOrDefault(ApplicationInfo.CATEGORY_UNDEFINED)
+        when (c) {
+            ApplicationInfo.CATEGORY_SOCIAL -> return AppCat.SOCIAL
+            ApplicationInfo.CATEGORY_GAME -> return AppCat.GAMES
+            ApplicationInfo.CATEGORY_AUDIO -> return AppCat.MUSIC
         }
         return AppCat.OTHER
     }

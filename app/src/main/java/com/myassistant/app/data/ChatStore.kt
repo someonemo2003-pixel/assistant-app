@@ -11,8 +11,6 @@ import com.myassistant.app.memory.ArabicText
 import org.json.JSONArray
 import org.json.JSONObject
 
-data class Conversation(val id: Long, val title: String, val updatedAt: Long, val extracted: Boolean)
-
 data class ChatHit(val conversationTitle: String, val role: Role, val text: String, val createdAt: Long)
 
 /**
@@ -202,14 +200,6 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
 
     /** When the first chat message was saved (how far back the history goes). */
     fun firstMessageAt(): Long = readableDatabase.rawQuery("SELECT MIN(created_at) FROM messages", null).use { c -> if (c.moveToFirst()) c.getLong(0) else 0L }
-
-    fun conversations(limit: Int = 300): List<Conversation> =
-        readableDatabase.rawQuery(
-            "SELECT id, title, updated_at, extracted FROM conversations ORDER BY updated_at DESC LIMIT ?",
-            arrayOf(limit.toString()),
-        ).use { c ->
-            buildList { while (c.moveToNext()) add(Conversation(c.getLong(0), c.getString(1), c.getLong(2), c.getInt(3) == 1)) }
-        }
 
     /** Full-text search across all past chats (user and assistant messages). */
     fun search(query: String, limit: Int = 8, excludeConv: Long? = null, before: Long? = null): List<ChatHit> {

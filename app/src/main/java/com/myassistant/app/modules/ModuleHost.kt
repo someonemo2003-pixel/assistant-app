@@ -43,7 +43,7 @@ import java.util.concurrent.TimeUnit
  * module's manifest allows), runs their scheduled jobs, and matches their ready-made commands. The core never
  * depends on a module: with every module off, Nova works as before.
  *
- * Files: filesDir/modules/<id>/current/{manifest.json, main.js} (+ prev/ for rollback).
+ * Files: filesDir/modules/<id>/current/{manifest.json, main.js} (+ prev/, the version it replaced).
  */
 class ModuleHost(
     private val context: Context,
@@ -62,7 +62,7 @@ class ModuleHost(
             compiled ?: synchronized(this) { compiled ?: ModuleScript(manifest.id, source, bridge).also { compiled = it } }
     }
 
-    data class Info(val manifest: ModuleManifest, val enabled: Boolean, val canRollBack: Boolean, val error: String?)
+    data class Info(val manifest: ModuleManifest, val enabled: Boolean, val error: String?)
 
     private val loaded = ConcurrentHashMap<String, Loaded>()
     private val errors = ConcurrentHashMap<String, String>()
@@ -101,7 +101,7 @@ class ModuleHost(
                     com.myassistant.app.update.Reporter.report(context, "قطعة ${m.id} ${m.version} مش شغالة", it)
                 }
             }
-            infos += Info(m, on, File(d, "prev/manifest.json").exists(), err)
+            infos += Info(m, on, err)
         }
         _list.value = infos
         val core = tools.base.map { it.name }.toSet()
@@ -469,7 +469,7 @@ class ModuleHost(
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val nm = context.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+        if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "القطع", NotificationManager.IMPORTANCE_DEFAULT))
         }
         val n = NotificationCompat.Builder(context, CHANNEL)
