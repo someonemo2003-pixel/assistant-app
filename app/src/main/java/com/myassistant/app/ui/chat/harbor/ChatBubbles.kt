@@ -15,12 +15,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -147,57 +145,4 @@ internal fun StepsChip(id: String, steps: List<Pair<String, String>>) {
             }
         }
     }
-}
-
-@Composable
-internal fun ErrorCard(text: String) {
-    LunarCard(Modifier.fillMaxWidth(), tone = CardTone.Danger) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.Top) {
-            Icon(NovaIcons.Warning, null, tint = Lunar.colors.danger, modifier = Modifier.size(20.dp))
-            Spacer(Modifier.size(10.dp))
-            Text(text, color = Lunar.colors.text, style = Lunar.type.bodyMid)
-        }
-    }
-}
-
-/** While Nova works: what it's doing right now, how long it's been, and its latest thought (if the model shares it). */
-@Composable
-internal fun WorkingLine() {
-    val now by com.myassistant.app.agent.AgentStatus.now.collectAsState()
-    val thought by com.myassistant.app.agent.AgentStatus.thought.collectAsState()
-    var seconds by remember { mutableStateOf(0L) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            seconds = (System.currentTimeMillis() - com.myassistant.app.agent.AgentStatus.startedAt) / 1000
-            kotlinx.coroutines.delay(1000)
-        }
-    }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TypingIndicator()
-            Spacer(Modifier.size(10.dp))
-            Text(
-                (now ?: "بيفكّر…") + if (seconds >= 3) "  ${seconds}ث" else "",
-                style = Lunar.type.label,
-                color = Lunar.colors.textMuted,
-                maxLines = 2,
-            )
-        }
-        thought?.let {
-            Text(
-                it.lines().filter { l -> l.isNotBlank() }.takeLast(3).joinToString("\n"),
-                style = Lunar.type.micro,
-                color = Lunar.colors.textMuted.copy(alpha = 0.6f),
-                maxLines = 3,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                modifier = Modifier.padding(start = 8.dp, top = 6.dp),
-            )
-        }
-    }
-}
-
-/** Nova thinking: its orb, with the companion moon circling steadily. */
-@Composable
-internal fun TypingIndicator() {
-    NovaOrb(Modifier.padding(horizontal = 7.dp, vertical = 4.dp), state = OrbState.Thinking, size = 18.dp)
 }

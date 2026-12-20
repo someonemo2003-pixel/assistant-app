@@ -6,6 +6,7 @@ import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 
 /**
  * Nova's ready-made looks. Each one is complete in itself and is picked, not edited: Settings → المظهر.
@@ -50,6 +51,6 @@ object Themes {
         if (!available(theme)) return
         if (theme == NovaTheme.Universe) com.myassistant.app.ui.universe.UniverseSettings.load(ctx)
         state = theme
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, theme.id).apply()
+        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit { putString(KEY, theme.id) }
     }
 }

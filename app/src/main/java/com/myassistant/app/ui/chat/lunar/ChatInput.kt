@@ -386,7 +386,7 @@ internal fun VoiceBar(
 
 /** Nova's orb in the voice panel: its light follows your voice while it listens, and pulses with each word it speaks. */
 @Composable
-private fun VoiceHalo(listening: Boolean, level: Float, beat: Int, onStop: () -> Unit) {
+internal fun VoiceHalo(listening: Boolean, level: Float, beat: Int, onStop: () -> Unit) {
     val currentLevel by androidx.compose.runtime.rememberUpdatedState(level)
     Box(
         Modifier.size(56.dp).clip(CircleShape).clickable(onClick = onStop),

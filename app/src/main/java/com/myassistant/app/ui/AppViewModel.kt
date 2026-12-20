@@ -43,7 +43,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var pageModuleId by mutableStateOf<String?>(null)
     fun openPage(id: String) { pageModuleId = id; screen = Screen.ModulePage }
     val settings = graph.settings
-    val meaningState = graph.meaning.state
 
     val messages = mutableStateListOf<ChatMessage>()
     /** Files picked for the next message. */

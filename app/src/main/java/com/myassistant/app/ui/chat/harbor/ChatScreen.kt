@@ -2,6 +2,10 @@ package com.myassistant.app.ui.chat.harbor
 
 import com.myassistant.app.ui.*
 import com.myassistant.app.ui.lunar.*
+import com.myassistant.app.ui.chat.lunar.ErrorCard
+import com.myassistant.app.ui.chat.lunar.ReplyBar
+import com.myassistant.app.ui.chat.lunar.SlashSuggestions
+import com.myassistant.app.ui.chat.lunar.WorkingLine
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.combinedClickable

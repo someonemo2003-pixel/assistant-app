@@ -2,9 +2,8 @@ package com.myassistant.app.ui.chat.harbor
 
 import com.myassistant.app.ui.*
 import com.myassistant.app.ui.lunar.*
+import com.myassistant.app.ui.chat.lunar.VoiceHalo
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,15 +16,11 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,60 +34,6 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
 
 // The bottom of the chat: input bar, mode, slash suggestions, and voice bar.
-
-/** While the message starts with "/", shows the matching commands; a tap opens that page. */
-@Composable
-internal fun SlashSuggestions(input: String, onPick: (String) -> Unit) {
-    val list = SlashCommands.matching(input)
-    if (list.isEmpty()) return
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)
-            .floating(Lunar.shapes.panel)
-            .glass(Lunar.shapes.panel)
-            .heightIn(max = 300.dp).verticalScroll(androidx.compose.foundation.rememberScrollState())
-            .padding(vertical = 6.dp),
-    ) {
-        list.forEach { c ->
-            Row(
-                Modifier.fillMaxWidth().clickable { onPick(c.command) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(
-                    Modifier.size(38.dp).clip(Lunar.shapes.small).background(Lunar.colors.panelTop),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        when (c.command) {
-                            "/blockapps" -> NovaIcons.Lock
-                            "/update" -> NovaIcons.Refresh
-                            "/extension" -> NovaIcons.Globe
-                            "/modules" -> NovaIcons.Orbit
-                            "/tasks" -> NovaIcons.CheckCircle
-                            "/web" -> NovaIcons.Search
-                            "/providers" -> NovaIcons.Settings
-                            "/models" -> NovaIcons.Refresh
-                            else -> NovaIcons.Edit
-                        },
-                        null, tint = Lunar.colors.accent, modifier = Modifier.size(20.dp),
-                    )
-                }
-                Spacer(Modifier.size(14.dp))
-                Column(Modifier.weight(1f)) {
-                    Text(c.title, style = Lunar.type.body, color = Lunar.colors.text, maxLines = 1)
-                    // Commands are Latin: keep them left-to-right so "/" stays in front and never wraps.
-                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Text(
-                            c.command,
-                            style = Lunar.type.bodySmall.copy(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-                            color = Lunar.colors.textMuted, maxLines = 1, softWrap = false,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
 /** Shows the chosen mode when it isn't automatic; tap to go back to automatic. */
 @Composable
 internal fun ModeBadge(vm: AppViewModel) {
@@ -304,42 +245,5 @@ internal fun VoiceBar(
             }
             LunarIconButton(onClick = onStop) { Icon(NovaIcons.Close, "إيقاف", tint = Lunar.colors.textMuted) }
         }
-    }
-}
-
-/** Nova's orb in the voice panel: its light follows your voice while it listens, and pulses with each word it speaks. */
-@Composable
-private fun VoiceHalo(listening: Boolean, level: Float, beat: Int, onStop: () -> Unit) {
-    val currentLevel by androidx.compose.runtime.rememberUpdatedState(level)
-    Box(
-        Modifier.size(56.dp).clip(CircleShape).clickable(onClick = onStop),
-        contentAlignment = Alignment.Center,
-    ) {
-        NovaOrb(
-            state = if (listening) OrbState.Listening else OrbState.Speaking,
-            size = 30.dp, level = { currentLevel }, beat = beat,
-        )
-    }
-}
-
-/** Above the input while answering a message: whose message and its first words, with ✕ to stop replying. */
-@Composable
-internal fun ReplyBar(q: com.myassistant.app.core.ReplyQuote.Quote, onClose: () -> Unit) {
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .glass(Lunar.shapes.card)
-            .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(NovaIcons.Reply, null, tint = Lunar.colors.accent, modifier = Modifier.size(18.dp))
-        Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-            Text(if (q.fromNova) "بترد على نوفا" else "بترد على رسالتك", style = Lunar.type.label,
-                color = Lunar.colors.accent)
-            Text(com.myassistant.app.core.ReplyQuote.snippet(q.text, 90), style = Lunar.type.bodySmall,
-                color = Lunar.colors.textMuted, maxLines = 1)
-        }
-        LunarIconButton(onClick = onClose, size = 36.dp) { Icon(NovaIcons.Close, "متردش", modifier = Modifier.size(18.dp)) }
     }
 }

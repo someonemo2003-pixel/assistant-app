@@ -6,7 +6,6 @@ import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
-import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -224,8 +223,6 @@ object UniverseScene {
 
     /** A tap: the Voyager makes a small, gentle loop. */
     fun tap() { manoeuvre = 1f }
-
-    fun hitTest(x: Float, y: Float): Boolean = !tucked && hypot(x - moonX, y - moonY) <= moonR * 1.25f
 
     // ---- Parallax --------------------------------------------------------------------------------------------------
     var parX = 0f; private set

@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.core.graphics.withTranslation
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -279,7 +280,6 @@ private class SkyRenderer {
     private val mat = Matrix()
     private val back = android.graphics.Path()
     private val front = android.graphics.Path()
-    private val pt = FloatArray(3)
     private val toLocal = FloatArray(9)
     private val light = FloatArray(3)
     private var craterSet = false
@@ -327,10 +327,7 @@ private class SkyRenderer {
             starPaint.alpha = (a * 255).toInt()
             starPaint.strokeWidth = b.size
             val shift = StarField.PARALLAX_DP[b.layer] * d
-            nc.save()
-            nc.translate(s.parX * shift, s.parY * shift)
-            nc.drawPoints(b.points, 0, b.count, starPaint)
-            nc.restore()
+            nc.withTranslation(s.parX * shift, s.parY * shift) { drawPoints(b.points, 0, b.count, starPaint) }
         }
 
         // The moon group: it floats gently forward during the intro.
