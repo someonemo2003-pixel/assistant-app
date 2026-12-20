@@ -424,7 +424,7 @@ private class SkyRenderer {
         val px = cx + s.rocket[0] * R
         val py = cy - s.rocket[1] * R
         // The Voyager stays a recognisable little vehicle whatever the moon's size.
-        val length = (R * 0.5f).coerceIn(26f * d, max(26f * d, R * 0.9f))
+        val length = (R * 0.5f).coerceIn(18f * d, max(18f * d, R * 0.9f))
         val unit = length / 1.6f
 
         // Local axes: y = nose (direction of travel); z = toward the viewer as far as possible (porthole side).
