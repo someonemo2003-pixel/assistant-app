@@ -1,7 +1,9 @@
 package com.myassistant.app.ui.lunar
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,8 +37,14 @@ fun TideRule(modifier: Modifier = Modifier) {
     }
 }
 
+/** A section title. Lunar Soul: a quiet muted line. Harbor: a lantern star and a rule. */
 @Composable
 fun SectionHeading(title: String, modifier: Modifier = Modifier) {
+    if (!Themes.harbor) {
+        Text(title, style = Lunar.type.headingSmall, color = Lunar.colors.textMuted,
+            modifier = modifier.padding(top = 10.dp, bottom = 2.dp, start = 4.dp))
+        return
+    }
     Row(modifier.fillMaxWidth().padding(top = 6.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(NovaIcons.Spark, null, tint = Lunar.colors.nova, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(9.dp))
@@ -46,8 +54,15 @@ fun SectionHeading(title: String, modifier: Modifier = Modifier) {
     }
 }
 
+/** What an empty list says. Harbor adds a dawn mark above it. */
 @Composable
 fun QuietWater(description: String) {
+    if (!Themes.harbor) {
+        Text(description, style = Lunar.type.bodyMid, color = Lunar.colors.textMuted,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp))
+        return
+    }
     Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 24.dp),
         horizontalAlignment = Alignment.CenterHorizontally) {
         Icon(NovaIcons.Dawn, null, tint = Lunar.colors.nova, modifier = Modifier.size(36.dp))
@@ -60,6 +75,17 @@ fun QuietWater(description: String) {
 /** A moon on the horizon. The number is live, and the explanation remains selectable by TalkBack. */
 @Composable
 fun HorizonCount(count: String, title: String, detail: String, modifier: Modifier = Modifier) {
+    if (!Themes.harbor) {
+        // Lunar Soul: the number large on a raised panel.
+        Column(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(32.dp))
+            .background(Lunar.colors.panelTop).padding(horizontal = 20.dp, vertical = 18.dp)) {
+            Text(count, style = Lunar.type.display, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold, color = Lunar.colors.text)
+            Text(title, style = Lunar.type.heading, color = Lunar.colors.text)
+            Spacer(Modifier.size(6.dp))
+            Text(detail, style = Lunar.type.bodySmall, color = Lunar.colors.text.copy(alpha = 0.8f))
+        }
+        return
+    }
     LunarCard(modifier.fillMaxWidth(), tone = CardTone.Raised) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.defaultMinSize(minWidth = 64.dp, minHeight = 64.dp), contentAlignment = Alignment.Center) {

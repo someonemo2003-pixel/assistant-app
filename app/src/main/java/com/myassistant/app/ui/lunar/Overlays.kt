@@ -38,10 +38,10 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -179,7 +179,7 @@ fun LunarMenu(
                 .widthIn(min = 180.dp, max = 320.dp)
                 .heightIn(max = 460.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = 10.dp),
+                .padding(vertical = if (Themes.harbor) 10.dp else 6.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) { content() }
         }
@@ -261,9 +261,9 @@ fun LunarSheet(
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
-                // Drag the compass rose to dismiss the sheet.
+                // The handle you pull down: a thin crescent (Harbor: a compass rose).
                 Box(
-                    Modifier.fillMaxWidth().height(36.dp).draggable(
+                    Modifier.fillMaxWidth().height(if (Themes.harbor) 36.dp else 28.dp).draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
                         onDragStopped = {
@@ -273,7 +273,8 @@ fun LunarSheet(
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    TideRule(Modifier.width(88.dp))
+                    if (Themes.harbor) TideRule(Modifier.width(88.dp))
+                    else Box(Modifier.width(38.dp).height(4.dp).background(Lunar.colors.mist.copy(alpha = 0.5f), Lunar.shapes.pill))
                 }
                 CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) { content() }
             }

@@ -20,48 +20,142 @@ import androidx.compose.ui.unit.sp
 import com.myassistant.app.R
 
 /**
- * Lunar Soul: Nova's own design system. A quiet light source in a midnight sky.
- * Every screen takes its colours, type, shapes and spacing from here, never from raw values.
+ * Nova's design system. Every screen takes its colours, type and shapes from here, never from raw values.
+ * The values follow the look picked in Settings ([Themes]): Lunar Soul (a quiet light in a midnight sky) or Harbor.
  */
 object Lunar {
 
-    // Deep water, celadon and lantern light. All text tokens include their final opacity.
-    object colors {
-        val obsidian = Color(0xFF061316)
-        val navy = Color(0xFF0D2326)
-        val silver = Color(0xFFFFDBA0)
-        val mist = Color(0xFFA9C2BF)
-        val dusk = Color(0xFF377875)
-        val veil = Color(0xFFB48452)
-        val sky = obsidian
-        val panel = navy
-        val panelHigh = Color(0xFF133034)
-        val panelTop = Color(0xFF1E4142)
-        val well = Color(0xFF071B1F)
-        val text = Color(0xFFF7F3E8)
-        val textMuted = mist
-        val textFaint = Color(0xFF8AA5A4)
-        val onLight = obsidian
-        val accent = Color(0xFF99E2D5)
-        val nova = silver
-        val novaDeep = veil
-        val danger = Color(0xFFFFAF9F)
-        val dangerDeep = Color(0xFF3A2223)
-        val success = Color(0xFF9DE4B6)
-        val successDeep = Color(0xFF123128)
-        val rim = Color(0x3397D0C3)
-        val line = Color(0xFF2B4A4B)
-        val scrim = Color(0xDE02090B)
-        val glass = navy.copy(alpha = 0.94f)
+    /** The colours of one look. Lunar Soul: six brand colours plus the few tints around them. */
+    class Palette(
+        val obsidian: Color, val navy: Color, val silver: Color, val mist: Color, val dusk: Color, val veil: Color,
+        val panelHigh: Color, val panelTop: Color, val well: Color,
+        val text: Color, val textFaint: Color, val accent: Color, val nova: Color,
+        val danger: Color, val dangerDeep: Color, val success: Color, val successDeep: Color,
+        val rim: Color, val line: Color, val scrim: Color, val glass: Color,
+    )
+
+    private val lunarPalette = Palette(
+        obsidian = Color(0xFF090D16),   // Obsidian Night: the sky
+        navy = Color(0xFF111B2B),       // Midnight Navy: panels
+        silver = Color(0xFFC5CFDA),     // Moonlit Silver: main text, primary fill
+        mist = Color(0xFF8999AD),       // Lunar Mist: secondary text, idle icons
+        dusk = Color(0xFF647C98),       // Dusty Blue: your messages, focus, selection
+        veil = Color(0xFF77758D),       // Muted Lavender: Nova's own accents
+        panelHigh = Color(0xFF172438),
+        panelTop = Color(0xFF1E2D44),
+        well = Color(0xFF0D1420),       // inside of fields
+        text = Color(0xFFDCE3EB),       // silver lifted slightly for long reading
+        textFaint = Color(0xFF5C6B7F),
+        accent = Color(0xFF9FB3CB),     // dusty blue, light enough for text on the sky
+        nova = Color(0xFFA8A6BF),       // lavender, light enough for text
+        danger = Color(0xFFD9A3A3),
+        dangerDeep = Color(0xFF3A2228),
+        success = Color(0xFF9DBFAE),
+        successDeep = Color(0xFF1C3029),
+        rim = Color.White.copy(alpha = 0.10f),
+        line = Color(0xFF223047),
+        scrim = Color(0xCC05080E),
+        glass = Color(0xFF111B2B).copy(alpha = 0.62f),
+    )
+
+    /** Harbor: deep water, celadon and lantern light. All text tokens include their final opacity. */
+    private val harborPalette = Palette(
+        obsidian = Color(0xFF061316),
+        navy = Color(0xFF0D2326),
+        silver = Color(0xFFFFDBA0),
+        mist = Color(0xFFA9C2BF),
+        dusk = Color(0xFF377875),
+        veil = Color(0xFFB48452),
+        panelHigh = Color(0xFF133034),
+        panelTop = Color(0xFF1E4142),
+        well = Color(0xFF071B1F),
+        text = Color(0xFFF7F3E8),
+        textFaint = Color(0xFF8AA5A4),
+        accent = Color(0xFF99E2D5),
+        nova = Color(0xFFFFDBA0),
+        danger = Color(0xFFFFAF9F),
+        dangerDeep = Color(0xFF3A2223),
+        success = Color(0xFF9DE4B6),
+        successDeep = Color(0xFF123128),
+        rim = Color(0x3397D0C3),
+        line = Color(0xFF2B4A4B),
+        scrim = Color(0xDE02090B),
+        glass = Color(0xFF0D2326).copy(alpha = 0.94f),
+    )
+
+    private val p: Palette get() = if (Themes.harbor) harborPalette else lunarPalette
+
+    /** A look's colours without switching to it (for the previews in the theme picker). */
+    fun paletteOf(theme: NovaTheme): Palette = when (theme) {
+        NovaTheme.LunarSoul -> lunarPalette
+        NovaTheme.Harbor -> harborPalette
     }
 
+    object colors {
+        val obsidian get() = p.obsidian
+        val navy get() = p.navy
+        val silver get() = p.silver
+        val mist get() = p.mist
+        val dusk get() = p.dusk
+        val veil get() = p.veil
+        val sky get() = p.obsidian
+        val panel get() = p.navy
+        val panelHigh get() = p.panelHigh
+        val panelTop get() = p.panelTop
+        val well get() = p.well
+        val text get() = p.text
+        val textMuted get() = p.mist
+        val textFaint get() = p.textFaint
+        val onLight get() = p.obsidian       // text on a silver (or lantern) fill
+        val accent get() = p.accent
+        val nova get() = p.nova
+        val novaDeep get() = p.veil
+        val danger get() = p.danger
+        val dangerDeep get() = p.dangerDeep
+        val success get() = p.success
+        val successDeep get() = p.successDeep
+        val rim get() = p.rim
+        val line get() = p.line
+        val scrim get() = p.scrim
+        val glass get() = p.glass
+    }
+
+    class Brushes(val sky: Brush, val rim: Brush, val moonstone: Brush, val pane: Brush, val rose: Brush, val cardRim: Brush)
+
+    private val lunarBrushes = Brushes(
+        /** The night sky: obsidian above, navy low on the screen, with a faint lavender haze at the very bottom. */
+        sky = Brush.verticalGradient(
+            0f to lunarPalette.obsidian, 0.55f to Color(0xFF0C1220), 0.86f to lunarPalette.navy, 1f to Color(0xFF181A2C),
+        ),
+        /** The top-lit edge of a glass surface. */
+        rim = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.5f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.02f)),
+        /** Polished moonstone, for the main action and chosen chips. */
+        moonstone = Brush.verticalGradient(0f to Color(0xFFEEF2F6), 0.52f to Color(0xFFC3CDD9), 1f to Color(0xFF9FAEC0)),
+        /** A translucent pane for quiet buttons and resting chips. */
+        pane = Brush.verticalGradient(0f to Color(0x8C22324B), 1f to Color(0x8C111B2B)),
+        /** Muted rose, for actions that can't be undone. */
+        rose = Brush.verticalGradient(0f to Color(0x73966068), 1f to Color(0x80623A42)),
+        /** A card's edge, lit from the top corner and fading round the sides. */
+        cardRim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.26f), 0.38f to Color.White.copy(alpha = 0.05f), 1f to Color(0x2E77758D)),
+    )
+
+    private val harborBrushes = Brushes(
+        sky = Brush.verticalGradient(0f to Color(0xFF0E292D), 0.45f to harborPalette.obsidian, 1f to harborPalette.obsidian),
+        rim = Brush.verticalGradient(listOf(harborPalette.line, harborPalette.rim)),
+        moonstone = Brush.horizontalGradient(listOf(Color(0xFFFFCA87), Color(0xFFFFE6B9))),
+        pane = Brush.horizontalGradient(listOf(harborPalette.navy, harborPalette.panelHigh)),
+        rose = Brush.horizontalGradient(listOf(Color(0xFF763D39), Color(0xFF613233))),
+        cardRim = Brush.verticalGradient(listOf(harborPalette.line, harborPalette.rim.copy(alpha = 0.08f))),
+    )
+
     object brush {
-        val sky = Brush.verticalGradient(0f to Color(0xFF0E292D), 0.45f to colors.sky, 1f to colors.sky)
-        val rim = Brush.verticalGradient(listOf(colors.line, colors.rim))
-        val moonstone = Brush.horizontalGradient(listOf(Color(0xFFFFCA87), Color(0xFFFFE6B9)))
-        val pane = Brush.horizontalGradient(listOf(colors.panel, colors.panelHigh))
-        val rose = Brush.horizontalGradient(listOf(Color(0xFF763D39), Color(0xFF613233)))
-        val cardRim = Brush.verticalGradient(listOf(colors.line, colors.rim.copy(alpha = 0.08f)))
+        private val b: Brushes get() = if (Themes.harbor) harborBrushes else lunarBrushes
+        val sky get() = b.sky
+        val rim get() = b.rim
+        val moonstone get() = b.moonstone
+        val pane get() = b.pane
+        val rose get() = b.rose
+        val cardRim get() = b.cardRim
     }
 
     /** IBM Plex Sans Arabic: one family for Arabic and English, so mixed lines keep one rhythm. */
@@ -81,26 +175,75 @@ object Lunar {
         textDirection = androidx.compose.ui.text.style.TextDirection.Content,
     )
 
+    class TypeSet(
+        val display: TextStyle, val title: TextStyle, val heading: TextStyle, val headingSmall: TextStyle,
+        val body: TextStyle, val bodyMid: TextStyle, val bodySmall: TextStyle, val label: TextStyle, val micro: TextStyle,
+    )
+
+    private val lunarType = TypeSet(
+        display = style(30, 40, FontWeight.Light, -0.01),
+        title = style(20, 28, FontWeight.Medium),
+        heading = style(17, 26, FontWeight.Medium),
+        headingSmall = style(15, 22, FontWeight.Medium),
+        body = style(16, 27, FontWeight.Normal),
+        bodyMid = style(15, 24, FontWeight.Normal),
+        bodySmall = style(14, 21, FontWeight.Normal),
+        label = style(13, 18, FontWeight.Medium, 0.01),
+        micro = style(11, 15, FontWeight.Medium, 0.03),
+    )
+
+    private val harborType = TypeSet(
+        display = style(32, 46, FontWeight.Medium),
+        title = style(22, 32, FontWeight.SemiBold),
+        heading = style(18, 28, FontWeight.SemiBold),
+        headingSmall = style(15, 22, FontWeight.Medium),
+        body = style(16, 28, FontWeight.Normal),
+        bodyMid = style(15, 24, FontWeight.Normal),
+        bodySmall = style(14, 21, FontWeight.Normal),
+        label = style(13, 18, FontWeight.Medium),
+        micro = style(12, 18, FontWeight.Medium),
+    )
+
     object type {
-        val display = style(32, 46, FontWeight.Medium)
-        val title = style(22, 32, FontWeight.SemiBold)
-        val heading = style(18, 28, FontWeight.SemiBold)
-        val headingSmall = style(15, 22, FontWeight.Medium)
-        val body = style(16, 28, FontWeight.Normal)
-        val bodyMid = style(15, 24, FontWeight.Normal)
-        val bodySmall = style(14, 21, FontWeight.Normal)
-        val label = style(13, 18, FontWeight.Medium)
-        val micro = style(12, 18, FontWeight.Medium)
+        private val t: TypeSet get() = if (Themes.harbor) harborType else lunarType
+        val display get() = t.display
+        val title get() = t.title
+        val heading get() = t.heading
+        val headingSmall get() = t.headingSmall
+        val body get() = t.body
+        val bodyMid get() = t.bodyMid
+        val bodySmall get() = t.bodySmall
+        val label get() = t.label
+        val micro get() = t.micro
     }
 
+    class ShapeSet(
+        val chip: RoundedCornerShape, val small: RoundedCornerShape, val card: RoundedCornerShape, val panel: RoundedCornerShape,
+        val composer: RoundedCornerShape, val sheet: RoundedCornerShape, val pill: RoundedCornerShape,
+    )
+
+    /** Lunar Soul's corners are its own: never Material's 12 / 16 / 28 scale. */
+    private val lunarShapes = ShapeSet(
+        chip = RoundedCornerShape(10.dp), small = RoundedCornerShape(14.dp), card = RoundedCornerShape(18.dp),
+        panel = RoundedCornerShape(22.dp), composer = RoundedCornerShape(26.dp),
+        sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp), pill = RoundedCornerShape(50),
+    )
+
+    private val harborShapes = ShapeSet(
+        chip = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), card = RoundedCornerShape(20.dp, 6.dp, 20.dp, 6.dp),
+        panel = RoundedCornerShape(24.dp), composer = RoundedCornerShape(24.dp),
+        sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), pill = RoundedCornerShape(50),
+    )
+
     object shapes {
-        val chip = RoundedCornerShape(8.dp)
-        val small = RoundedCornerShape(12.dp)
-        val card = RoundedCornerShape(20.dp, 6.dp, 20.dp, 6.dp)
-        val panel = RoundedCornerShape(24.dp)
-        val composer = RoundedCornerShape(24.dp)
-        val sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
-        val pill = RoundedCornerShape(50)
+        private val s: ShapeSet get() = if (Themes.harbor) harborShapes else lunarShapes
+        val chip get() = s.chip
+        val small get() = s.small
+        val card get() = s.card
+        val panel get() = s.panel
+        val composer get() = s.composer
+        val sheet get() = s.sheet
+        val pill get() = s.pill
     }
 }
 

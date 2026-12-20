@@ -1,5 +1,6 @@
-package com.myassistant.app.ui
+package com.myassistant.app.ui.chat.harbor
 
+import com.myassistant.app.ui.*
 import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

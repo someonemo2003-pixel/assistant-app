@@ -1,5 +1,6 @@
-package com.myassistant.app.ui
+package com.myassistant.app.ui.chat.harbor
 
+import com.myassistant.app.ui.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -176,6 +177,8 @@ internal fun Atlas(vm: AppViewModel, dismiss: () -> Unit, models: () -> Unit) {
             IndexLine(NovaIcons.Globe, "حظر المواقع") { open(Screen.Browser) }
             IndexLine(NovaIcons.Shield, "حماية تليجرام") { open(Screen.TelegramShield) }
             IndexLine(NovaIcons.Copy, "النسخ الاحتياطي") { open(Screen.Settings, "backup") }
+            SectionHeading("المظهر")
+            IndexLine(NovaIcons.Moon, "اختيار المظهر") { open(Screen.Settings, "theme") }
         }
     }
 }

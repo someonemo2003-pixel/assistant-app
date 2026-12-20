@@ -5,6 +5,29 @@ Nova's UI uses its own component set in `app/src/main/java/com/myassistant/app/u
 PR #31). Screens import `com.myassistant.app.ui.lunar.*`. `ui/theme/Theme.kt` maps `AssistantTheme` to `LunarTheme`
 and `AppBackdrop` to `SkyBackdrop`. The app is always dark.
 
+## Looks (themes)
+
+Nova ships ready-made looks that the user picks, not edits: Settings → المظهر (from the chat menu in Lunar Soul,
+or the compass sheet in Harbor). The choice is saved (`ui` prefs, key `theme`) and switches the whole app at once.
+
+| Look | What it is |
+|---|---|
+| **Lunar Soul** (default) | The silver night sky described below: stars, glass, moonstone, chat bubbles |
+| **Harbor** | Deep teal water, celadon and lantern gold; a harbor panorama above the chat (`res/drawable-nodpi/nova_harbor.jpg`) that folds while you type or scroll; messages as journal entries; a compass sheet indexing every page |
+
+How it is built:
+- `ui/lunar/Themes.kt`: `NovaTheme` (the list of looks) and `Themes` (the current one, as Compose state).
+- `Lunar.colors`, `Lunar.brush`, `Lunar.type` and `Lunar.shapes` read the current look's `Palette`, `Brushes`,
+  `TypeSet` and `ShapeSet`, so screens keep reading tokens exactly as before.
+- Components drawn differently (`SkyBackdrop`, `LunarCard`, `IconWell`, `LunarTopBar`, buttons, switch, check,
+  chips, tabs, field, menu and sheet, `NovaOrb`, `SectionHeading`, `QuietWater`, `HorizonCount`) branch on
+  `Themes.harbor`.
+- The chat lays out differently per look: `ui/chat/lunar/` and `ui/chat/harbor/`; `ui/ChatScreen.kt` picks one.
+- `AppRoot` keys the whole tree on the look, so a switch redraws everything.
+- Adding a look: a `NovaTheme` entry, its token sets in `Lunar.kt`, and branches only where its drawing differs.
+
+The rest of this page describes Lunar Soul.
+
 ## Files
 
 | File | Contents |

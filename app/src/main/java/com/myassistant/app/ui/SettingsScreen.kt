@@ -40,7 +40,7 @@ fun SettingsScreen(vm: AppViewModel) {
             LunarTopBar(
                 title = {
                     Text(
-                        when (vm.setupSection) { "gmail" -> "Gmail"; "backup" -> "نسخة احتياطية"; "tasks" -> "Google Tasks"; else -> "المزوّدين" },
+                        when (vm.setupSection) { "gmail" -> "Gmail"; "backup" -> "نسخة احتياطية"; "theme" -> "المظهر"; "tasks" -> "Google Tasks"; else -> "المزوّدين" },
                         fontWeight = FontWeight.Bold,
                     )
                 },
@@ -61,6 +61,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "gmail" -> item { MailCard(vm) }
             "backup" -> item { BackupCard(vm) }
             "tasks" -> item { GoogleTasksCard() }
+            "theme" -> item { ThemePicker() }
             else -> {
             item {
                 val ready = remember(configs, keysVersion) { configs.count { it.enabled && vm.providerStore.hasKey(it.id) } }
