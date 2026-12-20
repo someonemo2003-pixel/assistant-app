@@ -21,9 +21,7 @@ object Interpreter {
         val tools: Set<String> = emptySet(),
         /** One line for the user ("فهمت: …"). */
         val shown: String = "",
-    ) {
-        val empty get() = direct == null && notes.isEmpty()
-    }
+    )
 
     fun norm(s: String) = s.lowercase().replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ى', 'ي').replace('ة', 'ه')
         .replace(Regex("[\\u064B-\\u0652\\u0640]"), "").replace(Regex("\\s+"), " ").trim()

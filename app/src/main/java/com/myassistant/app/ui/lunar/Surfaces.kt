@@ -40,7 +40,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -198,12 +197,6 @@ fun IconWell(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = Lun
     }
 }
 
-/** A section title above a group of cards. */
-@Composable
-fun SectionLabel(text: String, modifier: Modifier = Modifier) {
-    Text(text, modifier.padding(top = 6.dp, start = 4.dp, end = 4.dp), style = Lunar.type.label, color = Lunar.colors.textMuted)
-}
-
 /**
  * The top of a page: a strip under the status bar with the back arrow, the title and actions.
  * [glass] frosts it (used where content scrolls underneath, as in the chat).
@@ -233,16 +226,6 @@ fun LunarTopBar(
             Brush.horizontalGradient(listOf(Color.Transparent, Lunar.colors.rim, Color.Transparent)),
         ))
     }
-}
-
-/** The usual page top: back arrow and a title. */
-@Composable
-fun PageTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit = {}) {
-    LunarTopBar(
-        title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        navigationIcon = { LunarIconButton(onClick = onBack) { Icon(NovaIcons.Back, "رجوع") } },
-        actions = actions,
-    )
 }
 
 /**

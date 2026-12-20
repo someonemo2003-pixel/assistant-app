@@ -117,8 +117,6 @@ class ReplyMemory private constructor(private val context: Context) :
         return rows.sortedByDescending { it.score }.take(n.coerceIn(1, 12))
     }
 
-    fun count(): Int = readableDatabase.rawQuery("SELECT COUNT(*) FROM pairs", null).use { if (it.moveToFirst()) it.getInt(0) else 0 }
-
     fun toJson(list: List<Exchange>): String = JSONArray(list.map {
         JSONObject().put("chat", it.chat).put("incoming", it.incoming).put("reply", it.reply)
             .put("time", it.time).put("score", it.score.toDouble()).put("sameChat", it.sameChat)

@@ -68,7 +68,7 @@ object BankPause {
         prefs(ctx).edit().putLong("paused_at", System.currentTimeMillis()).putString("bank", pkg).apply()
         runCatching {
             val i = Intent(ctx, BankPauseService::class.java)
-            if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i) else ctx.startService(i)
+            ctx.startForegroundService(i)
         }.onFailure { prefs(ctx).edit().remove("paused_at").apply(); return }
         val cur = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val left = cur.split(':').filter { it.isNotBlank() && !isOurs(ctx, it) }.joinToString(":")
@@ -217,7 +217,7 @@ class BankPauseService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val grant = intent?.action == WATCH_GRANT
         val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(NotificationChannel(CHANNEL, "البنوك", NotificationManager.IMPORTANCE_LOW))
+        nm.createNotificationChannel(NotificationChannel(CHANNEL, "البنوك", NotificationManager.IMPORTANCE_LOW))
         val text = if (grant) "خيارات المطوّر مفتوحة لحد ما صلاحية البنوك توصل" else "حماية نوفا واقفة وانت في تطبيق البنك، وهترجع أول ما تخرج منه"
         val n = androidx.core.app.NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_lock).setContentTitle("نوفا").setContentText(text)

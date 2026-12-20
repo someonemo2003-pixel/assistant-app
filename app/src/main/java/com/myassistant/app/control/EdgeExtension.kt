@@ -205,7 +205,7 @@ class EdgeInstallCrxTool : Tool {
 
 /** The whole extension update with no AI in it: build → Edge's crx installer → pick the file → Add. */
 object EdgeUpdater {
-    @Volatile var running = false
+    @Volatile private var running = false
         private set
 
     private const val EDGE = "com.microsoft.emmx.canary"

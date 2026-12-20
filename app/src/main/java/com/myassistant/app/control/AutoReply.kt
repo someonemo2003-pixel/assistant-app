@@ -276,7 +276,7 @@ object AutoReply {
             android.content.pm.PackageManager.PERMISSION_GRANTED
         if (!canNotify) return true
         val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-        if (android.os.Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CANCEL_CHANNEL) == null) {
+        if (nm.getNotificationChannel(CANCEL_CHANNEL) == null) {
             nm.createNotificationChannel(
                 android.app.NotificationChannel(CANCEL_CHANNEL, "الرد التلقائي قبل ما يتبعت", android.app.NotificationManager.IMPORTANCE_HIGH),
             )

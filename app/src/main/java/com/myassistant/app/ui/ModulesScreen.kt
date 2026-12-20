@@ -24,11 +24,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
-/** "/modules": Nova's add-ons — on/off, version, rollback, and a manual update check. */
+/** "/modules": Nova's add-ons — on/off, version, and a manual update check. */
 @Composable
 fun ModulesScreen(vm: AppViewModel) {
     val list by vm.modules.list.collectAsState()

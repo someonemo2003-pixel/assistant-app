@@ -30,7 +30,7 @@ class ListBlockedTool : Tool {
         val l = DeviceOwner.blocked(ctx.app)
         val mode = if (DeviceOwner.isOwner(ctx.app)) "Device owner: ON (full control)" else "Device owner: OFF (blocking via screen service only)"
         val lock = DeviceOwner.allowLockedUntil(ctx.app).takeIf { it > 0 }?.let {
-            "\nTemporary allowing is LOCKED until " + java.text.SimpleDateFormat("EEEE d MMMM h:mm a", java.util.Locale("ar")).format(java.util.Date(it))
+            "\nTemporary allowing is LOCKED until " + java.text.SimpleDateFormat("EEEE d MMMM h:mm a", java.util.Locale.forLanguageTag("ar")).format(java.util.Date(it))
         }.orEmpty()
         return mode + lock + "\n" + (if (l.isEmpty()) "No blocked apps" else l.joinToString("\n") { "- ${it.name}" + (it.pkg?.let { p -> " ($p)" } ?: "") + (if (DeviceOwner.isAllowedNow(ctx.app, it)) " — allowed for now" else "") })
     }

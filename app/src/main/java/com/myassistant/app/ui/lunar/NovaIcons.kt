@@ -115,9 +115,7 @@ object NovaIcons {
         "M7 10.5h10a1.5 1.5 0 0 1 1.5 1.5v6.5A1.5 1.5 0 0 1 17 20H7a1.5 1.5 0 0 1-1.5-1.5V12A1.5 1.5 0 0 1 7 10.5z",
         "M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5", "M12 14.5v2",
     )
-    val List = icon("list", true, "M9 7h10.5M9 12h10.5M9 17h10.5", dots = "M5 7h0.01M5 12h0.01M5 17h0.01")
     /** Nova itself: a crescent. */
     val Moon = icon("moon", false, "M15.5 4.2A8.5 8.5 0 1 0 19.8 15a7 7 0 0 1-4.3-10.8z", fill = "M15.5 4.2A8.5 8.5 0 1 0 19.8 15a7 7 0 0 1-4.3-10.8z")
     val Stop = icon("stop", false, fill = "M9 8h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z")
-    val Play = icon("play", true, "M8 5.5v13l10-6.5z")
 }

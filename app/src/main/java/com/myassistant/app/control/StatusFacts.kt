@@ -22,7 +22,7 @@ object StatusFacts {
     fun now(ctx: Context): List<String> {
         val out = mutableListOf<String>()
         val now = System.currentTimeMillis()
-        val tf = SimpleDateFormat("h:mm a", Locale("ar"))
+        val tf = SimpleDateFormat("h:mm a", Locale.forLanguageTag("ar"))
 
         // Asleep (screen off for a while at night) — so replies can say so instead of guessing.
         SleepDetector.asleepSince(ctx, now)?.let { out += "The user is asleep (since ${tf.format(it)}) and will answer when they wake up" }

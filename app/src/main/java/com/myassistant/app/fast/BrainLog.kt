@@ -43,10 +43,6 @@ class BrainLog private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "brainl
             }, SQLiteDatabase.CONFLICT_REPLACE)
         }
 
-        fun unblock(ctx: Context, text: String) = runCatching {
-            get(ctx).writableDatabase.execSQL("DELETE FROM blocked WHERE key = ?", arrayOf<Any>(FastParser.phraseKey(text)))
-        }
-
         fun isBlocked(ctx: Context, text: String): Boolean = runCatching {
             get(ctx).readableDatabase.rawQuery("SELECT 1 FROM blocked WHERE key = ?", arrayOf(FastParser.phraseKey(text))).use { it.moveToFirst() }
         }.getOrDefault(false)

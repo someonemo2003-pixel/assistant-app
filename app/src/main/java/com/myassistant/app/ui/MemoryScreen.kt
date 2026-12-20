@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.myassistant.app.memory.MemoryCategories
@@ -142,7 +141,7 @@ private fun LazyListScope.remindersTab(vm: AppViewModel) {
 @Composable
 private fun RemindersView(vm: AppViewModel) {
     var showDone by rememberSaveable { mutableStateOf(false) }
-    val fmt = remember { SimpleDateFormat("EEE d MMM HH:mm", Locale("ar", "EG")) }
+    val fmt = remember { SimpleDateFormat("EEE d MMM HH:mm", Locale.forLanguageTag("ar-EG")) }
     val repeatLabel = mapOf("daily" to "كل يوم", "weekly" to "كل أسبوع", "monthly" to "كل شهر")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text("قول للمساعد: \"فكّرني بكرة ٥ أكلم أحمد\" أو \"فكّرني أشتري عيش لما أوصل البيت\".", style = Lunar.type.bodySmall)

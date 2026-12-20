@@ -1,6 +1,5 @@
 package com.myassistant.app.ui.lunar
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -340,24 +339,4 @@ fun LunarProgressBar(progress: (() -> Float)?, modifier: Modifier = Modifier) {
             }
         },
     )
-}
-
-/** Progress through a few steps as moon phases: done steps full, the current one a bright crescent, the rest dim. */
-@Composable
-fun MoonPhaseSteps(total: Int, current: Int, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-        for (i in 0 until total) {
-            val lit by animateFloatAsState(
-                when { i < current -> 1f; i == current -> 0.55f; else -> 0f }, tween(400), label = "phase",
-            )
-            Canvas(Modifier.size(16.dp)) {
-                val r = size.minDimension / 2
-                val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
-                val a = if (i <= current) 0.9f else 0.25f
-                // The shadow slides off as the phase fills.
-                drawCrescent(Lunar.colors.silver.copy(alpha = a), center, r,
-                    shadow = Offset((if (ltr) -1 else 1) * r * (0.35f + 2.2f * lit), 0f), shadowScale = 0.92f)
-            }
-        }
-    }
 }

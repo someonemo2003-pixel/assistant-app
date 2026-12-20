@@ -143,7 +143,7 @@ class AppGraph(context: Context) {
         ),
     ).also { it.hidden = com.myassistant.app.tools.ToolUsage.hidden(context.applicationContext) }
 
-    val toolContext = ToolContext(context.applicationContext, memory, chats, experience, recall, settings).also { it.mail = mail }
+    val toolContext = ToolContext(context.applicationContext, memory, experience, recall, settings).also { it.mail = mail }
     val router = ProviderRouter { providers.activeProviders() }
 
     /** Modules ("قطع"): small signed add-ons that update without a new APK. */
@@ -172,7 +172,7 @@ class AppGraph(context: Context) {
         // Expense tracking was removed: its saved data goes too (the database and its settings).
         runCatching {
             appContext.deleteDatabase("expenses.db")
-            if (android.os.Build.VERSION.SDK_INT >= 24) appContext.deleteSharedPreferences("expenses")
+            appContext.deleteSharedPreferences("expenses")
         }
         // Nova Dev: jobs that act on the phone (alarms, locks, tracking, reports, policies) stay off unless opted in,
         // so they don't double up with the real Nova's. Always true in Nova itself (core/DevIsolation.kt).

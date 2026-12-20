@@ -147,7 +147,7 @@ class NotificationReader : NotificationListenerService() {
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val nm = getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(ALERT_CHANNEL) == null) {
+        if (nm.getNotificationChannel(ALERT_CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "تنبيهات مهمة", NotificationManager.IMPORTANCE_HIGH))
         }
         val open = PendingIntent.getActivity(
@@ -187,16 +187,6 @@ class NotificationReader : NotificationListenerService() {
         RemoteInput.addResultsToIntent(action.remoteInputs, intent, results)
         return runCatching { action.actionIntent.send(this, 0, intent); true }.getOrDefault(false)
     }
-
-    fun markRead(sbn: StatusBarNotification): Boolean {
-        val action = sbn.notification.actions?.firstOrNull { a ->
-            (Build.VERSION.SDK_INT >= 28 && a.semanticAction == Notification.Action.SEMANTIC_ACTION_MARK_AS_READ) ||
-                a.title?.toString()?.lowercase()?.let { t -> "read" in t || "مقروء" in t || "قراءة" in t } == true
-        } ?: return false
-        return runCatching { action.actionIntent.send(); true }.getOrDefault(false)
-    }
-
-    fun dismiss(sbn: StatusBarNotification) = runCatching { cancelNotification(sbn.key) }.isSuccess
 
     companion object {
         private const val ALERT_CHANNEL = "alerts"

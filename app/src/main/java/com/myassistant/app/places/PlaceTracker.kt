@@ -61,8 +61,6 @@ class VisitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "visi
     fun between(from: Long, to: Long): List<Visit> =
         query("arrive < ? AND IFNULL(left, last) >= ?", arrayOf(to.toString(), from.toString()))
 
-    fun clear() = writableDatabase.execSQL("DELETE FROM visits")
-
     private fun query(where: String, args: Array<String>?): List<Visit> =
         readableDatabase.rawQuery("SELECT id, place, lat, lng, arrive, last, left, addr FROM visits WHERE $where ORDER BY arrive", args).use { c ->
             buildList {
@@ -184,7 +182,7 @@ object PlaceTracker {
         if (v.place != null) return v.place
         val a = v.addr ?: runCatching {
             @Suppress("DEPRECATION")
-            Geocoder(ctx, Locale("ar")).getFromLocation(v.lat, v.lng, 1)?.firstOrNull()?.let { ad ->
+            Geocoder(ctx, Locale.forLanguageTag("ar")).getFromLocation(v.lat, v.lng, 1)?.firstOrNull()?.let { ad ->
                 listOfNotNull(ad.thoroughfare, ad.subLocality ?: ad.locality).joinToString("، ").ifBlank { ad.getAddressLine(0) }
             }
         }.getOrNull()?.also { VisitStore.get(ctx).setAddr(v.id, it) }
@@ -232,7 +230,7 @@ object PlaceTracker {
     fun start(ctx: Context) {
         val app = ctx.applicationContext
         runCatching { app.stopService(Intent(app, PlaceService::class.java)) } // the old always-on service, if still running
-        if (Build.VERSION.SDK_INT >= 26) runCatching {
+        runCatching {
             val nm = app.getSystemService(NotificationManager::class.java)
             nm.deleteNotificationChannel("nova_bg"); nm.deleteNotificationChannel("nova_bg_hidden")
         }
@@ -365,13 +363,11 @@ class PlaceService : Service(), LocationListener {
         // The owner didn't want to see it at all (17 Dec 2026, 7.7.23): a channel that is off from the start, so the
         // always-running notification isn't shown anywhere (the service keeps running; Android 13+ lists it only in
         // its "active apps" panel). The old, visible channel goes.
-        if (Build.VERSION.SDK_INT >= 26) {
-            runCatching { nm.deleteNotificationChannel("nova_bg") }
-            if (nm.getNotificationChannel(CHANNEL) == null)
-                nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova (مخفي)", NotificationManager.IMPORTANCE_NONE).apply {
-                    setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET
-                })
-        }
+        runCatching { nm.deleteNotificationChannel("nova_bg") }
+        if (nm.getNotificationChannel(CHANNEL) == null)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova (مخفي)", NotificationManager.IMPORTANCE_NONE).apply {
+                setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET
+            })
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_menu_mylocation)
             .setContentTitle("Nova")

@@ -1,7 +1,6 @@
 package com.myassistant.app.control
 
 import android.graphics.Rect
-import android.os.Build
 import android.view.accessibility.AccessibilityNodeInfo
 
 /**
@@ -51,7 +50,7 @@ internal object ScreenNodes {
         if (!node.isVisibleToUser) return
         val text = node.text?.toString()?.trim().orEmpty()
         val desc = node.contentDescription?.toString()?.trim().orEmpty()
-        val hint = if (Build.VERSION.SDK_INT >= 26) node.hintText?.toString()?.trim().orEmpty() else ""
+        val hint = node.hintText?.toString()?.trim().orEmpty()
         var label = listOf(text, desc, hint).firstOrNull { it.isNotEmpty() }.orEmpty()
         // Switches/checkboxes often have no text of their own: name them after the row they sit in.
         if (label.isEmpty() && node.isCheckable) label = rowLabel(node)?.let { "$it [switch]" } ?: "[switch]"

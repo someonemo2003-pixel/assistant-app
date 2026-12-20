@@ -16,7 +16,7 @@ import java.net.URLEncoder
  * for again each time (Google keeps it), so nothing secret is stored here.
  */
 object GoogleTasks {
-        private const val API = "https://tasks.googleapis.com/tasks/v1"
+    private const val API = "https://tasks.googleapis.com/tasks/v1"
 
     class NotConnected : Exception("Google Tasks مش مربوط")
     class ApiError(msg: String) : Exception(msg)
@@ -25,9 +25,6 @@ object GoogleTasks {
     data class Task(val id: String, val listId: String, val title: String, val notes: String, val due: String?, val done: Boolean)
 
     private val S = com.myassistant.app.google.GoogleAuth.Service.TASKS
-    fun connected(ctx: Context) = com.myassistant.app.google.GoogleAuth.connected(ctx, S)
-    fun account(ctx: Context) = com.myassistant.app.google.GoogleAuth.account(ctx, S)
-    fun disconnect(ctx: Context) = com.myassistant.app.google.GoogleAuth.disconnect(ctx, S)
 
     private suspend fun token(ctx: Context): String = try {
         com.myassistant.app.google.GoogleAuth.token(ctx, S)
@@ -83,26 +80,5 @@ object GoogleTasks {
                     it.optString("due").takeIf { d -> d.isNotBlank() }?.take(10), it.optString("status") == "completed",
                 )
             }
-    }
-
-    /** [due] is YYYY-MM-DD (Google Tasks keeps only the day). */
-    suspend fun add(ctx: Context, list: TaskList, title: String, notes: String?, due: String?): Task {
-        val body = JSONObject().put("title", title)
-        if (!notes.isNullOrBlank()) body.put("notes", notes)
-        if (!due.isNullOrBlank()) body.put("due", "${due}T00:00:00.000Z")
-        val o = call(ctx, "POST", "/lists/${enc(list.id)}/tasks", body)
-        return Task(o.optString("id"), list.id, title, notes.orEmpty(), due, false)
-    }
-
-    suspend fun complete(ctx: Context, task: Task) {
-        call(ctx, "PATCH", "/lists/${enc(task.listId)}/tasks/${enc(task.id)}", JSONObject().put("status", "completed"))
-    }
-
-    /** Finds an open task by (part of) its title across all lists. */
-    suspend fun find(ctx: Context, title: String): List<Task> {
-        val q = title.trim()
-        return lists(ctx).flatMap { tasks(ctx, it) }.let { all ->
-            all.filter { it.title.equals(q, true) }.ifEmpty { all.filter { it.title.contains(q, true) || q.contains(it.title, true) } }
-        }
     }
 }

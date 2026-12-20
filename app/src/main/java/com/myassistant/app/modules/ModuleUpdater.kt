@@ -22,8 +22,7 @@ import java.util.concurrent.TimeUnit
 /**
  * Keeps modules up to date from the signed list published by the GitHub workflow (branch modules-dist):
  * downloads only what changed, checks the signature and every file's SHA-256, test-loads the script, then swaps
- * it in, keeping the previous version for one-tap rollback. A module the user rolled back stays on the old
- * version until a newer one than the bad one is published.
+ * it in, keeping the previous version aside while the swap is made.
  */
 class ModuleUpdater(private val context: Context, private val host: ModuleHost) {
     private val prefs = context.getSharedPreferences("modules", Context.MODE_PRIVATE)
@@ -58,12 +57,10 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
                     val version = e.getString("version")
                     val files = e.getJSONObject("files")
                     val installed = installedVersion(id)
-                    // No more rolling back (the user asked): a version once rolled back isn't skipped any more.
+                    // No more rolling back (the user asked): drop the skip mark an old rollback left.
                     if (prefs.contains("bad_$id")) prefs.edit().remove("bad_$id").apply()
-                    val pinnedBad = prefs.getString("bad_$id", null)
                     if (installed == version) continue
-                    if (pinnedBad != null && !ModuleManifest.newer(version, pinnedBad)) continue
-                    if (installed != null && !ModuleManifest.newer(version, installed) && pinnedBad == null) continue
+                    if (installed != null && !ModuleManifest.newer(version, installed)) continue
                     install(id, files)
                     updated += id
                 }
@@ -128,22 +125,6 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
         cur.deleteRecursively()
         check(tmp.renameTo(cur)) { "couldn't put the new extension in place" }
         com.myassistant.app.control.EdgeUpdater.markPending(context, version)
-    }
-
-    /** Back to the previous version; that bad version won't be installed again. */
-    fun rollback(id: String): Boolean {
-        val root = File(host.dir, id)
-        val cur = File(root, "current")
-        val prev = File(root, "prev")
-        if (!prev.exists()) return false
-        installedVersion(id)?.let { prefs.edit().putString("bad_$id", it).apply() }
-        val swap = File(root, "swap")
-        swap.deleteRecursively()
-        if (!cur.renameTo(swap)) return false
-        if (!prev.renameTo(cur)) { swap.renameTo(cur); return false }
-        swap.deleteRecursively()
-        host.reload()
-        return true
     }
 
     fun lastCheck() = prefs.getLong("last_check", 0)

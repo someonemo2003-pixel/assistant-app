@@ -128,17 +128,10 @@ class Speaker(context: Context) {
     /** Goes up by one as each word starts being spoken (where the voice engine reports it); drives Nova's orb. */
     val beat: StateFlow<Int> = _beat.asStateFlow()
 
-    /** False if no Arabic voice is installed. */
-    var hasArabic = true
-        private set
-
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->
         ready = status == TextToSpeech.SUCCESS
         if (ready) {
-            val r = tts.setLanguage(Locale("ar", "EG")).let {
-                if (it < TextToSpeech.LANG_AVAILABLE) tts.setLanguage(Locale("ar")) else it
-            }
-            hasArabic = r >= TextToSpeech.LANG_AVAILABLE
+            if (tts.setLanguage(Locale.forLanguageTag("ar-EG")) < TextToSpeech.LANG_AVAILABLE) tts.setLanguage(Locale.forLanguageTag("ar"))
             tts.setSpeechRate(1.05f)
             pending?.let { (t, cb) -> speak(t, cb) }
             pending = null

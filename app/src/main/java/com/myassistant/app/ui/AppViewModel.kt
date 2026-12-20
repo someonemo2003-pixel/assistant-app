@@ -108,7 +108,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         currentConversation?.let { return it }
         val id = withContext(Dispatchers.IO) { graph.chats.mainConversation() }
         currentConversation = id
-        graph.toolContext.currentConversation = id
         return id
     }
 
@@ -317,7 +316,6 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         stopTyping()
         com.myassistant.app.agent.AgentStatus.start()
         try {
-            graph.toolContext.currentConversation = convId
             val sink = com.myassistant.app.ai.StreamSink { t -> main.post { if (busy) typeTo(t) } }
             withContext(sink) {
                 graph.agent.run(

@@ -43,7 +43,7 @@ object ToolUsage {
     fun report(ctx: Context, days: Int): Triple<String, List<Row>, List<Row>> {
         val (rows, first) = this.rows(ctx, days)
         val hidden = hidden(ctx)
-        val df = SimpleDateFormat("d/M/yyyy", Locale("ar"))
+        val df = SimpleDateFormat("d/M/yyyy", Locale.forLanguageTag("ar"))
         val used = rows.filter { it.times > 0 }
         // Tools of modules the user turned on stay (that's why they're on); only Nova's own unused ones are suggested.
         val never = rows.filter { it.times == 0 && !it.module && it.name !in ToolUsage.KEEP && it.name !in hidden }

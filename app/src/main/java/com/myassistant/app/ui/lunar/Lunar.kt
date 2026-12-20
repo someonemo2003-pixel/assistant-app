@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.selection.TextSelectionColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -51,21 +50,17 @@ object Lunar {
 
         // Accents
         val accent = Color(0xFF9FB3CB)       // dusty blue, light enough for text on the sky
-        val accentDeep = dusk
         val nova = Color(0xFFA8A6BF)         // lavender, light enough for text
         val novaDeep = veil
-        val bubble = Color(0xFF2A3B53)       // your message: dusty blue deepened into the night
 
         // States (muted, never neon)
         val danger = Color(0xFFD9A3A3)
         val dangerDeep = Color(0xFF3A2228)
         val success = Color(0xFF9DBFAE)
         val successDeep = Color(0xFF1C3029)
-        val warning = Color(0xFFD6C29A)
 
         // Light on edges
         val rim = Color.White.copy(alpha = 0.10f)
-        val rimStrong = Color.White.copy(alpha = 0.16f)
         val line = Color(0xFF223047)
         val scrim = Color(0xCC05080E)
         val glass = navy.copy(alpha = 0.62f)
@@ -96,9 +91,6 @@ object Lunar {
         val cardRim = Brush.linearGradient(
             0f to Color.White.copy(alpha = 0.26f), 0.38f to Color.White.copy(alpha = 0.05f), 1f to Color(0x2E77758D),
         )
-
-        /** Primary fill: moonlit silver with a soft top light. */
-        val moon = Brush.verticalGradient(0f to Color(0xFFDDE4EC), 1f to Color(0xFFB4C0CE))
     }
 
     /** IBM Plex Sans Arabic: one family for Arabic and English, so mixed lines keep one rhythm. */
@@ -141,17 +133,6 @@ object Lunar {
         val sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
         val pill = RoundedCornerShape(50)
     }
-
-    /** A 4 dp grid. */
-    object space {
-        val xs = 4.dp
-        val s = 8.dp
-        val m = 12.dp
-        val l = 16.dp
-        val xl = 20.dp
-        val xxl = 28.dp
-        val huge = 40.dp
-    }
 }
 
 /** The colour text and icons take when nothing else is said. */
@@ -159,9 +140,6 @@ val LocalContentColor = compositionLocalOf { Lunar.colors.text }
 
 /** The text style [Text] uses when nothing else is said. */
 val LocalTextStyle = compositionLocalOf { Lunar.type.body }
-
-/** True inside a surface drawn as glass, so children can soften themselves. */
-val LocalOnGlass = staticCompositionLocalOf { false }
 
 /** Puts Lunar Soul around the app: text, selection colours and the press feedback (no ripple anywhere). */
 @Composable

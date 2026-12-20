@@ -169,6 +169,5 @@ class MeaningModel(context: Context) {
         const val BASE = "https://huggingface.co/onnx-community/embeddinggemma-300m-ONNX/resolve/main"
         const val MODEL = "model_no_gather_q4.onnx"
         const val MAX_CHARS = 600
-        const val APPROX_MB = 200
     }
 }

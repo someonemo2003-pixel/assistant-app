@@ -74,10 +74,6 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
             listOfNotNull(from.toString(), to.toString(), habit?.trim()?.lowercase()).toTypedArray(),
         ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getDouble(1), c.getString(2))) } }
 
-    fun habits(): List<String> = readableDatabase.rawQuery("SELECT DISTINCT habit FROM habits", null).use { c ->
-        buildList { while (c.moveToNext()) add(c.getString(0)) }
-    }
-
     companion object {
         @Volatile private var instance: HabitStore? = null
         fun get(ctx: Context) = instance ?: synchronized(this) { instance ?: HabitStore(ctx.applicationContext).also { instance = it } }
@@ -123,7 +119,7 @@ object Prayers {
     /** Outside the lock places: a plain adhan notification instead of the lock. */
     private fun notifyOnly(ctx: Context, p: Prayer) {
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+        if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "الصلاة", NotificationManager.IMPORTANCE_HIGH))
         }
         val n = NotificationCompat.Builder(ctx, CHANNEL)
@@ -226,7 +222,7 @@ object Prayers {
             ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) return
         val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
+        if (nm.getNotificationChannel(CHANNEL) == null) {
             nm.createNotificationChannel(NotificationChannel(CHANNEL, "الصلاة", NotificationManager.IMPORTANCE_HIGH))
         }
         val n = NotificationCompat.Builder(ctx, CHANNEL)

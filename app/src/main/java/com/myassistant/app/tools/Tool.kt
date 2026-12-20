@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.Intent
 import com.myassistant.app.ai.ToolSpec
 import com.myassistant.app.data.AppSettings
-import com.myassistant.app.data.ChatStore
 import com.myassistant.app.fast.ExperienceStore
 import com.myassistant.app.memory.MemoryStore
 import com.myassistant.app.semantic.Recall
@@ -69,14 +68,10 @@ interface Tool {
 class ToolContext(
     val app: Context,
     val memory: MemoryStore,
-    val chats: ChatStore,
     val experience: ExperienceStore,
     val recall: Recall,
     val settings: AppSettings,
 ) {
-    /** Id of the conversation in progress (so chat search can skip it). */
-    @Volatile var currentConversation: Long? = null
-
     /** Nova has one chat: searching it skips messages from this time on (the part the model already sees). */
     @Volatile var recallBefore: Long? = null
 
@@ -85,9 +80,6 @@ class ToolContext(
     @Volatile var recordFailed = false
     /** The Gmail hub (null until the user connects it). */
     @Volatile var mail: com.myassistant.app.mail.MailConfig? = null
-
-    /** Steps of the last completed screen task (for "save these steps"). */
-    @Volatile var lastRecipe: List<String>? = null
 
     fun record(step: String?) {
         if (step == null) recordFailed = true else recorder?.add(step)
