@@ -97,7 +97,7 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
             status?.let { st ->
                 item(key = "__status") {
                     Column(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Lunar.colors.panelTop).padding(18.dp),
+                        Modifier.fillMaxWidth().clip(Lunar.shapes.card).background(Lunar.colors.panelTop).padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         st.lines().filter { it.isNotBlank() }.forEachIndexed { i, line ->
@@ -114,7 +114,7 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
             groups.forEach { (sec, fields) ->
                 item(key = "sec_" + sec.id) {
                     val isOpen = open[sec.id] == true || groups.size == 1
-                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Lunar.colors.panel)) {
+                    Column(Modifier.fillMaxWidth().clip(Lunar.shapes.card).background(Lunar.colors.panel)) {
                         if (sec.title.isNotBlank()) {
                             Row(
                                 Modifier.fillMaxWidth().clickable { open[sec.id] = !isOpen }.padding(horizontal = 18.dp, vertical = 16.dp),

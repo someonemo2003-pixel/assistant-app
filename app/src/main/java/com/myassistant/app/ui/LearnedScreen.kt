@@ -2,12 +2,10 @@ package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,7 +23,7 @@ fun LearnedScreen(vm: AppViewModel) {
     LunarPage(
         topBar = {
             LunarTopBar(
-                title = { Text("اللي العقل السريع اتعلمه (${vm.experiences.size})", fontWeight = FontWeight.Bold) },
+                title = { Text("الاختصارات المحفوظة", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
                 },
@@ -38,26 +36,17 @@ fun LearnedScreen(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Text(
-                    "كل جملة هنا بتتنفّذ فوراً ومن غير نت. = إنت علّمته، = اتعلمه من العقل الكبير.\n" +
-                        "عشان تعلّمه اختصار، قول في الشات مثلاً: \"لما أقول وضع النوم اعمل منبه 7 الصبح\".",
-                    style = Lunar.type.bodySmall,
-                    color = Lunar.colors.textMuted,
-                )
+                HorizonCount(vm.experiences.size.toString(), "اختصارات من غير نت",
+                    "جرّب تقول لنوفا «لما أقول وضع النوم اعمل منبّه ٧ الصبح».")
             }
-            if (vm.experiences.isEmpty()) {
-                item {
-                    Box(Modifier.fillMaxWidth().padding(top = 48.dp), contentAlignment = Alignment.Center) {
-                        Text("لسه ما اتعلمش حاجة", color = Lunar.colors.textMuted)
-                    }
-                }
-            }
+            if (vm.experiences.isEmpty()) item { QuietWater("لسّه مفيش اختصارات") }
             items(vm.experiences, key = { it.id }) { e ->
                 LunarCard {
                     Row(Modifier.padding(start = 16.dp, top = 10.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
+                            Text(if (e.source == "user") "منك" else "من نوفا", style = Lunar.type.micro, color = Lunar.colors.nova)
                             Text(
-                                (if (e.source == "user") "" else "") + "\"${e.phrase}\"",
+                                "\"${e.phrase}\"",
                                 style = Lunar.type.headingSmall,
                             )
                             Text(

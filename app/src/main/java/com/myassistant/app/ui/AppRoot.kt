@@ -23,6 +23,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
         vm.screen = if (vm.screen == Screen.ModuleSettings) Screen.Modules else Screen.Chat
     }
 
+    val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     Box(Modifier.fillMaxSize()) {
         AppBackdrop()
         AnimatedContent(
@@ -31,7 +32,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
             label = "screen",
         ) { screen ->
             when (screen) {
-                Screen.Chat -> ChatScreen(vm)
+                Screen.Chat -> state.SaveableStateProvider("journal") { ChatScreen(vm) }
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Memory -> MemoryScreen(vm)
                 Screen.Learned -> LearnedScreen(vm)

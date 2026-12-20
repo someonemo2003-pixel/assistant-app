@@ -86,7 +86,7 @@ fun LunarButton(
     content: @Composable RowScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
-    val shape = Lunar.shapes.pill
+    val shape = Lunar.shapes.small
     val fg = when (kind) {
         ButtonKind.Primary -> Lunar.colors.onLight
         ButtonKind.Quiet, ButtonKind.Soft -> Lunar.colors.text
@@ -94,13 +94,8 @@ fun LunarButton(
         ButtonKind.Danger -> Color(0xFFF3E4E4)
     }
     val surface = when (kind) {
-        // Polished moonstone: lit from above, a bright top edge and a little shade at the bottom.
-        ButtonKind.Primary -> Modifier.background(Lunar.brush.moonstone, shape).drawBehind {
-            drawRect(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Lunar.colors.navy.copy(alpha = 0.20f)))
-            topEdge(Color.White.copy(alpha = 0.85f))
-        }
-        ButtonKind.Quiet -> Modifier.background(Lunar.brush.pane, shape).drawBehind { topEdge(Color.White.copy(alpha = 0.12f)) }
-            .border(0.8.dp, Lunar.brush.rim, shape)
+        ButtonKind.Primary -> Modifier.background(Lunar.brush.moonstone, shape)
+        ButtonKind.Quiet -> Modifier.border(1.dp, Lunar.colors.accent.copy(alpha = 0.46f), shape)
         ButtonKind.Soft -> Modifier.background(Lunar.colors.panelTop, shape).border(0.8.dp, Lunar.brush.rim, shape)
         ButtonKind.Ghost -> Modifier
         ButtonKind.Danger -> Modifier.background(Lunar.brush.rose, shape).drawBehind { topEdge(Color.White.copy(alpha = 0.10f)) }
@@ -170,23 +165,14 @@ fun LunarSwitch(
             .clip(Lunar.shapes.pill).background(Lunar.colors.well)
             .drawBehind {
                 val ltr = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr
-                // The lit slot fades in behind the moon.
-                if (t > 0f) drawRect(Brush.horizontalGradient(
-                    if (ltr) listOf(Lunar.colors.navy, Lunar.colors.dusk.copy(alpha = 0.75f)) else listOf(Lunar.colors.dusk.copy(alpha = 0.75f), Lunar.colors.navy),
-                ), alpha = t)
-                drawRect(Brush.verticalGradient(0f to Color.Black.copy(alpha = 0.45f), 0.35f to Color.Transparent))
-                val r = 12.dp.toPx()
-                val pad = 4.dp.toPx()
-                val fromX = pad + r
-                val toX = size.width - pad - r
-                val x = if (ltr) fromX + (toX - fromX) * t else toX - (toX - fromX) * t
-                val c = Offset(x, size.height / 2)
-                if (t > 0f) drawCircle(Brush.radialGradient(listOf(Lunar.colors.silver.copy(alpha = 0.35f * t), Color.Transparent), c, r * 1.7f), r * 1.7f, c)
-                drawCircle(Color.Black.copy(alpha = 0.35f), r, c + Offset(0f, 1.5.dp.toPx()))
-                moon(c, r)
-                // The eclipse: shadow over the moon while off.
-                if (t < 1f) drawCircle(Lunar.colors.obsidian.copy(alpha = 0.86f * (1f - t)), r, c)
-                drawCircle(Color.White.copy(alpha = 0.10f + 0.10f * t), r - 0.5f, c, style = Stroke(1f))
+                drawRect(Lunar.colors.dusk, alpha = t)
+                val r = 11.dp.toPx()
+                val margin = 16.dp.toPx()
+                val progress = if (ltr) t else 1f - t
+                val c = Offset(margin + (size.width - 2 * margin) * progress, center.y)
+                drawCircle(Lunar.colors.mist, r, c)
+                drawCircle(Lunar.colors.nova, r, c, alpha = t)
+                drawCircle(Lunar.colors.well, r * 0.86f, c + Offset(r * 0.38f, -r * 0.19f), alpha = 1f - t)
             }
             .border(0.8.dp, Lunar.colors.rim, Lunar.shapes.pill),
     )
@@ -227,7 +213,7 @@ fun LunarCheck(
 fun androidx.compose.ui.graphics.drawscope.DrawScope.moon(c: Offset, r: Float, alpha: Float = 1f) {
     drawCircle(
         Brush.radialGradient(
-            0f to Color(0xFFF5F7FA), 0.3f to Color(0xFFC9D2DD), 0.66f to Color(0xFF8999AD), 1f to Color(0xFF3A4A60),
+            0f to Color(0xFFFFF6DC), 0.3f to Color(0xFFFFDBA0), 0.66f to Color(0xFFF0B875), 1f to Color(0xFFB48452),
             center = c + Offset(-r * 0.32f, -r * 0.4f), radius = r * 1.5f,
         ),
         r, c, alpha = alpha,
@@ -254,7 +240,7 @@ fun LunarChip(
     trailingIcon: (@Composable () -> Unit)? = null,
 ) {
     val source = remember { MutableInteractionSource() }
-    val shape = Lunar.shapes.pill
+    val shape = Lunar.shapes.chip
     Row(
         modifier.pressScale(source).alpha(if (enabled) 1f else 0.38f).heightIn(min = 36.dp).clip(shape)
             .then(
@@ -289,9 +275,9 @@ fun LunarTabs(titles: List<String>, selected: Int, onSelect: (Int) -> Unit, modi
                 Modifier.weight(1f).clip(Lunar.shapes.small).clickable { onSelect(i) }.padding(vertical = 10.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(title, style = Lunar.type.headingSmall, color = if (on) Lunar.colors.text else Lunar.colors.textMuted, maxLines = 1)
+                Text(title, style = Lunar.type.headingSmall, color = if (on) Lunar.colors.nova else Lunar.colors.textMuted, maxLines = 1)
                 Spacer(Modifier.height(8.dp))
-                Box(Modifier.width(28.dp).height(2.dp).graphicsLayer { scaleX = line; alpha = line }
+                Box(Modifier.fillMaxWidth(0.7f).height(2.dp).graphicsLayer { scaleX = line; alpha = line }
                     .clip(Lunar.shapes.pill).background(Lunar.colors.silver))
             }
         }

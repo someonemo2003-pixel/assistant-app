@@ -2,7 +2,6 @@ package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.height
 import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -10,19 +9,13 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -54,13 +47,13 @@ fun ModulePageScreen(vm: AppViewModel) {
     """.trimIndent()
 
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(c.sky)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding()) {
-            Row(Modifier.fillMaxWidth().height(60.dp).padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
-                Text(title, Modifier.weight(1f).padding(start = 6.dp), style = Lunar.type.title, maxLines = 1)
-            }
+        Column(Modifier.fillMaxSize()) {
+            LunarTopBar(
+                title = { Text(title, maxLines = 1) },
+                navigationIcon = { LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") } },
+            )
             if (html == null) {
-                Text("الصفحة دي مش موجودة. اتأكد إن القطعة متحدّثة وشغالة.", Modifier.padding(20.dp))
+                QuietWater("الصفحة دي مش موجودة. اتأكد إن القطعة متحدّثة وشغالة.")
                 return@Column
             }
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->

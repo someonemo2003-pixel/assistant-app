@@ -3,7 +3,6 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
-import androidx.compose.foundation.layout.widthIn
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -45,15 +44,14 @@ import kotlinx.coroutines.launch
 internal fun BrainPicker(title: String, hint: String, selected: String, configs: List<ProviderConfig>, onSelect: (String) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val current = configs.firstOrNull { it.id == selected }?.let { "${it.name} · ${it.model}" } ?: "بالترتيب العادي"
-    Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(title, style = Lunar.type.headingSmall)
-        }
-        Box {
-            LunarButton(kind = ButtonKind.Ghost, onClick = { open = true }, modifier = Modifier.widthIn(max = 190.dp)) {
-                Text(current, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, style = Lunar.type.label,
-                    modifier = Modifier.weight(1f, fill = false))
-                Icon(NovaIcons.ChevronDown, null, Modifier.size(14.dp))
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(title, style = Lunar.type.headingSmall)
+        if (hint.isNotBlank()) Text(hint, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
+        Box(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            LunarButton(kind = ButtonKind.Soft, onClick = { open = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(current, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                    style = Lunar.type.label, color = Lunar.colors.accent, modifier = Modifier.weight(1f))
+                Icon(NovaIcons.ChevronDown, null, Modifier.size(16.dp))
             }
             LunarMenu(expanded = open, onDismissRequest = { open = false }) {
                 LunarMenuItem(text = { Text("بالترتيب العادي") }, onClick = { onSelect(""); open = false })
@@ -78,60 +76,25 @@ internal fun ProviderCard(
     onEdit: () -> Unit,
     roles: List<String> = emptyList(),
 ) {
-    LunarCard(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onEdit),
-    ) {
-        Row(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "$position",
-                style = Lunar.type.title,
-                color = Lunar.colors.accent,
-                fontWeight = FontWeight.Bold,
-            )
-            Spacer(Modifier.size(14.dp))
-            Column(Modifier.weight(1f)) {
-                Text(config.name.ifBlank { "بدون اسم" }, style = Lunar.type.heading, fontWeight = FontWeight.SemiBold)
-                Text(
-                    config.model.ifBlank { "—" },
-                    style = Lunar.type.bodySmall,
-                    color = Lunar.colors.textMuted,
-                    maxLines = 2,
-                    softWrap = true,
-                )
-                Spacer(Modifier.size(4.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        if (hasKey) NovaIcons.CheckCircle else NovaIcons.Warning, null,
-                        tint = if (hasKey) Lunar.colors.success else Lunar.colors.danger,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(Modifier.size(4.dp))
-                    Text(
-                        if (hasKey) "المفتاح محفوظ" else "محتاج مفتاح",
-                        style = Lunar.type.micro,
-                        color = if (hasKey) Lunar.colors.success else Lunar.colors.danger,
-                    )
-                    if (roles.isNotEmpty()) {
-                        Spacer(Modifier.size(8.dp))
-                        Text(
-                            "بيستخدم في: " + roles.joinToString("، "),
-                            style = Lunar.type.micro,
-                            color = Lunar.colors.accent,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                    }
-                }
+    LunarCard(Modifier.fillMaxWidth(), onClick = onEdit) {
+        Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconWell(size = 36.dp) { Text(position.toString(), style = Lunar.type.headingSmall, color = Lunar.colors.nova) }
+            Spacer(Modifier.size(12.dp))
+            Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                Text(config.name.ifBlank { "بدون اسم" }, style = Lunar.type.heading)
+                Text(config.model.ifBlank { "—" }, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted,
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (roles.isNotEmpty()) Text(roles.joinToString(" · "), style = Lunar.type.label, color = Lunar.colors.accent)
             }
-            Column {
-                LunarIconButton(onClick = onUp, enabled = canUp, modifier = Modifier.size(32.dp)) {
-                    Icon(NovaIcons.ChevronUp, "لفوق")
-                }
-                LunarIconButton(onClick = onDown, enabled = canDown, modifier = Modifier.size(32.dp)) {
-                    Icon(NovaIcons.ChevronDown, "لتحت")
-                }
-            }
-            LunarIconButton(onClick = onEdit) { Icon(NovaIcons.Edit, "تعديل") }
             LunarSwitch(checked = config.enabled, onCheckedChange = onToggle)
+        }
+        LunarDivider()
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (hasKey) "المفتاح محفوظ" else "محتاج مفتاح", Modifier.weight(1f).padding(start = 8.dp),
+                style = Lunar.type.micro, color = if (hasKey) Lunar.colors.success else Lunar.colors.danger)
+            LunarIconButton(onClick = onEdit) { Icon(NovaIcons.Edit, "تعديل", Modifier.size(19.dp)) }
+            LunarIconButton(onClick = onUp, enabled = canUp) { Icon(NovaIcons.ChevronUp, "لفوق") }
+            LunarIconButton(onClick = onDown, enabled = canDown) { Icon(NovaIcons.ChevronDown, "لتحت") }
         }
     }
 }

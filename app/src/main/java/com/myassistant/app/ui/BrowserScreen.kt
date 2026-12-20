@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -27,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.myassistant.app.admin.BrowserPolicy
 import com.myassistant.app.admin.DeviceOwner
@@ -64,21 +62,9 @@ fun BrowserScreen(vm: AppViewModel) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item(key = "summary") {
-                Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
-                        .background(Lunar.colors.panelTop).padding(horizontal = 20.dp, vertical = 18.dp),
-                ) {
-                    Text("${sites.size}", style = Lunar.type.display, fontWeight = FontWeight.Bold,
-                        color = Lunar.colors.text)
-                    Text("موقع محظور نهائيًا", style = Lunar.type.heading, color = Lunar.colors.text)
-                    Spacer(Modifier.size(6.dp))
-                    Text(
-                        if (owner) "القواعد بتتحط جوه Chrome وEdge نفسهم، ومينفعش تتشال من المتصفح."
-                        else "التحكم الكامل مش شغال، فالقواعد دي مش هتتطبق دلوقتي.",
-                        style = Lunar.type.bodySmall,
-                        color = Lunar.colors.text.copy(alpha = 0.8f),
-                    )
-                }
+                HorizonCount(sites.size.toString(), "موقع محظور نهائيًا",
+                    if (owner) "القواعد بتتطبّق في Chrome وEdge ومينفعش تتشال من المتصفح."
+                    else "التحكم الكامل مقفول، فالقواعد مش هتتطبّق دلوقتي.")
             }
 
             item(key = "h-browsers") { SectionTitle("المتصفحات") }
@@ -86,7 +72,7 @@ fun BrowserScreen(vm: AppViewModel) {
                 val installed = remember(tick) { BrowserPolicy.isInstalled(ctx, pkg) }
                 val applied = remember(tick) { BrowserPolicy.applied(ctx, pkg) }
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    Modifier.fillMaxWidth().clip(Lunar.shapes.card)
                         .background(Lunar.colors.panel).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -114,7 +100,7 @@ fun BrowserScreen(vm: AppViewModel) {
             item(key = "h-switches") { SectionTitle("إعدادات") }
             item(key = "switches") {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Lunar.colors.panel),
+                    Modifier.fillMaxWidth().clip(Lunar.shapes.card).background(Lunar.colors.panel),
                 ) {
                     listOf(
                         Triple("ad_block", "مانع الإعلانات", "يمنع الإعلانات في كل البرامج والمتصفحات عن طريق AdGuard DNS" +
@@ -150,7 +136,7 @@ fun BrowserScreen(vm: AppViewModel) {
             items(BrowserPolicy.PRESETS, key = { "p-" + it.title }) { p ->
                 val left = p.sites.filter { it !in sites }
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+                    Modifier.fillMaxWidth().clip(Lunar.shapes.card)
                         .background(Lunar.colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
@@ -168,7 +154,7 @@ fun BrowserScreen(vm: AppViewModel) {
 
             item(key = "add") {
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(RoundedCornerShape(28.dp))
+                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(Lunar.shapes.card)
                         .background(Lunar.colors.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -179,7 +165,7 @@ fun BrowserScreen(vm: AppViewModel) {
                     )
                     LunarField(
                         value = typed, onValueChange = { typed = it; error = null }, singleLine = true,
-                        placeholder = { Text("example.com") }, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("example.com") }, shape = Lunar.shapes.small, modifier = Modifier.fillMaxWidth(),
                         isError = error != null, supportingText = error?.let { { Text(it) } },
                     )
                     LunarButton(
@@ -201,7 +187,7 @@ fun BrowserScreen(vm: AppViewModel) {
                 item(key = "h-sites") { SectionTitle("محظور نهائيًا · ${sites.size}") }
                 items(sites, key = { "s-$it" }) { s ->
                     Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                        Modifier.fillMaxWidth().clip(Lunar.shapes.card)
                             .background(Lunar.colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -242,9 +228,4 @@ fun BrowserScreen(vm: AppViewModel) {
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text, style = Lunar.type.headingSmall, color = Lunar.colors.textMuted,
-        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp, start = 4.dp),
-    )
-}
+private fun SectionTitle(text: String) = SectionHeading(text)

@@ -4,8 +4,6 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
@@ -33,7 +31,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 
 /**
- * A text field: the label sits above a navy well whose rim brightens to dusty blue while you type.
+ * A text field: the label sits above an ink well whose rim brightens while you type.
  * Same parameters as the field it replaces, so a screen only changes the name.
  */
 @Composable
@@ -95,22 +93,7 @@ fun LunarField(
             decorationBox = { inner ->
                 Row(
                     Modifier.fillMaxWidth().clip(shape).background(Lunar.colors.well)
-                        .drawBehind {
-                            // A recessed well: shade falls in from the top edge.
-                            drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
-                                0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent,
-                            ))
-                            // Focus: moonlight gathers along the bottom edge.
-                            if (focused) drawLine(
-                                androidx.compose.ui.graphics.Brush.horizontalGradient(
-                                    0f to Color.Transparent, 0.5f to Color(0xFFEEF2F7).copy(alpha = 0.7f), 1f to Color.Transparent,
-                                    startX = size.width * 0.15f, endX = size.width * 0.85f,
-                                ),
-                                androidx.compose.ui.geometry.Offset(size.width * 0.15f, size.height - 1.dp.toPx()),
-                                androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height - 1.dp.toPx()), 1.dp.toPx(),
-                            )
-                        }
-                        .border(if (focused) 1.2.dp else 0.8.dp, edge, shape)
+                        .border(if (focused) 1.5.dp else 1.dp, edge, shape)
                         .defaultMinSize(minHeight = 50.dp)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

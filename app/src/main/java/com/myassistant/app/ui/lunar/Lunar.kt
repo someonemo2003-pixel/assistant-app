@@ -25,72 +25,43 @@ import com.myassistant.app.R
  */
 object Lunar {
 
-    /** The palette. Six brand colours, plus the few tints the interface needs around them. */
+    // Deep water, celadon and lantern light. All text tokens include their final opacity.
     object colors {
-        // Brand
-        val obsidian = Color(0xFF090D16)   // Obsidian Night: the sky
-        val navy = Color(0xFF111B2B)       // Midnight Navy: panels
-        val silver = Color(0xFFC5CFDA)     // Moonlit Silver: main text, primary fill
-        val mist = Color(0xFF8999AD)       // Lunar Mist: secondary text, idle icons
-        val dusk = Color(0xFF647C98)       // Dusty Blue: your messages, focus, selection
-        val veil = Color(0xFF77758D)       // Muted Lavender: Nova's own accents
-
-        // Surfaces, from deepest to closest
+        val obsidian = Color(0xFF061316)
+        val navy = Color(0xFF0D2326)
+        val silver = Color(0xFFFFDBA0)
+        val mist = Color(0xFFA9C2BF)
+        val dusk = Color(0xFF377875)
+        val veil = Color(0xFFB48452)
         val sky = obsidian
         val panel = navy
-        val panelHigh = Color(0xFF172438)
-        val panelTop = Color(0xFF1E2D44)
-        val well = Color(0xFF0D1420)        // inside of fields
-
-        // Text and icons
-        val text = Color(0xFFDCE3EB)        // silver lifted slightly for long reading
+        val panelHigh = Color(0xFF133034)
+        val panelTop = Color(0xFF1E4142)
+        val well = Color(0xFF071B1F)
+        val text = Color(0xFFF7F3E8)
         val textMuted = mist
-        val textFaint = Color(0xFF5C6B7F)
-        val onLight = obsidian               // text on a silver fill
-
-        // Accents
-        val accent = Color(0xFF9FB3CB)       // dusty blue, light enough for text on the sky
-        val nova = Color(0xFFA8A6BF)         // lavender, light enough for text
+        val textFaint = Color(0xFF8AA5A4)
+        val onLight = obsidian
+        val accent = Color(0xFF99E2D5)
+        val nova = silver
         val novaDeep = veil
-
-        // States (muted, never neon)
-        val danger = Color(0xFFD9A3A3)
-        val dangerDeep = Color(0xFF3A2228)
-        val success = Color(0xFF9DBFAE)
-        val successDeep = Color(0xFF1C3029)
-
-        // Light on edges
-        val rim = Color.White.copy(alpha = 0.10f)
-        val line = Color(0xFF223047)
-        val scrim = Color(0xCC05080E)
-        val glass = navy.copy(alpha = 0.62f)
+        val danger = Color(0xFFFFAF9F)
+        val dangerDeep = Color(0xFF3A2223)
+        val success = Color(0xFF9DE4B6)
+        val successDeep = Color(0xFF123128)
+        val rim = Color(0x3397D0C3)
+        val line = Color(0xFF2B4A4B)
+        val scrim = Color(0xDE02090B)
+        val glass = navy.copy(alpha = 0.94f)
     }
 
     object brush {
-        /** The night sky: obsidian above, navy low on the screen, with a faint lavender haze at the very bottom. */
-        val sky = Brush.verticalGradient(
-            0f to colors.obsidian,
-            0.55f to Color(0xFF0C1220),
-            0.86f to colors.navy,
-            1f to Color(0xFF181A2C),
-        )
-
-        /** The top-lit edge of a glass surface. */
-        val rim = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.16f), 0.5f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.02f))
-
-        /** Polished moonstone, for the main action and chosen chips. */
-        val moonstone = Brush.verticalGradient(0f to Color(0xFFEEF2F6), 0.52f to Color(0xFFC3CDD9), 1f to Color(0xFF9FAEC0))
-
-        /** A translucent pane for quiet buttons and resting chips. */
-        val pane = Brush.verticalGradient(0f to Color(0x8C22324B), 1f to Color(0x8C111B2B))
-
-        /** Muted rose, for actions that can't be undone. */
-        val rose = Brush.verticalGradient(0f to Color(0x73966068), 1f to Color(0x80623A42))
-
-        /** A card's edge, lit from the top corner and fading round the sides. */
-        val cardRim = Brush.linearGradient(
-            0f to Color.White.copy(alpha = 0.26f), 0.38f to Color.White.copy(alpha = 0.05f), 1f to Color(0x2E77758D),
-        )
+        val sky = Brush.verticalGradient(0f to Color(0xFF0E292D), 0.45f to colors.sky, 1f to colors.sky)
+        val rim = Brush.verticalGradient(listOf(colors.line, colors.rim))
+        val moonstone = Brush.horizontalGradient(listOf(Color(0xFFFFCA87), Color(0xFFFFE6B9)))
+        val pane = Brush.horizontalGradient(listOf(colors.panel, colors.panelHigh))
+        val rose = Brush.horizontalGradient(listOf(Color(0xFF763D39), Color(0xFF613233)))
+        val cardRim = Brush.verticalGradient(listOf(colors.line, colors.rim.copy(alpha = 0.08f)))
     }
 
     /** IBM Plex Sans Arabic: one family for Arabic and English, so mixed lines keep one rhythm. */
@@ -110,27 +81,25 @@ object Lunar {
         textDirection = androidx.compose.ui.text.style.TextDirection.Content,
     )
 
-    /** Seven styles, not fifteen. */
     object type {
-        val display = style(30, 40, FontWeight.Light, -0.01)
-        val title = style(20, 28, FontWeight.Medium)
-        val heading = style(17, 26, FontWeight.Medium)
+        val display = style(32, 46, FontWeight.Medium)
+        val title = style(22, 32, FontWeight.SemiBold)
+        val heading = style(18, 28, FontWeight.SemiBold)
         val headingSmall = style(15, 22, FontWeight.Medium)
-        val body = style(16, 27, FontWeight.Normal)
+        val body = style(16, 28, FontWeight.Normal)
         val bodyMid = style(15, 24, FontWeight.Normal)
         val bodySmall = style(14, 21, FontWeight.Normal)
-        val label = style(13, 18, FontWeight.Medium, 0.01)
-        val micro = style(11, 15, FontWeight.Medium, 0.03)
+        val label = style(13, 18, FontWeight.Medium)
+        val micro = style(12, 18, FontWeight.Medium)
     }
 
-    /** Corners that are Nova's own: never Material's 12 / 16 / 28 scale. */
     object shapes {
-        val chip = RoundedCornerShape(10.dp)
-        val small = RoundedCornerShape(14.dp)
-        val card = RoundedCornerShape(18.dp)
-        val panel = RoundedCornerShape(22.dp)
-        val composer = RoundedCornerShape(26.dp)
-        val sheet = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp)
+        val chip = RoundedCornerShape(8.dp)
+        val small = RoundedCornerShape(12.dp)
+        val card = RoundedCornerShape(20.dp, 6.dp, 20.dp, 6.dp)
+        val panel = RoundedCornerShape(24.dp)
+        val composer = RoundedCornerShape(24.dp)
+        val sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)
         val pill = RoundedCornerShape(50)
     }
 }

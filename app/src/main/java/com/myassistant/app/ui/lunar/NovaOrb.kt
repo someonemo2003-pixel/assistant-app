@@ -127,7 +127,7 @@ fun NovaOrb(
                 val c = Offset(this.size.width / 2f, this.size.height / 2f)
                 val sphere = Path().apply { addOval(Rect(c, r)) }
                 val body = Brush.radialGradient(
-                    0f to Color(0xFFF5F7FA), 0.28f to Color(0xFFC9D2DD), 0.62f to Color(0xFF8999AD), 1f to Color(0xFF2E3D52),
+                    0f to Color(0xFFFFF7DE), 0.28f to Color(0xFFFFDBA0), 0.62f to Color(0xFFF2B574), 1f to Color(0xFFCA7948),
                     center = c + Offset(-0.32f * r, -0.40f * r), radius = r * 1.55f,
                 )
                 val limb = Brush.radialGradient(
@@ -139,9 +139,9 @@ fun NovaOrb(
                     Triple(Offset(0.10f, -0.44f), 0.12f, 0.22f), Triple(Offset(-0.44f, -0.08f), 0.10f, 0.16f),
                     Triple(Offset(0.46f, 0.52f), 0.13f, 0.2f),
                 )
-                val crater = Lunar.colors.dusk
-                val rx = r * 1.5f
-                val ringRect = Rect(c - Offset(rx, rx * 0.3f), Size(rx * 2, rx * 0.6f))
+                val crater = Lunar.colors.veil
+                val rx = r * 1.32f
+                val ringRect = Rect(c - Offset(rx, rx * 0.92f), Size(rx * 2, rx * 1.84f))
                 val satR = (r * 0.075f).coerceIn(1.5.dp.toPx(), 3.5.dp.toPx())
 
                 onDrawBehind {
@@ -196,7 +196,7 @@ private fun DrawScope.ringHalf(rect: Rect, c: Offset, back: Boolean, alpha: Floa
         if (sat != null) {
             val p = Offset(rect.center.x + sat.x * rect.width / 2f, rect.center.y + sat.y * rect.height / 2f)
             drawCircle(Lunar.colors.silver.copy(alpha = 0.22f * alpha), satR * 2f, p)
-            drawCircle(Color(0xFFEEF2F7).copy(alpha = 0.5f + 0.5f * alpha), satR, p)
+            drawCircle(Color(0xFFFFF1D3).copy(alpha = 0.5f + 0.5f * alpha), satR, p)
         }
     }
 }

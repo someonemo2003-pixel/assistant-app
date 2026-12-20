@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -60,11 +59,11 @@ internal fun ModelPicker(vm: AppViewModel, providers: List<com.myassistant.app.a
             Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LunarChip(
                     selected = !asDefault, onClick = { asDefault = false },
-                    label = { Text("للمحادثة دي بس") },
+                    label = { Text("للمحادثة دي") },
                 )
                 LunarChip(
                     selected = asDefault, onClick = { asDefault = true },
-                    label = { Text("الافتراضي دايمًا") },
+                    label = { Text("دايمًا") },
                 )
             }
             Text(
@@ -72,11 +71,20 @@ internal fun ModelPicker(vm: AppViewModel, providers: List<com.myassistant.app.a
                 style = Lunar.type.bodySmall,
                 color = Lunar.colors.textMuted,
             )
-            ModelSection("يرد عليا", providers, sChat, dChat, onDefault = { s.setChatBrain(it); s.sessionChat.value = "" }) { pick(true, it) }
-            ModelSection("ينفّذ الأوامر على الموبايل", providers, sAction, dAction,
-                onDefault = { s.setActionBrain(it); s.sessionAction.value = "" }) { pick(false, it) }
+            if (providers.isEmpty()) {
+                QuietWater("ضيف مزوّد أو فعّل واحد من الإعدادات")
+                LunarButton(onClick = {
+                    onDismiss()
+                    vm.setupSection = "providers"
+                    vm.screen = Screen.Settings
+                }) { Text("إعداد المزوّدين") }
+            } else {
+                ModelSection("الردود", providers, sChat, dChat,
+                    onDefault = { s.setChatBrain(it); s.sessionChat.value = "" }) { pick(true, it) }
+                ModelSection("تنفيذ الأوامر", providers, sAction, dAction,
+                    onDefault = { s.setActionBrain(it); s.sessionAction.value = "" }) { pick(false, it) }
+            }
             OpenCodeSection(vm, asDefault)
-            if (providers.isEmpty()) Text("مفيش مزوّدين جاهزين. قول لـ Nova: عايز أضيف مزوّد.", color = Lunar.colors.danger)
         }
     }
 }
@@ -99,7 +107,7 @@ internal fun OpenCodeSection(vm: AppViewModel, asDefault: Boolean) {
         Text(
             if (vm.opencodeLoading) "بيحمّل…" else "تحديث",
             style = Lunar.type.label, color = Lunar.colors.accent,
-            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { vm.refreshOpencodeModels() }.padding(6.dp),
+            modifier = Modifier.clip(Lunar.shapes.small).clickable { vm.refreshOpencodeModels() }.padding(6.dp),
         )
     }
     vm.opencodeError?.let { Text(it, style = Lunar.type.micro, color = Lunar.colors.danger) }
@@ -149,8 +157,7 @@ internal fun ModelSection(
     onDefault: (String) -> Unit,
     onPick: (String) -> Unit,
 ) {
-    Text(title, style = Lunar.type.heading, color = Lunar.colors.text,
-        modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+    SectionHeading(title, Modifier.padding(top = 12.dp))
     providers.forEach { c ->
         val on = (selected.ifEmpty { default }) == c.id
         Row(
