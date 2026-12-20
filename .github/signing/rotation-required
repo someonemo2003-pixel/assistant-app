@@ -1,0 +1,5 @@
+# Armed after v7.7.32, the first release signed with the rotated key (owner-approved 2026-12-19).
+# CI (scripts/check_signing_continuity.sh) refuses to publish a release whose signer from Android 13 (API 33)
+# up is not this certificate. Public fingerprint only; no secrets here. See docs/KEY-ROTATION.md.
+new_cert_sha256=37595f46df4f570f017fc259b6890458f4602416f4323571ffba59bfede13fc1
+rotation_min_sdk=33
