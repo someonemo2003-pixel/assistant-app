@@ -27,7 +27,8 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
     // A new look redraws everything from scratch, so nothing keeps a colour from the old one.
     val theme = com.myassistant.app.ui.lunar.Themes.current
     androidx.compose.runtime.key(theme) { Box(Modifier.fillMaxSize()) {
-        AppBackdrop()
+        // Pocket Universe hosts its living sky here, once, behind every screen, so it never restarts on navigation.
+        if (com.myassistant.app.ui.lunar.Themes.universe) com.myassistant.app.ui.universe.UniverseSky(vm) else AppBackdrop()
         AnimatedContent(
             targetState = vm.screen,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
@@ -56,6 +57,8 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 Screen.ModuleSettings -> ModuleSettingsScreen(vm)
             }
         }
+        // The moon's own touch target floats above the screens (only over the moon itself).
+        if (com.myassistant.app.ui.lunar.Themes.universe) com.myassistant.app.ui.universe.UniverseMoonTouch()
     } }
 
     // In the chat the question is a card; elsewhere (rare) a dialog.

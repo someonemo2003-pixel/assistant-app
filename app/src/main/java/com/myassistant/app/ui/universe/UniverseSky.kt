@@ -1,0 +1,488 @@
+package com.myassistant.app.ui.universe
+
+import android.content.Context
+import android.graphics.Matrix
+import android.graphics.Paint
+import android.graphics.RadialGradient
+import android.graphics.Shader
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.annotation.RequiresApi
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.myassistant.app.ui.AppViewModel
+import com.myassistant.app.ui.Screen
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+/**
+ * The persistent Pocket Universe sky, hosted once in AppRoot behind every screen: charcoal space, a barely visible
+ * haze, three layers of twinkling stars, the moon with its real phase, and the Silent Voyager on its tilted orbit.
+ *
+ * Rendering: AGSL [UniverseShaders] for the sphere, the spacecraft and the flame (true per-pixel 3D lighting at full
+ * quality); batched `drawPoints` for the stars; plain paths for the orbit. Everything reads [UniverseScene] inside this
+ * one draw lambda, so a frame redraws this layer only and recomposes nothing. The frame loop runs only while the app
+ * is started, drops to 30 fps in battery saver or reduced motion, and stops entirely when the phone's animations are off.
+ */
+@RequiresApi(33)
+@Composable
+fun UniverseSky(vm: AppViewModel) {
+    val ctx = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val r = remember { SkyRenderer() }
+
+    // The controller: what Nova is doing → the scene's targets. Collected here, so nothing recomposes for it.
+    LaunchedEffect(vm) {
+        launch {
+            combine(
+                vm.listener.state, vm.speaker.speaking, com.myassistant.app.agent.AgentStatus.now,
+                snapshotFlow { vm.busy to (vm.error != null) },
+            ) { l, speaking, now, (busy, err) ->
+                UniverseScene.setActivity(l.listening, speaking, busy, now != null && now != "بيفكّر…", err)
+                l.level
+            }.collect { UniverseScene.setLevel(it) }
+        }
+        launch { var first = true; vm.speaker.beat.collect { if (!first) UniverseScene.beat(); first = false } }
+        launch { snapshotFlow { vm.screen }.collect { UniverseScene.setPage(it != Screen.Chat) } }
+    }
+
+    // The frame loop: only while the app is visible; resumes the same scene instead of restarting it.
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            UniverseSettings.refreshSystem(ctx)
+            var last = 0L
+            var acc = 0f
+            while (true) {
+                if (UniverseSettings.systemStill) {
+                    UniverseScene.settleStill(); last = 0L; delay(250); continue
+                }
+                withInfiniteAnimationFrameNanos { now ->
+                    if (last != 0L) {
+                        val dt = (now - last) / 1e9f
+                        if (UniverseSettings.saving || UniverseSettings.reducedMotion) {
+                            acc += dt
+                            if (acc >= 1f / 30f) { UniverseScene.tick(acc); acc = 0f }
+                        } else UniverseScene.tick(dt)
+                    }
+                    last = now
+                }
+            }
+        }
+    }
+
+    GyroParallax()
+
+    val insets = WindowInsets.safeDrawing
+    Box(
+        Modifier
+            .fillMaxSize()
+            .clearAndSetSemantics { }
+            .layout { m, c ->
+                val p = m.measure(c)
+                // The usable area: the screen minus bars, cut-outs and the keyboard (read here, in layout, so the
+                // keyboard's animation relayouts this node only).
+                UniverseScene.setViewport(
+                    p.width.toFloat(), p.height.toFloat(), density,
+                    Area(
+                        insets.getLeft(this, layoutDirection).toFloat(), insets.getTop(this).toFloat(),
+                        (p.width - insets.getRight(this, layoutDirection)).toFloat(), (p.height - insets.getBottom(this)).toFloat(),
+                    ),
+                )
+                layout(p.width, p.height) { p.place(0, 0) }
+            }
+            .drawBehind {
+                UniverseScene.frame.longValue // redraw on every scene frame
+                r.draw(this)
+            },
+    )
+}
+
+/**
+ * The moon's own touch target, above the screens: a box that follows the moon and takes touches only there (never
+ * when the moon is tucked away or on other pages), so scrolls and taps elsewhere reach the content underneath.
+ * Drag after a short hold moves it (with a light haptic tick); a plain drag turns its surface; pinch scales it;
+ * a tap sends the Voyager on a gentle loop. Decorative for TalkBack.
+ */
+@Composable
+fun UniverseMoonTouch() {
+    val haptics = LocalHapticFeedback.current
+    // x, y, size of the touch box; frozen while a finger is down so the gesture's coordinates stay steady.
+    val frozen = remember { IntArray(3) }
+    // AbsoluteAlignment: in the forced-RTL app a plain Box would start its child at the right edge.
+    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft) { Box(
+        Modifier
+            .clearAndSetSemantics { }
+            // absoluteOffset: the app is forced RTL, and a plain offset would mirror the box to the other side.
+            .absoluteOffset { UniverseScene.frame.longValue; androidx.compose.ui.unit.IntOffset(frozen[0], frozen[1]) }
+            .layout { m, _ ->
+                UniverseScene.frame.longValue
+                val s = UniverseScene
+                val active = !s.tucked && s.mood != MoonMood.Page && s.moonR > 0f
+                if (!s.touching) {
+                    frozen[2] = if (active) (s.moonR * 2.5f).toInt() else 0
+                    frozen[0] = (s.moonX + s.driftX).toInt() - frozen[2] / 2
+                    frozen[1] = (s.moonY + s.driftY).toInt() - frozen[2] / 2
+                }
+                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(frozen[2], frozen[2]))
+                layout(p.width, p.height) { p.place(0, 0) }
+            }
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = true)
+                    down.consume()
+                    val s = UniverseScene
+                    s.touchStart()
+                    val feel = UniverseSettings.haptics
+                    if (feel) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    val slop = viewConfiguration.touchSlop
+                    var mode = 0 // 0 undecided, 1 rotate surface, 2 move, 3 pinch
+                    var last = down.position
+                    var lastTime = down.uptimeMillis
+                    var travelled = 0f
+                    var lastEvent = down.uptimeMillis
+                    val vt = VelocityTracker()
+                    vt.addPosition(down.uptimeMillis, down.position)
+                    try {
+                        while (true) {
+                            val ev = if (mode == 0) {
+                                withTimeoutOrNull((260L - (lastEvent - down.uptimeMillis)).coerceAtLeast(1L)) { awaitPointerEvent() } ?: run {
+                                    if (travelled < slop) {
+                                        mode = 2
+                                        if (feel) haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    }
+                                    null
+                                }
+                            } else awaitPointerEvent()
+                            if (ev == null) continue
+                            lastEvent = ev.changes.first().uptimeMillis
+                            val pressed = ev.changes.filter { it.pressed }
+                            if (pressed.isEmpty()) {
+                                when (mode) {
+                                    0 -> if (travelled < slop) s.tap()
+                                    2 -> { val v = vt.calculateVelocity(); s.dragEnd(v.x, v.y) }
+                                    else -> s.rotateEnd()
+                                }
+                                break
+                            }
+                            if (pressed.size >= 2) {
+                                mode = 3
+                                val z = ev.calculateZoom()
+                                if (abs(z - 1f) > 0.001f) s.pinch(z)
+                                ev.changes.forEach { it.consume() }
+                                continue
+                            }
+                            val ch = pressed.first()
+                            val delta = ch.position - last
+                            val dt = ((ch.uptimeMillis - lastTime).coerceAtLeast(1L)) / 1000f
+                            last = ch.position; lastTime = ch.uptimeMillis
+                            travelled += delta.getDistance()
+                            vt.addPosition(ch.uptimeMillis, ch.position)
+                            if (mode == 0 && travelled > slop) mode = 1
+                            when (mode) {
+                                1 -> s.rotateBy(delta.x, delta.y, dt)
+                                2 -> s.dragBy(delta.x, delta.y)
+                            }
+                            ch.consume()
+                        }
+                    } finally {
+                        s.touchEnd()
+                    }
+                }
+            },
+    ) }
+}
+
+/** Optional gyroscope parallax (off by default): the game-rotation sensor, which needs no permission. */
+@Composable
+private fun GyroParallax() {
+    if (!UniverseSettings.gyroscope || UniverseSettings.calm) return
+    val ctx = LocalContext.current
+    DisposableEffect(Unit) {
+        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+        val sensor = sm?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+        val m = FloatArray(9)
+        val o = FloatArray(3)
+        var p0 = Float.NaN
+        var r0 = 0f
+        val l = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                SensorManager.getRotationMatrixFromVector(m, e.values)
+                SensorManager.getOrientation(m, o)
+                if (p0.isNaN()) { p0 = o[1]; r0 = o[2] }
+                // Slowly follow the way the phone is held, so only small tilts register.
+                p0 += (o[1] - p0) * 0.01f; r0 += (o[2] - r0) * 0.01f
+                UniverseScene.gyro((o[2] - r0) * 3f, (o[1] - p0) * 3f)
+            }
+            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+        }
+        if (sensor != null) sm.registerListener(l, sensor, SensorManager.SENSOR_DELAY_GAME)
+        onDispose { sm?.unregisterListener(l); UniverseScene.gyro(0f, 0f) }
+    }
+}
+
+/** Holds every paint, shader and path the sky needs, made once; [draw] allocates nothing per frame. */
+@RequiresApi(33)
+private class SkyRenderer {
+    private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
+    private val basePaint = Paint()
+    private val hazePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
+    private val moonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val rocketPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val flamePaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val haloShader = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0xFFE4E2DE.toInt(), 0x40B9BEC6, 0x10777482, 0x00000000),
+        floatArrayOf(0f, 0.4f, 0.72f, 1f), Shader.TileMode.CLAMP,
+    )
+    private val hazeShader = RadialGradient(
+        0f, 0f, 1f, intArrayOf(0x14777482, 0x0A41464E, 0x00000000), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
+    )
+    private val mat = Matrix()
+    private val back = android.graphics.Path()
+    private val front = android.graphics.Path()
+    private val pt = FloatArray(3)
+    private val toLocal = FloatArray(9)
+    private val light = FloatArray(3)
+    private var craterSet = false
+
+    init {
+        haloPaint.shader = haloShader
+        hazePaint.shader = hazeShader
+        moonPaint.shader = UniverseShaders.moon
+        rocketPaint.shader = UniverseShaders.rocket
+        flamePaint.shader = UniverseShaders.flame
+        fallbackPaint.color = 0xFFB9BEC6.toInt()
+    }
+
+    fun draw(scope: DrawScope) = scope.drawIntoCanvas { c ->
+        val s = UniverseScene
+        val nc = c.nativeCanvas
+        val w = scope.size.width
+        val h = scope.size.height
+        if (w <= 0f || s.width <= 0f) return@drawIntoCanvas
+        val d = s.density
+        val bright = UniverseSettings.brightness
+        val intro = s.intro
+        val ease = intro * intro * (3 - 2 * intro)
+
+        // Space: charcoal, a shade deeper at the top.
+        basePaint.color = 0xFF101216.toInt()
+        nc.drawRect(0f, 0f, w, h, basePaint)
+
+        // A barely visible haze for depth.
+        mat.reset(); mat.setScale(w * 0.9f, h * 0.45f); mat.postRotate(-24f); mat.postTranslate(w * 0.62f, h * 0.3f)
+        hazeShader.setLocalMatrix(mat)
+        hazePaint.alpha = (255 * ease * min(1f, bright)).toInt()
+        nc.drawRect(0f, 0f, w, h, hazePaint)
+
+        // Stars, layer by layer, each batch twinkling on its own slow clock.
+        val field = s.starsFor()
+        val t = s.time
+        val motion = if (UniverseSettings.calm) 0.2f else UniverseSettings.motion
+        for (b in field.batches) {
+            val appear = ((intro - b.appear) / 0.4f).coerceIn(0f, 1f)
+            if (appear <= 0f) continue
+            val tw = 1f - b.depth * motion * (0.5f + 0.5f * sin(t * b.freq * 6.2831855f + b.phase))
+            val a = (b.alpha * tw * appear * bright).coerceIn(0f, 1f)
+            starPaint.color = if (b.tint == 1) 0xFFDCE0EA.toInt() else 0xFFF1EEE8.toInt()
+            starPaint.alpha = (a * 255).toInt()
+            starPaint.strokeWidth = b.size
+            val shift = StarField.PARALLAX_DP[b.layer] * d
+            nc.save()
+            nc.translate(s.parX * shift, s.parY * shift)
+            nc.drawPoints(b.points, 0, b.count, starPaint)
+            nc.restore()
+        }
+
+        // The moon group: it floats gently forward during the intro.
+        val R0 = s.moonR
+        if (R0 <= 0f) return@drawIntoCanvas
+        val R = R0 * (0.86f + 0.14f * ease)
+        val cx = s.moonX + s.driftX
+        val cy = s.moonY + s.driftY + (1f - ease) * 18f * d
+        val groupAlpha = ease
+
+        // Halo: the interactive light (breathing, state, done). It sits around the sphere, never on its lit part.
+        val haloR = R * 1.9f
+        mat.reset(); mat.setScale(haloR, haloR); mat.postTranslate(cx, cy)
+        haloShader.setLocalMatrix(mat)
+        haloPaint.alpha = (255 * (s.glow * 0.55f).coerceIn(0f, 0.5f) * groupAlpha * bright).toInt()
+        nc.drawCircle(cx, cy, haloR, haloPaint)
+
+        // Voice ripples: soft rings that follow speech.
+        if (s.ripple > 0.01f) {
+            ringPaint.strokeWidth = 1.2f * d
+            for (i in 0 until 3) {
+                val ph = (s.ripplePhase + i / 3f) % 1f
+                ringPaint.color = 0xFFE4E2DE.toInt()
+                ringPaint.alpha = (255 * s.ripple * 0.22f * (1f - ph) * groupAlpha).toInt()
+                nc.drawCircle(cx, cy, R * (1.08f + ph * 0.9f), ringPaint)
+            }
+        }
+
+        // The orbit, split into the half behind the moon and the half in front.
+        buildOrbit(s, cx, cy, R)
+        orbitPaint.strokeWidth = 0.9f * d
+        orbitPaint.color = 0xFFD6D4D0.toInt()
+        orbitPaint.alpha = (255 * s.orbitAlpha * 0.6f * groupAlpha).toInt()
+        nc.drawPath(back, orbitPaint)
+
+        val behind = s.rocket[2] < 0f
+        if (behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright)
+
+        // The sphere.
+        val moon = UniverseShaders.moon
+        if (moon == null) {
+            // Only if this phone's AGSL compiler refused the shader: a plain silver disc, so nothing breaks.
+            fallbackPaint.alpha = (255 * groupAlpha).toInt()
+            nc.drawCircle(cx, cy, R, fallbackPaint)
+            orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
+            nc.drawPath(front, orbitPaint)
+            return@drawIntoCanvas
+        }
+        if (!craterSet) { moon.setFloatUniform("craters", UniverseShaders.craters); craterSet = true }
+        moon.setFloatUniform("center", cx, cy)
+        moon.setFloatUniform("radius", R)
+        moon.setFloatUniform("viewToBody", s.rotation)
+        moon.setFloatUniform("sun", s.sun[0], s.sun[1], s.sun[2])
+        moon.setFloatUniform("bright", bright)
+        moon.setFloatUniform("rimGlow", (s.glow - 0.12f).coerceIn(0f, 1f) + s.done * 0.4f)
+        moon.setFloatUniform("alpha", groupAlpha)
+        moonPaint.shader = moon
+        nc.drawRect(cx - R - 2f, cy - R - 2f, cx + R + 2f, cy + R + 2f, moonPaint)
+
+        orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
+        nc.drawPath(front, orbitPaint)
+        if (!behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright)
+    }
+
+    private fun buildOrbit(s: UniverseScene, cx: Float, cy: Float, R: Float) {
+        back.rewind(); front.rewind()
+        val n = 96
+        var prevFront: Boolean? = null
+        val inc = UniverseScene.ORBIT_INCLINATION
+        val roll = UniverseScene.ORBIT_ROLL
+        val cr = kotlin.math.cos(roll); val sr = kotlin.math.sin(roll)
+        val si = kotlin.math.sin(inc); val ci = kotlin.math.cos(inc)
+        for (i in 0..n) {
+            val a = i * 6.2831855f / n
+            val c = kotlin.math.cos(a); val sn = kotlin.math.sin(a)
+            val y0 = -sn * si
+            val x = (c * cr - y0 * sr) * s.orbitK
+            val y = (c * sr + y0 * cr) * s.orbitK
+            val z = sn * ci
+            val px = cx + x * R
+            val py = cy - y * R
+            val isFront = z >= 0f
+            val path = if (isFront) front else back
+            if (prevFront != isFront) path.moveTo(px, py) else path.lineTo(px, py)
+            // Hidden behind the sphere: the back half is cut where the disc covers it (the moon is drawn over it).
+            prevFront = isFront
+        }
+    }
+
+    private fun drawRocket(nc: android.graphics.Canvas, s: UniverseScene, cx: Float, cy: Float, R: Float, groupAlpha: Float, bright: Float) {
+        val d = s.density
+        val f = s.forward
+        val px = cx + s.rocket[0] * R
+        val py = cy - s.rocket[1] * R
+        // The Voyager stays a recognisable little vehicle whatever the moon's size.
+        val length = (R * 0.5f).coerceIn(18f * d, max(18f * d, R * 0.9f))
+        val unit = length / 1.6f
+
+        // Local axes: y = nose (direction of travel); z = toward the viewer as far as possible (porthole side).
+        var zx = -f[2] * f[0]; var zy = -f[2] * f[1]; var zz = 1f - f[2] * f[2]
+        var zl = sqrt(zx * zx + zy * zy + zz * zz)
+        if (zl < 0.2f) { zx = 0f; zy = 1f; zz = 0f; val k = f[1]; zx -= k * f[0]; zy -= k * f[1]; zz -= k * f[2]; zl = sqrt(zx * zx + zy * zy + zz * zz) }
+        zx /= zl; zy /= zl; zz /= zl
+        // A gentle bank, so it feels flown rather than slid along a rail.
+        val bank = 0.18f * sin(s.time * 0.7f)
+        val xx0 = f[1] * zz - f[2] * zy
+        val xy0 = f[2] * zx - f[0] * zz
+        val xz0 = f[0] * zy - f[1] * zx
+        val cb = kotlin.math.cos(bank); val sb = kotlin.math.sin(bank)
+        val xx = xx0 * cb + zx * sb; val xy = xy0 * cb + zy * sb; val xz = xz0 * cb + zz * sb
+        val nzx = zx * cb - xx0 * sb; val nzy = zy * cb - xy0 * sb; val nzz = zz * cb - xz0 * sb
+        // Column-major for AGSL: toLocal * v = (x·v, y·v, z·v).
+        toLocal[0] = xx; toLocal[1] = f[0]; toLocal[2] = nzx
+        toLocal[3] = xy; toLocal[4] = f[1]; toLocal[5] = nzy
+        toLocal[6] = xz; toLocal[7] = f[2]; toLocal[8] = nzz
+
+        // Key light: the sun, softened toward a fixed upper-front fill so the craft always reads.
+        light[0] = s.sun[0] * 0.5f - 0.35f; light[1] = s.sun[1] * 0.5f + 0.55f; light[2] = s.sun[2] * 0.5f + 0.6f
+
+        // The flame leaves the nozzle opposite the nose, foreshortened with the craft.
+        val thrust = s.thrust
+        val sx = -f[0]; val sy = f[1] // screen direction of the flame (y down)
+        val sl = sqrt(sx * sx + sy * sy).coerceAtLeast(0.001f)
+        val flameLen = length * (0.35f + 0.9f * thrust) * (0.25f + 0.75f * sl)
+        val flameW = length * (0.16f + 0.06f * thrust)
+        val nx = px + sx / sl * (0.62f * unit) * sl
+        val ny = py + sy / sl * (0.62f * unit) * sl
+        val flame = UniverseShaders.flame ?: return
+        val rocket = UniverseShaders.rocket ?: return
+        flame.setFloatUniform("origin", nx, ny)
+        flame.setFloatUniform("dir", sx / sl, sy / sl)
+        flame.setFloatUniform("len", flameLen.coerceAtLeast(1f))
+        flame.setFloatUniform("wid", flameW)
+        flame.setFloatUniform("time", s.time)
+        flame.setFloatUniform("thrust", thrust)
+        flame.setFloatUniform("alpha", groupAlpha * (0.55f + 0.45f * thrust))
+        flamePaint.shader = flame
+        val ext = flameLen * 1.4f + flameW * 2f
+        val flameFirst = f[2] > 0f // moving toward you: the flame is behind the craft
+
+        rocket.setFloatUniform("center", px, py)
+        rocket.setFloatUniform("unit", unit)
+        rocket.setFloatUniform("toLocal", toLocal)
+        rocket.setFloatUniform("light", light[0], light[1], light[2])
+        rocket.setFloatUniform("thrust", thrust)
+        rocket.setFloatUniform("bright", bright)
+        rocket.setFloatUniform("alpha", groupAlpha)
+        rocketPaint.shader = rocket
+        val box = unit * 1.2f
+
+        if (flameFirst) nc.drawRect(nx - ext, ny - ext, nx + ext, ny + ext, flamePaint)
+        nc.drawRect(px - box, py - box, px + box, py + box, rocketPaint)
+        if (!flameFirst) nc.drawRect(nx - ext, ny - ext, nx + ext, ny + ext, flamePaint)
+    }
+}

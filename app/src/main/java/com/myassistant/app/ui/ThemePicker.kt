@@ -31,7 +31,8 @@ internal fun ThemePicker() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("كل مظهر جاهز بحاله: الألوان والخط وشكل الشات. اختار واحد وهيتغيّر فورًا.",
             style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
-        NovaTheme.entries.forEach { t ->
+        // Pocket Universe needs Android 13: below that it isn't offered at all.
+        NovaTheme.entries.filter { Themes.available(it) }.forEach { t ->
             val chosen = Themes.current == t
             val p = Lunar.paletteOf(t)
             Row(
@@ -43,7 +44,8 @@ internal fun ThemePicker() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // A tiny night of that look: its sky, its moon and its text colour.
-                Canvas(Modifier.size(64.dp).clip(Lunar.shapes.small)) {
+                if (t == NovaTheme.Universe) com.myassistant.app.ui.universe.UniversePreview(Modifier.size(64.dp).clip(Lunar.shapes.small))
+                else Canvas(Modifier.size(64.dp).clip(Lunar.shapes.small)) {
                     drawRect(Brush.verticalGradient(listOf(p.navy, p.obsidian)))
                     val r = size.minDimension * 0.2f
                     val c = Offset(size.width * 0.62f, size.height * 0.38f)
@@ -61,5 +63,7 @@ internal fun ThemePicker() {
                 LunarCheck(checked = chosen, onCheckedChange = { if (it) Themes.set(ctx, t) })
             }
         }
+        // Pocket Universe's own settings ("كوني"), only while it is the look in use.
+        if (Themes.universe) com.myassistant.app.ui.universe.UniverseSettingsPanel()
     }
 }
