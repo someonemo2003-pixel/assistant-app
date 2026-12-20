@@ -25,6 +25,8 @@ android {
         // "Nova Dev" (the dev build type below) turns these on/rename it; release and debug keep them as they were.
         buildConfigField("boolean", "DEV", "false")
         buildConfigField("String", "DEV_OPT_INS", "\"\"")
+        // SEC-04: encrypt the Telegram database (telegram/TdCrypto.kt). Off unless built with -PnovaTdlibEncrypt=true.
+        buildConfigField("boolean", "TDLIB_ENCRYPT", (project.findProperty("novaTdlibEncrypt")?.toString() == "true").toString())
         manifestPlaceholders["appLabel"] = "Nova"
         // Honor 400 and almost all modern phones are 64-bit ARM; keeps the APK small.
         ndk { abiFilters += listOf("arm64-v8a") }

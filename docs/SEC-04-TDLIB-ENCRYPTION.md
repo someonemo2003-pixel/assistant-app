@@ -1,6 +1,11 @@
 # SEC-04: encrypting the Telegram (TDLib) database with an Android Keystore key
 
-Status: **design only**. No code or production behaviour changes. Written 2026-12-19 against `main` 7462f04 and TDLib
+Status: **implemented behind a build flag, off by default** (`telegram/TdCrypto.kt`, `TdCryptoPlan.kt`, `TdKeyBlob.kt`;
+build with `-PnovaTdlibEncrypt=true` to turn migration on). Owner decisions in §8 taken as recommended: stay
+unencrypted after 3 failed tries, migrate only in the foreground or while charging, leave the file cache alone, add
+`dataExtractionRules`. Emulator verification (§6) is still to do. The original design text follows.
+
+Original status: **design only**. No code or production behaviour changes. Written 2026-12-19 against `main` 7462f04 and TDLib
 commit `d18edaa2992e9caf2968d44b5fb8bec52ebd1e66` (`.github/workflows/tdlib.yml`).
 
 ## 1. Today

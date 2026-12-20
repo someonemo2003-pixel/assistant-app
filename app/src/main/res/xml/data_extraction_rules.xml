@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SEC-04: android:allowBackup="false" stops cloud and adb backups, but on Android 12+ it doesn't stop a
+  device-to-device transfer. Keep the Telegram shield's database, its plain backup and its encryption state on this
+  phone: a copied database can't be opened without this phone's Keystore key anyway.
+-->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="tdlib/" />
+        <exclude domain="file" path="tdlib.plain-backup/" />
+        <exclude domain="sharedpref" path="tdlib_crypto.xml" />
+        <exclude domain="sharedpref" path="tg_shield.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="tdlib/" />
+        <exclude domain="file" path="tdlib.plain-backup/" />
+        <exclude domain="sharedpref" path="tdlib_crypto.xml" />
+        <exclude domain="sharedpref" path="tg_shield.xml" />
+    </device-transfer>
+</data-extraction-rules>
