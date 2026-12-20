@@ -114,7 +114,7 @@ internal fun Harbor(
 @Composable
 internal fun FirstLight(needsKey: Boolean, drafting: Boolean, openSettings: () -> Unit, onDraft: (String) -> Unit) {
     val now = remember { LocalDateTime.now() }
-    val date = remember(now) { now.format(DateTimeFormatter.ofPattern("EEEE، d MMMM", Locale("ar", "EG"))) }
+    val date = remember(now) { now.format(DateTimeFormatter.ofPattern("EEEE، d MMMM", Locale.forLanguageTag("ar-EG"))) }
     Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().verticalScroll(rememberScrollState())
         .padding(horizontal = 24.dp, vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text(date, color = Lunar.colors.nova, style = Lunar.type.label)

@@ -35,7 +35,7 @@ internal fun Bubble(text: String, mine: Boolean, at: Long? = null, footer: Strin
     var showThinking by remember { mutableStateOf(false) }
     val ink = if (mine) Lunar.colors.accent else Lunar.colors.nova
     val time = remember(at) { at?.let {
-        java.text.SimpleDateFormat("d MMM  ·  h:mm a", java.util.Locale("ar", "EG")).format(java.util.Date(it))
+        java.text.SimpleDateFormat("d MMM  ·  h:mm a", java.util.Locale.forLanguageTag("ar-EG")).format(java.util.Date(it))
     } }
     val frame = if (mine) Modifier.clip(Lunar.shapes.card).background(Lunar.colors.panel)
         .padding(horizontal = 16.dp, vertical = 12.dp)
