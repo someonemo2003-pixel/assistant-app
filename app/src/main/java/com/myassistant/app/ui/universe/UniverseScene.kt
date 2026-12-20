@@ -378,8 +378,8 @@ object UniverseScene {
             return
         }
         val (want, px, py) = when (mood) {
-            MoonMood.Hero -> Triple(minSide * 0.27f * size, 0.5f, 0.34f)
-            MoonMood.Voice -> Triple(minSide * 0.34f * size, 0.5f, 0.36f)
+            MoonMood.Hero -> Triple(minSide * 0.40f * size, 0.5f, 0.34f)
+            MoonMood.Voice -> Triple(minSide * 0.46f * size, 0.5f, 0.38f)
             else -> Triple(30f * d * size * ext, 0.86f, 0.05f)
         }
         val ax = if (userAnchorX >= 0f && mood != MoonMood.Voice) userAnchorX else px
