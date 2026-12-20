@@ -141,8 +141,10 @@ internal fun ChatScreen(vm: AppViewModel) {
     Box(Modifier.fillMaxSize()) {
     LunarPage(
         topBar = {
+            val sChat by vm.settings.sessionChat.collectAsState()
+            val dChat by vm.settings.chatBrain.collectAsState()
             UniverseTopBar(
-                model = configs.firstOrNull { it.id == vm.settings.sessionChat.collectAsState().value.ifEmpty { vm.settings.chatBrain.collectAsState().value } }?.name ?: "Nova",
+                model = configs.firstOrNull { it.id == sChat.ifEmpty { dChat } }?.name ?: "Nova",
                 noKey = readyCount == 0,
                 onModel = { pickerOpen = true },
                 onMenu = { navOpen = true },
