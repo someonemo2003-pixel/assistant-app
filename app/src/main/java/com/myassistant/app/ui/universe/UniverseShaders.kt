@@ -106,8 +106,8 @@ half4 main(float2 fc) {
             float e = (d - 1.0);
             float rim = exp(-e * e / 0.045);
             float rimSlope = -2.0 * e / 0.045 * rim * 0.035;
-            tilt += g * ((bowl + rimSlope) / c.w) * 0.42;
-            floorShade += (d < 0.92 ? 0.045 * (1.0 - d * d) : 0.0) - rim * 0.012;
+            tilt += g * ((bowl + rimSlope) / c.w) * 0.26;
+            floorShade += (d < 0.92 ? 0.035 * (1.0 - d * d) : 0.0) - rim * 0.01;
         }
     }
     float3 nb = normalize(p - tilt);
@@ -121,7 +121,7 @@ half4 main(float2 fc) {
     // Matte silver ceramic: faint maria, a fine speckle, darker crater floors.
     float m = noise(p * 2.1) * 0.6 + noise(p * 4.7 + 3.1) * 0.3 + noise(p * 11.0) * 0.1;
     float albedo = 0.76 - 0.09 * ss(0.42, 0.72, m) - floorShade + (noise(p * 38.0) - 0.5) * 0.022;
-    float3 tint = float3(0.80, 0.792, 0.776);
+    float3 tint = float3(0.86, 0.852, 0.836);
     float3 col = tint * albedo;
 
     float3 lit = col * dif * 1.06 + col * 0.05;

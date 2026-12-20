@@ -206,7 +206,8 @@ internal fun ChatScreen(vm: AppViewModel) {
                     top = padding.calculateTopPadding() + 14.dp,
                     bottom = padding.calculateBottomPadding() + 14.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                // A short chat sits just above the composer, leaving the sky above it open for the moon.
+                verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
             ) {
                 vm.confirmRequest?.let { req -> item(key = "confirm") { Box(Modifier.occupiesUnlessVoice("confirm", voice)) { ConfirmCard(req.text) { req.answer(it) } } } }
                 vm.error?.let { err -> item(key = "error") { Box(Modifier.occupiesUnlessVoice("error", voice)) { com.myassistant.app.ui.chat.lunar.ErrorCard(err) } } }

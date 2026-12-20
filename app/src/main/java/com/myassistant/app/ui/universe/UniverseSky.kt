@@ -17,7 +17,7 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -143,10 +143,12 @@ fun UniverseMoonTouch() {
     val haptics = LocalHapticFeedback.current
     // x, y, size of the touch box; frozen while a finger is down so the gesture's coordinates stay steady.
     val frozen = remember { IntArray(3) }
-    Box(Modifier.fillMaxSize()) { Box(
+    // AbsoluteAlignment: in the forced-RTL app a plain Box would start its child at the right edge.
+    Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft) { Box(
         Modifier
             .clearAndSetSemantics { }
-            .offset { UniverseScene.frame.longValue; androidx.compose.ui.unit.IntOffset(frozen[0], frozen[1]) }
+            // absoluteOffset: the app is forced RTL, and a plain offset would mirror the box to the other side.
+            .absoluteOffset { UniverseScene.frame.longValue; androidx.compose.ui.unit.IntOffset(frozen[0], frozen[1]) }
             .layout { m, _ ->
                 UniverseScene.frame.longValue
                 val s = UniverseScene
@@ -268,8 +270,8 @@ private class SkyRenderer {
     private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val haloShader = RadialGradient(
         0f, 0f, 1f,
-        intArrayOf(0xFFE4E2DE.toInt(), 0x66B9BEC6, 0x22777482, 0x00000000),
-        floatArrayOf(0f, 0.35f, 0.7f, 1f), Shader.TileMode.CLAMP,
+        intArrayOf(0xFFE4E2DE.toInt(), 0x40B9BEC6, 0x10777482, 0x00000000),
+        floatArrayOf(0f, 0.4f, 0.72f, 1f), Shader.TileMode.CLAMP,
     )
     private val hazeShader = RadialGradient(
         0f, 0f, 1f, intArrayOf(0x14777482, 0x0A41464E, 0x00000000), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
@@ -340,7 +342,7 @@ private class SkyRenderer {
         val groupAlpha = ease
 
         // Halo: the interactive light (breathing, state, done). It sits around the sphere, never on its lit part.
-        val haloR = R * 2.3f
+        val haloR = R * 1.9f
         mat.reset(); mat.setScale(haloR, haloR); mat.postTranslate(cx, cy)
         haloShader.setLocalMatrix(mat)
         haloPaint.alpha = (255 * (s.glow * 0.55f).coerceIn(0f, 0.5f) * groupAlpha * bright).toInt()

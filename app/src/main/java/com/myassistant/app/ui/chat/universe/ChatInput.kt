@@ -293,7 +293,7 @@ internal fun NavPanel(open: Boolean, onClose: () -> Unit, vm: AppViewModel) {
                 Modifier.fillMaxWidth().navigationBarsPadding().padding(14.dp)
                     .occupies("nav")
                     .floating(Lunar.shapes.panel, 24.dp)
-                    .universeGlass(Lunar.shapes.panel, GlassKind.Smoked)
+                    .universeGlass(Lunar.shapes.panel, GlassKind.Sheet)
                     .padding(vertical = 8.dp),
             ) {
                 fun go(screen: Screen, section: String? = null) {

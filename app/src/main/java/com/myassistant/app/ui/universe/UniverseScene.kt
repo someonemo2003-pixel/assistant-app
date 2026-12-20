@@ -203,6 +203,9 @@ object UniverseScene {
             userAnchorX = ((targetX + velX * 0.12f - usable.left) / usable.width).coerceIn(0.05f, 0.95f)
             userAnchorY = ((targetY + velY * 0.12f - usable.top) / usable.height).coerceIn(0.05f, 0.95f)
         }
+        // Forget the old spot: the placement holds on to a spot while it stays free (hysteresis), which would send
+        // the moon straight back to where it was picked up from.
+        spot = null
         placedVersion = -1
     }
 
@@ -363,10 +366,11 @@ object UniverseScene {
         // The extent is the moon plus its orbit (ORBIT ≈ 1.75 moon radii); the placement works in extents.
         val ext = 1.8f
         if (mood == MoonMood.Page) {
-            // Other pages are full of content: the moon tucks small into the lower corner, behind it.
-            val r = 22f * d * size
-            targetX = usable.right - r * 0.9f
-            targetY = usable.bottom - r * 1.4f
+            // Other pages are full of content: the moon sits small in the lower corner, behind it, whole and with
+            // its orbit inside the screen (a moon cut by the edge reads as a mistake, not a peek).
+            val r = 16f * d * size
+            targetX = usable.right - r * ext - 8f * d
+            targetY = usable.bottom - r * ext - 8f * d
             targetR = r; tucked = true; spot = null
             if (moonR == 0f) { moonX = targetX; moonY = targetY; moonR = targetR }
             return

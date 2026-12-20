@@ -22,12 +22,15 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 
-/** The two glass materials of the look. */
+/** The glass materials of the look. */
 enum class GlassKind {
     /** Darker smoked glass: your messages, the composer, navigation. */
     Smoked,
     /** Lighter frosted matte glass: cards, tools, permission and confirmation panels. */
     Frosted,
+    /** Nearly opaque smoked glass for panels that open over other glass (the navigation panel): busy layers under
+     *  a see-through panel turn it into noise. */
+    Sheet,
 }
 
 /**
@@ -43,6 +46,7 @@ fun Modifier.universeGlass(shape: Shape, kind: GlassKind = GlassKind.Smoked, haz
     val tint = when (kind) {
         GlassKind.Smoked -> Color(0xFF1C1F25).copy(alpha = 0.58f + 0.3f * opacity)
         GlassKind.Frosted -> Color(0xFF292D33).copy(alpha = 0.55f + 0.33f * opacity)
+        GlassKind.Sheet -> Color(0xFF1A1D22).copy(alpha = 0.95f)
     }
     val style = remember(tint) {
         HazeStyle(backgroundColor = Color(0xFF101216), tint = HazeTint(tint), blurRadius = 22.dp, noiseFactor = 0.025f)
