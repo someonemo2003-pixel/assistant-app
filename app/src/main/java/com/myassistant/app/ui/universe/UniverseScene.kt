@@ -1,6 +1,9 @@
 package com.myassistant.app.ui.universe
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.setValue
 import com.myassistant.app.ui.lunar.OrbState
 import kotlin.math.PI
 import kotlin.math.abs
@@ -19,7 +22,7 @@ enum class MoonMood { Hero, Companion, Voice, Page }
  * rotation), the Silent Voyager's orbit and trips, and the light that answers the assistant. It lives as long as the
  * process, so navigating between screens, or leaving and coming back, continues the same sky instead of restarting it.
  *
- * Nothing here is Compose state except [frame]: the renderer reads [frame] inside its draw lambda, so a tick redraws
+ * Only [frame] and [layoutVersion] are Compose state: the renderer reads [frame] inside its draw lambda, so a tick redraws
  * the sky and recomposes nothing. [tick] allocates nothing.
  */
 object UniverseScene {
@@ -29,7 +32,28 @@ object UniverseScene {
 
     // ---- Time ------------------------------------------------------------------------------------------------------
     /** Scene seconds (only advances while something may move). */
-    var time = 0f; private set
+    private var seconds = 0.0
+    val time get() = seconds.toFloat()
+    val motion get() = UniverseSettings.motion * when {
+        UniverseSettings.systemStill -> 0f
+        UniverseSettings.reducedMotion -> 0.15f
+        else -> 1f
+    }
+    val craftSpeed get() = if (UniverseSettings.spacecraft) UniverseSettings.spacecraftSpeed else 0f
+
+    // Read at draw time, including when animation is disabled. Only the shader program is cached.
+    internal inline fun skyUniforms(set: (String, Float) -> Unit) {
+        set("time", time)
+        set("motion", motion)
+        set("starDensity", UniverseSettings.starDensity)
+        set("bright", UniverseSettings.brightness)
+    }
+
+    internal inline fun flameUniforms(set: (String, Float) -> Unit) {
+        set("time", time)
+        set("spacecraftSpeed", craftSpeed)
+    }
+
     /** Cold-launch intro, 0..1. Starts at 0 once per process; a warm resume finds it at 1 and does not replay it. */
     var intro = 0f; private set
 
@@ -59,10 +83,9 @@ object UniverseScene {
 
     // ---- What the screen holds -------------------------------------------------------------------------------------
     private val occupiedMap = HashMap<String, Area>()
-    private val occupiedList = ArrayList<Area>()
-    private var layoutVersion = 0
+    var layoutVersion by mutableIntStateOf(0); private set
     private var placedVersion = -1
-    private var layoutChangedAt = 0f
+    private var lastPlacement = 0f
     var mood = MoonMood.Hero; private set
 
     fun occupy(key: String, area: Area?) {
@@ -82,7 +105,7 @@ object UniverseScene {
         if (m != mood) { mood = m; bump(); placedVersion = -1 }
     }
 
-    private fun bump() { layoutVersion++; layoutChangedAt = time }
+    private fun bump() { layoutVersion++ }
     private fun near(a: Area, b: Area) = abs(a.left - b.left) < 2 && abs(a.top - b.top) < 2 &&
         abs(a.right - b.right) < 2 && abs(a.bottom - b.bottom) < 2
 
@@ -99,7 +122,7 @@ object UniverseScene {
     private var vx = 0f; private var vy = 0f; private var vr = 0f
     private var targetX = 0f; private var targetY = 0f; private var targetR = 0f
     private var spot: MoonPlacement.Spot? = null
-    /** True when the moon has no free sky and sits tucked at an edge: it takes no touches then. */
+    /** No touch target when the available gap is too small. */
     var tucked = true; private set
     /** Drift offset (px) from the slow idle float. */
     var driftX = 0f; private set
@@ -127,6 +150,7 @@ object UniverseScene {
     /** Orbit radius in moon radii, its alpha, and its tilt. */
     var orbitK = 1.55f; private set
     var orbitAlpha = 0.22f; private set
+    private const val ORBIT_EXTENT = 1.95f
     const val ORBIT_INCLINATION = 0.30f // radians from edge-on (a thin ellipse)
     const val ORBIT_ROLL = -0.36f       // radians the ellipse is turned on screen
     /** Rocket centre relative to the moon centre, in moon radii (view space, y up, z toward the viewer). */
@@ -183,7 +207,7 @@ object UniverseScene {
 
     // ---- Touch -----------------------------------------------------------------------------------------------------
     fun touchStart() { touching = true }
-    fun touchEnd() { touching = false; dragging = false }
+    fun touchEnd() { touching = false; dragging = false; invalidatePlacement() }
 
     /** Moves the moon by a drag (px). Position only, never the phase. */
     fun dragBy(dx: Float, dy: Float) {
@@ -191,7 +215,9 @@ object UniverseScene {
         targetX = (targetX + dx).coerceIn(usable.left, usable.right)
         targetY = (targetY + dy).coerceIn(usable.top, usable.bottom)
         moonX = targetX; moonY = targetY; vx = 0f; vy = 0f
-        parTX -= dx * 0.004f; parTY -= dy * 0.004f
+        parTX = (parTX - dx * 0.004f).coerceIn(-1f, 1f)
+        parTY = (parTY - dy * 0.004f).coerceIn(-1f, 1f)
+        if (UniverseSettings.systemStill) frame.longValue++
     }
 
     /** Ends a drag: the moon keeps a little of the fling, and the place becomes the user's anchor. */
@@ -239,6 +265,8 @@ object UniverseScene {
         place(force = layoutVersion != placedVersion)
         moonX = targetX; moonY = targetY; moonR = targetR
         driftX = 0f; driftY = 0f
+        parX = 0f; parY = 0f
+        vx = 0f; vy = 0f; vr = 0f
         updatePhase()
         positionRocket()
         frame.longValue++
@@ -246,15 +274,18 @@ object UniverseScene {
 
     /** Advances the scene by [dt] seconds. */
     fun tick(dt0: Float) {
+        // Bound spring steps, not the scene clock or the orbit on slow displays.
         val dt = dt0.coerceIn(0f, 0.05f)
-        val motion = if (UniverseSettings.calm) 0.15f else UniverseSettings.motion.coerceAtLeast(0.05f)
-        time += dt
+        val motion = this.motion
+        seconds += dt0
         if (intro < 1f) intro = min(1f, intro + dt / 1.8f)
         calmK = approach(calmK, if (reading) 0.25f else 1f, dt, 3f)
 
         updatePhase()
-        // Debounce: re-place only after the layout has been still for a moment (voice and dragging move at once).
-        if (layoutVersion != placedVersion && (time - layoutChangedAt > 0.28f || mood == MoonMood.Voice || spot == null)) place(force = true)
+        // Bound the search cost during scroll, without waiting for streaming or IME motion to stop.
+        if (!dragging && layoutVersion != placedVersion && (time - lastPlacement >= 0.12f || placedVersion < 0)) {
+            place(force = true)
+        }
 
         // The moon glides to its spot on a critically damped spring (~0.5 s), retargetable at any time.
         if (!dragging) {
@@ -305,7 +336,7 @@ object UniverseScene {
             state == OrbState.Listening -> 1f / 20f
             state == OrbState.Speaking -> 1f / 14f
             else -> 1f / 16f
-        } * (0.35f + 0.65f * motion) * (0.5f + 0.5f * calmK) * (if (UniverseSettings.spacecraft) 1f else 0.15f)
+        } * (0.5f + 0.5f * calmK)
         orbitSpeed = approach(orbitSpeed, speed + manoeuvre * 1.6f, dt, 2f)
         manoeuvre = max(0f, manoeuvre - dt / 2.2f)
         orbitK = approach(orbitK, when {
@@ -319,27 +350,32 @@ object UniverseScene {
             state == OrbState.Listening || state == OrbState.Speaking -> 0.28f
             else -> 0.2f
         }, dt, 3f)
-        orbitAngle = (orbitAngle + orbitSpeed * dt) % (2 * PI).toFloat()
+        val flightDt = dt0 * craftSpeed * motion
+        orbitAngle = (orbitAngle + orbitSpeed * flightDt) % (2 * PI).toFloat()
 
         // Now and then, a slow look at nearby empty sky.
         if (UniverseSettings.spacecraft && !UniverseSettings.calm && state == OrbState.Idle && !reading && tripT < 0f) {
-            nextTrip -= dt
+            nextTrip -= flightDt
             if (nextTrip <= 0f) { startTrip(); nextTrip = 70f + (time * 7.3f % 50f) }
         }
         if (tripT >= 0f) {
-            tripT += dt / tripDur
+            tripT += flightDt / tripDur
             if (tripT >= 1f || state != OrbState.Idle && tripT < 0.15f) tripT = -1f
         }
         positionRocket()
 
         // Parallax: far stars barely move; it fades while reading.
         val parOn = UniverseSettings.parallax && !UniverseSettings.calm
-        parX = approach(parX, if (parOn) parTX * calmK else 0f, dt, 2.5f)
-        parY = approach(parY, if (parOn) parTY * calmK else 0f, dt, 2.5f)
+        parX = approach(parX, if (parOn) parTX * calmK * motion else 0f, dt, 2.5f)
+        parY = approach(parY, if (parOn) parTY * calmK * motion else 0f, dt, 2.5f)
         if (!UniverseSettings.gyroscope) { parTX *= exp(-dt * 0.8f); parTY *= exp(-dt * 0.8f) }
 
         frame.longValue++
     }
+
+    // Ambient depth even without a gyroscope or an active drag.
+    val skyX get() = parX + if (UniverseSettings.parallax) sin(time * 0.41f) * motion * calmK else 0f
+    val skyY get() = parY + if (UniverseSettings.parallax) sin(time * 0.29f) * motion * calmK else 0f
 
     private fun approach(v: Float, target: Float, dt: Float, rate: Float) = v + (target - v) * (1f - exp(-dt * rate))
 
@@ -354,14 +390,17 @@ object UniverseScene {
 
     // ---- Placement -------------------------------------------------------------------------------------------------
 
+    fun invalidatePlacement() { placedVersion = -1; bump() }
+
     private fun place(force: Boolean) {
         if (!force || usable.isEmpty()) return
         placedVersion = layoutVersion
+        lastPlacement = time
         val d = density
         val minSide = min(usable.width, usable.height)
         val size = UniverseSettings.moonSize * userScale
         // The extent is the moon plus its orbit (ORBIT ≈ 1.75 moon radii); the placement works in extents.
-        val ext = 1.8f
+        val ext = ORBIT_EXTENT
         if (mood == MoonMood.Page) {
             // Other pages are full of content: the moon sits small in the lower corner, behind it, whole and with
             // its orbit inside the screen (a moon cut by the edge reads as a mistake, not a peek).
@@ -372,30 +411,37 @@ object UniverseScene {
             if (moonR == 0f) { moonX = targetX; moonY = targetY; moonR = targetR }
             return
         }
-        if (UniverseSettings.pinMoon && userAnchorX >= 0f && mood != MoonMood.Voice) {
-            targetX = usable.left + usable.width * userAnchorX
-            targetY = usable.top + usable.height * userAnchorY
-            targetR = max(targetR, 26f * d * size); tucked = false
-            return
-        }
         val (want, px, py) = when (mood) {
             MoonMood.Hero -> Triple(minSide * 0.40f * size, 0.5f, 0.34f)
             MoonMood.Voice -> Triple(minSide * 0.46f * size, 0.5f, 0.38f)
-            else -> Triple(30f * d * size * ext, 0.86f, 0.05f)
+            else -> Triple(minSide * 0.42f * size, 0.5f, 0.34f)
         }
         val ax = if (userAnchorX >= 0f && mood != MoonMood.Voice) userAnchorX else px
         val ay = if (userAnchorY >= 0f && mood != MoonMood.Voice) userAnchorY else py
-        occupiedList.clear(); occupiedList.addAll(occupiedMap.values)
-        val s = MoonPlacement.place(
-            usable, occupiedList, want = want, least = 16f * d * ext * 0.8f, preferX = ax, preferY = ay,
-            current = spot.takeIf { mood != MoonMood.Voice }, margin = 4f * d,
-        )
+        val margin = 6f * d
+        val least = 12f * d * ext
+        val x = usable.left + usable.width * ax
+        val y = usable.top + usable.height * ay
+        val room = MoonPlacement.clearance(usable, occupiedMap.values, x, y) - margin
+        val s = if (UniverseSettings.pinMoon && userAnchorX >= 0f && mood != MoonMood.Voice && room >= least) {
+            MoonPlacement.Spot(x, y, min(want, room), false)
+        } else MoonPlacement.place(usable, occupiedMap.values, want, least, ax, ay, spot, margin)
         spot = s
         tucked = s.tucked
         targetX = s.x; targetY = s.y
-        targetR = (s.radius / ext).coerceAtLeast(14f * d)
+        targetR = if (tucked) 0f else s.radius / ext
         if (moonR == 0f) { moonX = targetX; moonY = targetY; moonR = targetR }
     }
+
+    // The spring can cross a message or be overtaken by scrolling. Constrain the actual drawn
+    // centre (including drift) every frame, even between two free-space searches.
+    fun visibleRadius(): Float {
+        if (mood == MoonMood.Page) return moonR
+        val room = MoonPlacement.clearance(usable, occupiedMap.values, moonX + driftX, moonY + driftY)
+        return min(moonR, (room - 2f * density) / max(ORBIT_EXTENT, orbitK + 0.4f)).coerceAtLeast(0f)
+    }
+
+    fun rocketClearance(x: Float, y: Float) = MoonPlacement.clearance(usable, occupiedMap.values, x, y)
 
     // ---- The Voyager's path ----------------------------------------------------------------------------------------
 

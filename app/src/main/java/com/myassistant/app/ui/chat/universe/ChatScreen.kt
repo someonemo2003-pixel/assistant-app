@@ -209,13 +209,14 @@ internal fun ChatScreen(vm: AppViewModel) {
                 // A short chat sits just above the composer, leaving the sky above it open for the moon.
                 verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
             ) {
-                vm.confirmRequest?.let { req -> item(key = "confirm") { Box(Modifier.occupiesUnlessVoice("confirm", voice)) { ConfirmCard(req.text) { req.answer(it) } } } }
-                vm.error?.let { err -> item(key = "error") { Box(Modifier.occupiesUnlessVoice("error", voice)) { com.myassistant.app.ui.chat.lunar.ErrorCard(err) } } }
-                if (vm.busy && vm.streaming.isNotBlank()) item(key = "stream") { Box(Modifier.occupiesUnlessVoice("stream", voice)) { NovaText(vm.streaming) } }
-                else if (vm.busy) item(key = "typing") { Box(Modifier.occupiesUnlessVoice("typing", voice)) { WorkingLine() } }
+                vm.confirmRequest?.let { req -> item(key = "confirm") { Box(Modifier.occupies("confirm")) { ConfirmCard(req.text) { req.answer(it) } } } }
+                vm.error?.let { err -> item(key = "error") { Box(Modifier.occupies("error")) { com.myassistant.app.ui.chat.lunar.ErrorCard(err) } } }
+                if (vm.busy && vm.streaming.isNotBlank()) item(key = "stream") { Box(Modifier.occupies("stream")) { NovaText(vm.streaming) } }
+                else if (vm.busy) item(key = "typing") { Box(Modifier.occupies("typing")) { WorkingLine() } }
                 items(rows, key = { it.first().id }) { group ->
                     val msg = group.first()
-                    Box(Modifier.fillMaxWidth().occupiesUnlessVoice("m-" + msg.id, voice).animateItem(
+                    val boundsKey = "m-" + msg.id
+                    Box(Modifier.fillMaxWidth().animateItem(
                         fadeInSpec = tween(320),
                         placementSpec = androidx.compose.animation.core.spring(
                             dampingRatio = 0.85f, stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
@@ -225,7 +226,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                     when (msg.role) {
                         Role.USER -> Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             val files = com.myassistant.app.core.Attachments.filesOf(msg)
-                            if (files.isNotEmpty()) SentFiles(files)
+                            if (files.isNotEmpty()) Box(Modifier.occupies("files-" + msg.id)) { SentFiles(files) }
                             val shown = msg.raw[com.myassistant.app.core.SHOWN_KEY] ?: msg.text
                             if (shown.isNotBlank()) {
                                 var menu by remember { mutableStateOf(false) }
@@ -233,7 +234,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
                                     onClick = {}, onLongClick = { if (!vm.busy) menu = true },
                                 )) {
-                                    UserPanel(shown, quote = com.myassistant.app.core.ReplyQuote.parse(msg.raw[com.myassistant.app.core.REPLY_KEY]))
+                                    UserPanel(shown, Modifier.occupies(boundsKey), quote = com.myassistant.app.core.ReplyQuote.parse(msg.raw[com.myassistant.app.core.REPLY_KEY]))
                                     LunarMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                         LunarMenuItem(text = { Text("عدّل وابعت تاني") }, leadingIcon = { Icon(NovaIcons.Edit, null) },
                                             onClick = { menu = false; vm.editMessage(msg) })
@@ -245,7 +246,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                                 }
                             }
                         }
-                        Role.ASSISTANT -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Role.ASSISTANT -> Column(Modifier.occupies(boundsKey), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val (words, videos) = splitVideos(msg.text)
                             if (words.isNotBlank()) NovaText(words, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
                             videos.forEach { VideoCard(it) { v, why, ch -> vm.excludeVideo(v, why, ch) } }
@@ -255,7 +256,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                                 AnswerActions(words, onAgain = if (isLast && !vm.busy && vm.messages.lastOrNull()?.id == msg.id) ({ vm.regenerate() }) else null,
                                     onReply = { vm.reply(msg) })
                         }
-                        Role.TOOL -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Role.TOOL -> Column(Modifier.occupies(boundsKey), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val texts = group.map { it.text }
                             com.myassistant.app.ui.chat.lunar.StepsChip(
                                 id = msg.id,
@@ -276,16 +277,6 @@ internal fun ChatScreen(vm: AppViewModel) {
     NavPanel(open = navOpen, onClose = { navOpen = false }, vm = vm)
     }
     }
-}
-
-/** Marks a chat element as occupied space for the moon, except in voice mode (when the chat steps back). */
-@Composable
-private fun Modifier.occupiesUnlessVoice(key: String, voice: Boolean): Modifier {
-    if (voice) {
-        LaunchedEffect(key) { UniverseScene.occupy(key, null) }
-        return this
-    }
-    return occupies(key)
 }
 
 /** Messages fade out softly as they pass under the top bar, so the sky up there stays clear for the moon. */
