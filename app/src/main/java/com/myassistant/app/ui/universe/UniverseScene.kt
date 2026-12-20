@@ -82,21 +82,32 @@ object UniverseScene {
     }
 
     // ---- What the screen holds -------------------------------------------------------------------------------------
-    private val occupiedMap = HashMap<String, Area>()
+    // Only visible elements are tracked. Indexed reads avoid creating iterators on every frame.
+    private val keys = ArrayList<String>()
+    private val occupied = ArrayList<Area>()
     var layoutVersion by mutableIntStateOf(0); private set
     private var placedVersion = -1
     private var lastPlacement = 0f
     var mood = MoonMood.Hero; private set
 
     fun occupy(key: String, area: Area?) {
-        val old = occupiedMap[key]
-        if (area == null || area.isEmpty()) { if (occupiedMap.remove(key) != null) bump() }
-        else if (old == null || !near(old, area)) { occupiedMap[key] = area; bump() }
+        val i = keys.indexOf(key)
+        when {
+            area == null || area.isEmpty() -> {
+                if (i < 0) return
+                keys.removeAt(i)
+                occupied.removeAt(i)
+            }
+            i < 0 -> { keys.add(key); occupied.add(area) }
+            near(occupied[i], area) -> return
+            else -> occupied[i] = area
+        }
+        bump()
     }
 
     private var page = false
     private var chatMood = MoonMood.Hero
-    /** True on every screen but the chat: the moon tucks away behind the page. */
+    /** True on every screen but the chat: the body moves into the top bar. */
     fun setPage(p: Boolean) { page = p; refreshMood() }
     /** The chat's wish: hero when empty, companion beside messages, centre stage in voice. */
     fun setChatMood(m: MoonMood) { chatMood = m; refreshMood() }
@@ -150,7 +161,6 @@ object UniverseScene {
     /** Orbit radius in moon radii, its alpha, and its tilt. */
     var orbitK = 1.55f; private set
     var orbitAlpha = 0.22f; private set
-    private const val ORBIT_EXTENT = 1.95f
     const val ORBIT_INCLINATION = 0.30f // radians from edge-on (a thin ellipse)
     const val ORBIT_ROLL = -0.36f       // radians the ellipse is turned on screen
     /** Rocket centre relative to the moon centre, in moon radii (view space, y up, z toward the viewer). */
@@ -399,18 +409,9 @@ object UniverseScene {
         val d = density
         val minSide = min(usable.width, usable.height)
         val size = UniverseSettings.moonSize * userScale
-        // The extent is the moon plus its orbit (ORBIT ≈ 1.75 moon radii); the placement works in extents.
-        val ext = ORBIT_EXTENT
-        if (mood == MoonMood.Page) {
-            // Other pages are full of content: the moon sits small in the lower corner, behind it, whole and with
-            // its orbit inside the screen (a moon cut by the edge reads as a mistake, not a peek).
-            val r = 16f * d * size
-            targetX = usable.right - r * ext - 8f * d
-            targetY = usable.bottom - r * ext - 8f * d
-            targetR = r; tucked = true; spot = null
-            if (moonR == 0f) { moonX = targetX; moonY = targetY; moonR = targetR }
-            return
-        }
+        // Pages render the same body in a reserved top-bar slot. Keep the chat anchor intact.
+        if (mood == MoonMood.Page) return
+        val ext = UniverseSettings.body.extent()
         val (want, px, py) = when (mood) {
             MoonMood.Hero -> Triple(minSide * 0.40f * size, 0.5f, 0.34f)
             MoonMood.Voice -> Triple(minSide * 0.46f * size, 0.5f, 0.38f)
@@ -422,10 +423,10 @@ object UniverseScene {
         val least = 12f * d * ext
         val x = usable.left + usable.width * ax
         val y = usable.top + usable.height * ay
-        val room = MoonPlacement.clearance(usable, occupiedMap.values, x, y) - margin
+        val room = MoonPlacement.clearance(usable, occupied, x, y) - margin
         val s = if (UniverseSettings.pinMoon && userAnchorX >= 0f && mood != MoonMood.Voice && room >= least) {
             MoonPlacement.Spot(x, y, min(want, room), false)
-        } else MoonPlacement.place(usable, occupiedMap.values, want, least, ax, ay, spot, margin)
+        } else MoonPlacement.place(usable, occupied, want, least, ax, ay, spot, margin)
         spot = s
         tucked = s.tucked
         targetX = s.x; targetY = s.y
@@ -436,12 +437,12 @@ object UniverseScene {
     // The spring can cross a message or be overtaken by scrolling. Constrain the actual drawn
     // centre (including drift) every frame, even between two free-space searches.
     fun visibleRadius(): Float {
-        if (mood == MoonMood.Page) return moonR
-        val room = MoonPlacement.clearance(usable, occupiedMap.values, moonX + driftX, moonY + driftY)
-        return min(moonR, (room - 2f * density) / max(ORBIT_EXTENT, orbitK + 0.4f)).coerceAtLeast(0f)
+        if (mood == MoonMood.Page) return 0f
+        val room = MoonPlacement.clearance(usable, occupied, moonX + driftX, moonY + driftY)
+        return min(moonR, (room - 2f * density) / UniverseSettings.body.extent(orbitK)).coerceAtLeast(0f)
     }
 
-    fun rocketClearance(x: Float, y: Float) = MoonPlacement.clearance(usable, occupiedMap.values, x, y)
+    fun rocketClearance(x: Float, y: Float) = MoonPlacement.clearance(usable, occupied, x, y)
 
     // ---- The Voyager's path ----------------------------------------------------------------------------------------
 
@@ -501,7 +502,7 @@ object UniverseScene {
             val py = moonY - dy * r * 3.2f
             if (px < usable.left || px > usable.right || py < usable.top || py > usable.bottom) continue
             var room = Float.MAX_VALUE
-            for (o in occupiedMap.values) room = min(room, o.distanceTo(px, py))
+            for (o in occupied) room = min(room, o.distanceTo(px, py))
             if (room > r * 1.2f && room > best) { best = room; tripVec[0] = dx * 1.6f; tripVec[1] = dy * 1.6f; tripVec[2] = 0.35f }
         }
         if (best > 0f) { tripT = 0f; tripDur = 9f }

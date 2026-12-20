@@ -1,7 +1,6 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,7 +21,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -61,8 +59,8 @@ fun ModulesScreen(vm: AppViewModel) {
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            contentPadding = PaddingValues(horizontal = if (Themes.universe) 18.dp else 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Themes.universe) 12.dp else 10.dp),
         ) {
             item {
                 if (checking) LunarProgressBar(null, Modifier.fillMaxWidth())
@@ -74,8 +72,7 @@ fun ModulesScreen(vm: AppViewModel) {
             items(list, key = { it.manifest.id }) { m ->
                 androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) {
                 Column(
-                    Modifier.fillMaxWidth().clip(Lunar.shapes.card)
-                        .background(Lunar.colors.panel).padding(16.dp),
+                    Modifier.fillMaxWidth().panelSurface().padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

@@ -65,10 +65,10 @@ fun BlockAppsScreen(vm: AppViewModel) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
+                start = if (Themes.universe) 18.dp else 16.dp, end = if (Themes.universe) 18.dp else 16.dp,
                 top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Themes.universe) 12.dp else 10.dp),
         ) {
             item(key = "summary") { Summary(rows.count { it.blocked }, owner) }
 
@@ -115,8 +115,7 @@ fun BlockAppsScreen(vm: AppViewModel) {
 
             item(key = "add") {
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 12.dp).clip(Lunar.shapes.card)
-                        .background(Lunar.colors.panel).padding(16.dp),
+                    Modifier.fillMaxWidth().padding(top = 12.dp).panelSurface().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("احظر برنامج مش متثبّت", style = Lunar.type.heading)
@@ -172,8 +171,7 @@ private fun AppItem(r: AppViewModel.AppRow, vm: AppViewModel, onBlock: (() -> Un
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.fillMaxWidth().clip(Lunar.shapes.card)
-                .background(Lunar.colors.panel)
+            Modifier.fillMaxWidth().panelSurface()
                 .combinedClickable(onClick = {}, onLongClick = { menu = true })
                 .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,

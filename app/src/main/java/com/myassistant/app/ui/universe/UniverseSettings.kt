@@ -29,6 +29,7 @@ object UniverseSettings {
     var glassOpacity by mutableFloatStateOf(0.8f); private set
     /** Moon size, 0.7..1.4. */
     var moonSize by mutableFloatStateOf(1f); private set
+    var body by mutableStateOf(CelestialBody.Moon); private set
     var pinMoon by mutableStateOf(false); private set
     var spacecraft by mutableStateOf(true); private set
     var spacecraftSpeed by mutableFloatStateOf(1f); private set
@@ -57,6 +58,7 @@ object UniverseSettings {
         motion = p.getFloat("motion", 0.8f)
         glassOpacity = p.getFloat("glass", 0.8f)
         moonSize = p.getFloat("moonSize", 1f)
+        body = CelestialBody.fromId(p.getString("body", null))
         pinMoon = p.getBoolean("pin", false)
         spacecraft = p.getBoolean("craft", true)
         spacecraftSpeed = p.getFloat("craftSpeed", 1f)
@@ -83,6 +85,7 @@ object UniverseSettings {
     fun changeMotion(v: Float) { motion = v.coerceIn(0f, 1f); save { putFloat("motion", motion) } }
     fun changeGlassOpacity(v: Float) { glassOpacity = v.coerceIn(0.5f, 1f); save { putFloat("glass", glassOpacity) } }
     fun changeMoonSize(v: Float) { moonSize = v.coerceIn(0.7f, 1.4f); save { putFloat("moonSize", moonSize) } }
+    fun changeBody(value: CelestialBody) { body = value; save { putString("body", value.id) } }
     fun changePinMoon(v: Boolean) { pinMoon = v; save { putBoolean("pin", v) } }
     fun changeSpacecraft(v: Boolean) { spacecraft = v; save { putBoolean("craft", v) } }
     fun changeSpacecraftSpeed(v: Float) { spacecraftSpeed = v.coerceIn(0.25f, 3f); save { putFloat("craftSpeed", spacecraftSpeed) } }

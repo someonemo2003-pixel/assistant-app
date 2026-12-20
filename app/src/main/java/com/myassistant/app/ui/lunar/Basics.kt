@@ -7,6 +7,13 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.foundation.text.appendInlineContent
+import androidx.compose.ui.text.Placeholder
+import androidx.compose.ui.text.PlaceholderVerticalAlign
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.unit.em
+import com.myassistant.app.ui.universe.UniverseGlyphs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -55,8 +62,9 @@ fun Text(
     minLines: Int = 1,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current,
+    literal: Boolean = false,
 ) = Text(AnnotatedString(text), modifier, color, fontSize, fontWeight, fontFamily, textDecoration, textAlign,
-    lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style)
+    lineHeight, overflow, softWrap, maxLines, minLines, onTextLayout, style, literal)
 
 @Composable
 fun Text(
@@ -75,6 +83,7 @@ fun Text(
     minLines: Int = 1,
     onTextLayout: ((TextLayoutResult) -> Unit)? = null,
     style: TextStyle = LocalTextStyle.current,
+    literal: Boolean = false,
 ) {
     val tint = color.takeOrElse { style.color.takeOrElse { LocalContentColor.current } }
     val merged = style.merge(
@@ -88,8 +97,22 @@ fun Text(
             lineHeight = lineHeight,
         ),
     )
+    val mark = if (Themes.universe && !literal && onTextLayout == null) remember(text) { UniverseGlyphs.match(text.text) } else null
+    val display = if (mark == null) text else remember(text, mark) {
+        buildAnnotatedString {
+            append(text.subSequence(0, mark.start))
+            appendInlineContent("space", mark.icon.description)
+            append(text.subSequence(mark.end, text.length))
+        }
+    }
+    val icons = if (mark == null) emptyMap() else remember(mark, tint) {
+        mapOf("space" to InlineTextContent(Placeholder(1.28.em, 1.28.em, PlaceholderVerticalAlign.TextCenter)) {
+            Icon(mark.icon.vector, null, tint = tint)
+        })
+    }
     BasicText(
-        text = text,
+        text = display,
+        inlineContent = icons,
         modifier = modifier,
         style = merged,
         onTextLayout = onTextLayout,

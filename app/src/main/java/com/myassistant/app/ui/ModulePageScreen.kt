@@ -37,8 +37,9 @@ fun ModulePageScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     // Module pages share Nova's night palette through these CSS variables.
     fun hex(x: Color) = String.format("#%06X", 0xFFFFFF and x.toArgb())
+    val universe = Themes.universe
     val css = """
-        <style>:root{--bg:${hex(c.sky)};--surface:${hex(c.panelHigh)};--text:${hex(c.text)};
+        <style>:root{--bg:${if (universe) "transparent" else hex(c.sky)};--surface:${if (universe) "#292d33df" else hex(c.panelHigh)};--text:${hex(c.text)};
         --muted:${hex(c.textMuted)};--primary:${hex(c.accent)};--on-primary:${hex(c.onLight)};--error:${hex(c.danger)};
         --line:${hex(c.line)};color-scheme:dark}</style>
         <script>window.__novaCbs={};window.__novaDone=function(k,r){var f=__novaCbs[k];delete __novaCbs[k];if(f)f(r);};
@@ -46,7 +47,7 @@ fun ModulePageScreen(vm: AppViewModel) {
         try{res(JSON.parse(r));}catch(e){res(r);}};NovaPage.callAsync(fn,JSON.stringify(args||{}),k);});};</script>
     """.trimIndent()
 
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(c.sky)) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (universe) Modifier else Modifier.background(c.sky))) {
         Column(Modifier.fillMaxSize()) {
             LunarTopBar(
                 title = { Text(title, maxLines = 1) },
@@ -58,7 +59,7 @@ fun ModulePageScreen(vm: AppViewModel) {
             }
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(c.sky.toArgb())
+                    setBackgroundColor(if (universe) android.graphics.Color.TRANSPARENT else c.sky.toArgb())
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = false
                     settings.allowFileAccess = false

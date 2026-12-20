@@ -48,6 +48,8 @@ import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
 import dev.chrisbanes.haze.hazeEffect
 import com.myassistant.app.ui.universe.universeGlass
+import com.myassistant.app.ui.universe.LiveSkyPreview
+import com.myassistant.app.ui.universe.GlassKind
 
 // The sky, glass, cards, the top bar and the page frame.
 
@@ -154,6 +156,11 @@ fun SkyBackdrop(modifier: Modifier = Modifier, moon: Boolean = true) {
     )
 }
 
+/** For custom rows that cannot use a Column-based LunarCard. */
+@Composable
+internal fun Modifier.panelSurface(shape: Shape = Lunar.shapes.card, color: Color = Lunar.colors.panel): Modifier =
+    if (Themes.universe) universeGlass(Lunar.shapes.card, GlassKind.Frosted) else clip(shape).background(color)
+
 enum class CardTone { Matte, Raised, Accent, Danger, Success }
 
 /** A matte navy card with a hairline rim. [onClick] makes the whole card pressable. */
@@ -182,9 +189,13 @@ fun LunarCard(
     // Lunar Soul: a card catches the moonlight, brighter at its upper edge and a shade deeper toward the bottom.
     // Harbor: flat, with a firmer rim.
     var m = if (Themes.universe) {
-        // Pocket Universe: frosted matte glass; warnings and successes keep their tint underneath.
-        val under = if (tone == CardTone.Danger || tone == CardTone.Success || color != null) modifier.clip(shape).background(fill.copy(alpha = 0.55f)) else modifier
-        under.universeGlass(shape, com.myassistant.app.ui.universe.GlassKind.Frosted)
+        // Pocket Universe: frosted matte glass; warnings and successes keep a visible tint.
+        val pane = modifier.universeGlass(shape, if (tone == CardTone.Matte) GlassKind.Smoked else GlassKind.Frosted)
+        when {
+            tone == CardTone.Danger || tone == CardTone.Success || color != null -> pane.background(fill.copy(alpha = 0.46f)).border(1.dp, edge, shape)
+            tone == CardTone.Accent -> pane.border(1.dp, Lunar.colors.nova.copy(alpha = 0.36f), shape)
+            else -> pane
+        }
     } else if (Themes.harbor) modifier.clip(shape).background(fill).border(1.dp, edge, shape)
     else modifier.clip(shape).background(fill)
         .drawBehind { drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.025f), 1f to Color.Black.copy(alpha = 0.10f))) }
@@ -199,7 +210,8 @@ fun LunarCard(
 @Composable
 fun IconWell(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = Lunar.colors.panelTop, content: @Composable () -> Unit) {
     Box(
-        if (Themes.harbor) modifier.size(size).clip(Lunar.shapes.pill).background(color).border(1.dp, Lunar.colors.rim, Lunar.shapes.pill)
+        if (Themes.universe) modifier.size(size).universeGlass(Lunar.shapes.small)
+        else if (Themes.harbor) modifier.size(size).clip(Lunar.shapes.pill).background(color).border(1.dp, Lunar.colors.rim, Lunar.shapes.pill)
         else modifier.size(size).clip(Lunar.shapes.small).background(color)
             .background(Brush.radialGradient(listOf(Lunar.colors.silver.copy(alpha = 0.12f), Color.Transparent)))
             .border(0.8.dp, Lunar.brush.rim, Lunar.shapes.small),
@@ -221,6 +233,21 @@ fun LunarTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     glass: Boolean = false,
 ) {
+    if (Themes.universe) {
+        Row(
+            modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 12.dp, vertical = 6.dp)
+                .universeGlass(Lunar.shapes.card).heightIn(min = 60.dp).padding(horizontal = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            navigationIcon()
+            Box(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                CompositionLocalProvider(LocalTextStyle provides Lunar.type.title, LocalContentColor provides Lunar.colors.text) { title() }
+            }
+            CompositionLocalProvider(LocalContentColor provides Lunar.colors.accent) { actions() }
+            LiveSkyPreview(Modifier.size(52.dp).clip(Lunar.shapes.small), miniature = true)
+        }
+        return
+    }
     val base = if (glass) modifier.glass(androidx.compose.ui.graphics.RectangleShape, rim = false) else modifier
     if (Themes.harbor) { HarborTopBar(title, base, navigationIcon, actions); return }
     Column(base.fillMaxWidth()) {

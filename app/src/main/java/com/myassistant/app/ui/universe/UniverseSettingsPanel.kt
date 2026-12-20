@@ -1,6 +1,10 @@
 package com.myassistant.app.ui.universe
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -62,30 +66,47 @@ fun UniverseSettingsPanel() {
                 "الطور حقيقي ومحسوب من التاريخ والساعة، من غير موقعك.",
             style = Lunar.type.bodySmall, color = Lunar.colors.textMuted, modifier = Modifier.padding(horizontal = 4.dp),
         )
+        SectionHeading("الجرم السماوي")
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (body in CelestialBody.entries) {
+                val chosen = s.body == body
+                Column(
+                    Modifier.weight(1f).clip(Lunar.shapes.small)
+                        .background(if (chosen) Lunar.colors.dusk else Lunar.colors.panel)
+                        .border(1.dp, if (chosen) Lunar.colors.accent else Lunar.colors.rim, Lunar.shapes.small)
+                        .selectable(chosen, role = Role.RadioButton) { s.changeBody(body) }
+                        .padding(vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    LiveSkyPreview(Modifier.fillMaxWidth().height(56.dp).clip(Lunar.shapes.small), body, miniature = true)
+                    Text(body.label, style = Lunar.type.label, color = if (chosen) Lunar.colors.text else Lunar.colors.textMuted)
+                }
+            }
+        }
         LiveSkyPreview(Modifier.fillMaxWidth().height(116.dp).clip(Lunar.shapes.card))
         LunarCard {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 SliderRow("كثافة النجوم", s.starDensity, 0.4f, 1.6f) { s.changeStarDensity(it) }
-                SliderRow("سطوع السما والقمر", s.brightness, 0.6f, 1.3f) { s.changeBrightness(it) }
+                SliderRow("سطوع السما والجرم", s.brightness, 0.6f, 1.3f) { s.changeBrightness(it) }
                 SliderRow("قوة الحركة", s.motion, 0f, 1f) { s.changeMotion(it) }
                 SliderRow("سرعة المركبة", s.spacecraftSpeed, 0.25f, 3f) { s.changeSpacecraftSpeed(it) }
                 SliderRow("الزجاج: شفاف ← مطفي", s.glassOpacity, 0.5f, 1f) { s.changeGlassOpacity(it) }
-                SliderRow("حجم القمر", s.moonSize, 0.7f, 1.4f) { s.changeMoonSize(it) }
+                SliderRow(if (s.body == CelestialBody.Moon) "حجم القمر" else "حجم الجرم", s.moonSize, 0.7f, 1.4f) { s.changeMoonSize(it) }
             }
         }
         LunarCard {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                SwitchRow("ثبّت القمر", "يفضل مكان ما حطيته (اسحبه بعد ضغطة طويلة)", s.pinMoon) { s.changePinMoon(it) }
+                SwitchRow(if (s.body == CelestialBody.Moon) "ثبّت القمر" else "ثبّت الجرم", "يفضل مكان ما حطيته (اسحبه بعد ضغطة طويلة)", s.pinMoon) { s.changePinMoon(it) }
                 LunarDivider()
-                SwitchRow("حركة المركبة", "الصاروخ بيلف حوالين القمر وبيطلع جولات صغيرة", s.spacecraft) { s.changeSpacecraft(it) }
+                SwitchRow("حركة المركبة", "الصاروخ بيلف في مداره وبيطلع جولات صغيرة", s.spacecraft) { s.changeSpacecraft(it) }
                 LunarDivider()
-                SwitchRow("عمق السما", "النجوم القريبة بتتحرك سنة لما تحرك القمر", s.parallax) { s.changeParallax(it) }
+                SwitchRow("عمق السما", "النجوم القريبة بتتحرك سنة لما تسحب الجرم", s.parallax) { s.changeParallax(it) }
                 LunarDivider()
                 SwitchRow("الجيروسكوب", "السما بتميل مع الموبايل (مقفول في الأول)", s.gyroscope) { s.changeGyroscope(it) }
                 LunarDivider()
-                SwitchRow("اهتزاز خفيف", "لمسة خفيفة لما تمسك القمر", s.haptics) { s.changeHaptics(it) }
+                SwitchRow("اهتزاز خفيف", "لمسة خفيفة لما تمسك الجرم", s.haptics) { s.changeHaptics(it) }
                 LunarDivider()
-                SwitchRow("حركة أقل", "القمر والنجوم شبه ثابتين، والحالة بتفضل مكتوبة", s.reducedMotion) { s.changeReducedMotion(it) }
+                SwitchRow("حركة أقل", "الجرم والنجوم شبه ثابتين، والحالة بتفضل مكتوبة", s.reducedMotion) { s.changeReducedMotion(it) }
                 LunarDivider()
                 SwitchRow("توفير البطارية", "زجاج مطفي ثابت وفريمات أقل" + if (s.systemSaver) " (شغال دلوقتي من الموبايل)" else "", s.batterySaver) { s.changeBatterySaver(it) }
             }
