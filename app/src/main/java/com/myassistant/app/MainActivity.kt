@@ -9,6 +9,7 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
+import androidx.core.content.edit
 import com.myassistant.app.ui.AppRoot
 import com.myassistant.app.ui.AppViewModel
 import com.myassistant.app.ui.theme.AssistantTheme
@@ -73,7 +74,7 @@ class MainActivity : ComponentActivity() {
             val prefs = getSharedPreferences("main_activity", MODE_PRIVATE)
             val fresh = token != 0L && token != prefs.getLong("last_ask", 0L) && System.currentTimeMillis() - token < 2 * 60_000
             if (!fromRecents && fresh) {
-                prefs.edit().putLong("last_ask", token).apply()
+                prefs.edit { putLong("last_ask", token) }
                 vm.screen = com.myassistant.app.ui.Screen.Chat
                 vm.send(ask)
             }

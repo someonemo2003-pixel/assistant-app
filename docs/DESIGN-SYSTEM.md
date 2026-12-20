@@ -14,6 +14,7 @@ or the compass sheet in Harbor). The choice is saved (`ui` prefs, key `theme`) a
 |---|---|
 | **Lunar Soul** (default) | The silver night sky described below: stars, glass, moonstone, chat bubbles |
 | **Harbor** | Deep teal water, celadon and lantern gold; a harbor panorama above the chat (`res/drawable-nodpi/nova_harbor.jpg`) that folds while you type or scroll; messages as journal entries; a compass sheet indexing every page |
+| **Pocket Universe** (كون صغير, Android 13+) | A real-phase moon and a small craft orbiting it over a still star field, frosted glass panels (`ui/universe/`, its own prefs file `universe`). Below Android 13 it can't be picked, and a saved choice shows Lunar Soul |
 
 How it is built:
 - `ui/lunar/Themes.kt`: `NovaTheme` (the list of looks) and `Themes` (the current one, as Compose state).
@@ -22,7 +23,9 @@ How it is built:
 - Components drawn differently (`SkyBackdrop`, `LunarCard`, `IconWell`, `LunarTopBar`, buttons, switch, check,
   chips, tabs, field, menu and sheet, `NovaOrb`, `SectionHeading`, `QuietWater`, `HorizonCount`) branch on
   `Themes.harbor`.
-- The chat lays out differently per look: `ui/chat/lunar/` and `ui/chat/harbor/`; `ui/ChatScreen.kt` picks one.
+- The chat lays out differently per look: `ui/chat/lunar/`, `ui/chat/harbor/` and `ui/chat/universe/`; `ui/ChatScreen.kt`
+  picks one. Small pieces are Lunar's: Harbor uses its error card, thinking line, slash suggestions, reply bar and
+  voice halo; Pocket Universe its error card, slash suggestions, reply bar, mode badge and steps chip.
 - `AppRoot` keys the whole tree on the look, so a switch redraws everything.
 - Adding a look: a `NovaTheme` entry, its token sets in `Lunar.kt`, and branches only where its drawing differs.
 
@@ -101,7 +104,7 @@ flashes the rim on send; dialogs spring in; menus unfold; the sheet drags to dis
 
 ## Composer
 
-`ui/ChatInput.kt` `InputBar`: the glass capsule is a separate layer behind the row, so the 56 dp send orb (measured
+`ui/chat/lunar/ChatInput.kt` `InputBar`: the glass capsule is a separate layer behind the row, so the 56 dp send orb (measured
 as 44 dp) rises past the capsule edge. A faint pool of moonlight is drawn under it. The + bead opens the menu (attach
 file, strict mode, chat modes); Spark opens quick actions; the mic starts voice. Layout and behaviour are unchanged
 from before the redesign.
