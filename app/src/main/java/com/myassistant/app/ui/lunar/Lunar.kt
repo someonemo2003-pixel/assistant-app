@@ -83,12 +83,45 @@ object Lunar {
         glass = Color(0xFF0D2326).copy(alpha = 0.94f),
     )
 
-    private val p: Palette get() = if (Themes.harbor) harborPalette else lunarPalette
+    /**
+     * Pocket Universe: calm neutral dark, not blue. Space Charcoal, Lunar Graphite, Smoky Grey, Soft Slate,
+     * Lunar Silver, Pearl White and Dusty Violet. Coral Red (#F26368) is not a token: it belongs to the spacecraft only.
+     */
+    private val universePalette = Palette(
+        obsidian = Color(0xFF101216),   // Space Charcoal: the base
+        navy = Color(0xFF1C1F25),       // Lunar Graphite: surfaces
+        silver = Color(0xFFB9BEC6),     // Lunar Silver: moon, icons, primary fill
+        mist = Color(0xFF9EA2AA),       // secondary text (Soft Slate lifted for contrast on the sky)
+        dusk = Color(0xFF41464E),       // Soft Slate: details, your messages' edge, selection
+        veil = Color(0xFF777482),       // Dusty Violet: minor accents
+        panelHigh = Color(0xFF292D33),  // Smoky Grey: cards
+        panelTop = Color(0xFF33373E),
+        well = Color(0xFF15171B),
+        text = Color(0xFFE4E2DE),       // Pearl White
+        textFaint = Color(0xFF80848C),
+        accent = Color(0xFFCFD2D8),     // a lighter silver for text-sized accents
+        nova = Color(0xFFB4B1BE),       // Dusty Violet, lifted to read as text
+        danger = Color(0xFFE3A6A2),
+        dangerDeep = Color(0xFF35262A),
+        success = Color(0xFFA9C4B4),
+        successDeep = Color(0xFF1F2A26),
+        rim = Color.White.copy(alpha = 0.09f),
+        line = Color(0xFF2E3238),
+        scrim = Color(0xD90A0B0E),
+        glass = Color(0xFF1C1F25).copy(alpha = 0.66f),
+    )
+
+    private val p: Palette get() = when (Themes.current) {
+        NovaTheme.LunarSoul -> lunarPalette
+        NovaTheme.Harbor -> harborPalette
+        NovaTheme.Universe -> universePalette
+    }
 
     /** A look's colours without switching to it (for the previews in the theme picker). */
     fun paletteOf(theme: NovaTheme): Palette = when (theme) {
         NovaTheme.LunarSoul -> lunarPalette
         NovaTheme.Harbor -> harborPalette
+        NovaTheme.Universe -> universePalette
     }
 
     object colors {
@@ -148,8 +181,25 @@ object Lunar {
         cardRim = Brush.verticalGradient(listOf(harborPalette.line, harborPalette.rim.copy(alpha = 0.08f))),
     )
 
+    private val universeBrushes = Brushes(
+        /** The base under the live sky (the sky itself is drawn by the scene). */
+        sky = Brush.verticalGradient(0f to Color(0xFF0E1014), 0.6f to universePalette.obsidian, 1f to Color(0xFF131418)),
+        /** Glass rim: a faint top light fading round the sides. */
+        rim = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.15f), 0.5f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.03f)),
+        /** Matte pearl ceramic, for the main action. */
+        moonstone = Brush.verticalGradient(0f to Color(0xFFEDEBE7), 0.55f to Color(0xFFD9D7D3), 1f to Color(0xFFB9BEC6)),
+        /** Smoked glass, for quiet buttons and resting chips. */
+        pane = Brush.verticalGradient(0f to Color(0x9933373E), 1f to Color(0x991C1F25)),
+        rose = Brush.verticalGradient(0f to Color(0x80704A4C), 1f to Color(0x80503438)),
+        cardRim = Brush.linearGradient(0f to Color.White.copy(alpha = 0.20f), 0.4f to Color.White.copy(alpha = 0.05f), 1f to Color(0x26777482)),
+    )
+
     object brush {
-        private val b: Brushes get() = if (Themes.harbor) harborBrushes else lunarBrushes
+        private val b: Brushes get() = when (Themes.current) {
+            NovaTheme.LunarSoul -> lunarBrushes
+            NovaTheme.Harbor -> harborBrushes
+            NovaTheme.Universe -> universeBrushes
+        }
         val sky get() = b.sky
         val rim get() = b.rim
         val moonstone get() = b.moonstone
@@ -204,8 +254,25 @@ object Lunar {
         micro = style(12, 18, FontWeight.Medium),
     )
 
+    /** Pocket Universe: light, airy weights with comfortable spacing. */
+    private val universeType = TypeSet(
+        display = style(28, 40, FontWeight.Light),
+        title = style(19, 28, FontWeight.Normal, 0.01),
+        heading = style(17, 26, FontWeight.Medium),
+        headingSmall = style(15, 22, FontWeight.Medium),
+        body = style(16, 28, FontWeight.Normal),
+        bodyMid = style(15, 25, FontWeight.Normal),
+        bodySmall = style(14, 22, FontWeight.Normal),
+        label = style(13, 19, FontWeight.Medium, 0.01),
+        micro = style(11, 16, FontWeight.Medium, 0.04),
+    )
+
     object type {
-        private val t: TypeSet get() = if (Themes.harbor) harborType else lunarType
+        private val t: TypeSet get() = when (Themes.current) {
+            NovaTheme.LunarSoul -> lunarType
+            NovaTheme.Harbor -> harborType
+            NovaTheme.Universe -> universeType
+        }
         val display get() = t.display
         val title get() = t.title
         val heading get() = t.heading
@@ -235,8 +302,19 @@ object Lunar {
         sheet = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp), pill = RoundedCornerShape(50),
     )
 
+    /** Pocket Universe: soft-bevelled slabs, rectangular rather than pill-like. */
+    private val universeShapes = ShapeSet(
+        chip = RoundedCornerShape(12.dp), small = RoundedCornerShape(14.dp), card = RoundedCornerShape(20.dp),
+        panel = RoundedCornerShape(24.dp), composer = RoundedCornerShape(22.dp),
+        sheet = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp), pill = RoundedCornerShape(50),
+    )
+
     object shapes {
-        private val s: ShapeSet get() = if (Themes.harbor) harborShapes else lunarShapes
+        private val s: ShapeSet get() = when (Themes.current) {
+            NovaTheme.LunarSoul -> lunarShapes
+            NovaTheme.Harbor -> harborShapes
+            NovaTheme.Universe -> universeShapes
+        }
         val chip get() = s.chip
         val small get() = s.small
         val card get() = s.card

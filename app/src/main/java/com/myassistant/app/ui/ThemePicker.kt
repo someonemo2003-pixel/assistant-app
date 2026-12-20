@@ -31,7 +31,8 @@ internal fun ThemePicker() {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("كل مظهر جاهز بحاله: الألوان والخط وشكل الشات. اختار واحد وهيتغيّر فورًا.",
             style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
-        NovaTheme.entries.forEach { t ->
+        // Pocket Universe needs Android 13: below that it isn't offered at all.
+        NovaTheme.entries.filter { Themes.available(it) }.forEach { t ->
             val chosen = Themes.current == t
             val p = Lunar.paletteOf(t)
             Row(

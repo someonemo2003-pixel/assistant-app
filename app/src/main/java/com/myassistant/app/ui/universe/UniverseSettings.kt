@@ -1,0 +1,88 @@
+package com.myassistant.app.ui.universe
+
+import android.content.Context
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+/**
+ * "كوني": the Pocket Universe look's own preferences, kept apart from the rest of Nova (prefs file `universe`).
+ * Every value is Compose state, so the scene and the glass follow a change at once.
+ */
+object UniverseSettings {
+    private const val PREFS = "universe"
+    private var ctx: Context? = null
+
+    /** How many stars, 0.4..1.6 (1 = the designed sky). */
+    var starDensity by mutableFloatStateOf(1f); private set
+    /** Scene and moon brightness, 0.6..1.3. */
+    var brightness by mutableFloatStateOf(1f); private set
+    /** Motion intensity, 0..1 (scales drift, twinkle, parallax and orbit speed). */
+    var motion by mutableFloatStateOf(0.8f); private set
+    /** Glass opacity, 0.5..1 (1 = the most solid smoked glass). */
+    var glassOpacity by mutableFloatStateOf(0.8f); private set
+    /** Moon size, 0.7..1.4. */
+    var moonSize by mutableFloatStateOf(1f); private set
+    var pinMoon by mutableStateOf(false); private set
+    var spacecraft by mutableStateOf(true); private set
+    var parallax by mutableStateOf(true); private set
+    var gyroscope by mutableStateOf(false); private set
+    var haptics by mutableStateOf(true); private set
+    var reducedMotion by mutableStateOf(false); private set
+    var batterySaver by mutableStateOf(false); private set
+
+    /** The phone's animation scale is 0: nothing moves at all. */
+    var systemStill by mutableStateOf(false); private set
+    /** The phone's own battery saver is on. */
+    var systemSaver by mutableStateOf(false); private set
+
+    /** Effects are lowered (static matte glass, fewer frames): this look's saver or the phone's. */
+    val saving: Boolean get() = batterySaver || systemSaver
+    /** Motion is held to a minimum. */
+    val calm: Boolean get() = reducedMotion || systemStill
+
+    fun load(context: Context) {
+        val c = context.applicationContext
+        ctx = c
+        val p = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        starDensity = p.getFloat("stars", 1f)
+        brightness = p.getFloat("brightness", 1f)
+        motion = p.getFloat("motion", 0.8f)
+        glassOpacity = p.getFloat("glass", 0.8f)
+        moonSize = p.getFloat("moonSize", 1f)
+        pinMoon = p.getBoolean("pin", false)
+        spacecraft = p.getBoolean("craft", true)
+        parallax = p.getBoolean("parallax", true)
+        gyroscope = p.getBoolean("gyro", false)
+        haptics = p.getBoolean("haptics", true)
+        reducedMotion = p.getBoolean("reduced", false)
+        batterySaver = p.getBoolean("saver", false)
+        refreshSystem(c)
+    }
+
+    /** Reads the phone's animation scale and battery saver again (on start and on every resume). */
+    fun refreshSystem(context: Context) {
+        systemStill = Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+        systemSaver = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+    }
+
+    private fun save(block: android.content.SharedPreferences.Editor.() -> Unit) {
+        ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.apply { block(); apply() }
+    }
+
+    fun changeStarDensity(v: Float) { starDensity = v.coerceIn(0.4f, 1.6f); save { putFloat("stars", starDensity) } }
+    fun changeBrightness(v: Float) { brightness = v.coerceIn(0.6f, 1.3f); save { putFloat("brightness", brightness) } }
+    fun changeMotion(v: Float) { motion = v.coerceIn(0f, 1f); save { putFloat("motion", motion) } }
+    fun changeGlassOpacity(v: Float) { glassOpacity = v.coerceIn(0.5f, 1f); save { putFloat("glass", glassOpacity) } }
+    fun changeMoonSize(v: Float) { moonSize = v.coerceIn(0.7f, 1.4f); save { putFloat("moonSize", moonSize) } }
+    fun changePinMoon(v: Boolean) { pinMoon = v; save { putBoolean("pin", v) } }
+    fun changeSpacecraft(v: Boolean) { spacecraft = v; save { putBoolean("craft", v) } }
+    fun changeParallax(v: Boolean) { parallax = v; save { putBoolean("parallax", v) } }
+    fun changeGyroscope(v: Boolean) { gyroscope = v; save { putBoolean("gyro", v) } }
+    fun changeHaptics(v: Boolean) { haptics = v; save { putBoolean("haptics", v) } }
+    fun changeReducedMotion(v: Boolean) { reducedMotion = v; save { putBoolean("reduced", v) } }
+    fun changeBatterySaver(v: Boolean) { batterySaver = v; save { putBoolean("saver", v) } }
+}
