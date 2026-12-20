@@ -1,5 +1,6 @@
 package com.myassistant.app.modules
 
+import androidx.core.content.edit
 import com.myassistant.app.update.reportTo
 import android.Manifest
 import android.app.NotificationChannel
@@ -77,7 +78,7 @@ class ModuleHost(
 
     fun setEnabled(id: String, on: Boolean) {
         if (id in REQUIRED && !on) return
-        prefs.edit().putBoolean("on_$id", on).apply()
+        prefs.edit { putBoolean("on_$id", on) }
         reload()
     }
 
@@ -200,7 +201,7 @@ class ModuleHost(
             if (b.startsWith("auto_reply.") && manifest(id)?.may("reply") != true) return
             BINDINGS[b]?.second?.invoke(context, json); return
         }
-        modulePrefs(id).edit().putString("setting:$key", json).apply()
+        modulePrefs(id).edit { putString("setting:$key", json) }
     }
 
     // ---------- events ----------
@@ -244,7 +245,7 @@ class ModuleHost(
                 else -> false
             }
             if (!due) continue
-            prefs.edit().putLong(key, now).apply()
+            prefs.edit { putLong(key, now) }
             withContext(Dispatchers.IO) { runCatching { l.script(bridge).invoke(s.function) } }
                 .onFailure { Log.w("Modules", "${l.manifest.id}.${s.function}: ${it.message}") }
                 .reportTo(context, "قطعة ${l.manifest.id}: ${s.function} فشلت")

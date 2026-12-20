@@ -1,6 +1,7 @@
 package com.myassistant.app.control
 
 import android.content.Context
+import androidx.core.content.edit
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
@@ -23,19 +24,19 @@ object AutoReply {
 
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", false) &&
         com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.AUTO_REPLY)
-    fun setEnabled(ctx: Context, on: Boolean) = prefs(ctx).edit().putBoolean("on", on).apply()
+    fun setEnabled(ctx: Context, on: Boolean) = prefs(ctx).edit { putBoolean("on", on) }
 
     fun people(ctx: Context): List<String> = prefs(ctx).getStringSet("people", emptySet()).orEmpty().sorted()
 
     fun add(ctx: Context, name: String) {
         val n = name.trim().takeIf { it.isNotEmpty() } ?: return
-        prefs(ctx).edit().putStringSet("people", people(ctx).toSet() + n).apply()
+        prefs(ctx).edit { putStringSet("people", people(ctx).toSet() + n) }
     }
 
     fun remove(ctx: Context, name: String): Boolean {
         val cur = people(ctx)
         val hit = cur.firstOrNull { norm(it) == norm(name) } ?: return false
-        prefs(ctx).edit().putStringSet("people", cur.toSet() - hit).apply()
+        prefs(ctx).edit { putStringSet("people", cur.toSet() - hit) }
         return true
     }
 
@@ -58,7 +59,7 @@ object AutoReply {
     fun awayRules(ctx: Context): List<JSONObject> =
         runCatching { JSONArray(prefs(ctx).getString("away", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } } }.getOrDefault(emptyList())
 
-    fun setAwayRules(ctx: Context, rules: List<JSONObject>) = prefs(ctx).edit().putString("away", JSONArray(rules).toString()).apply()
+    fun setAwayRules(ctx: Context, rules: List<JSONObject>) = prefs(ctx).edit { putString("away", JSONArray(rules).toString()) }
 
     private val DAY_KEYS = listOf("sun", "mon", "tue", "wed", "thu", "fri", "sat") // Calendar.SUNDAY = 1
 
@@ -157,7 +158,7 @@ object AutoReply {
         val p = prefs(ctx)
         val log = JSONArray(p.getString("log", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             .plus(JSONObject().put("to", conversation).put("failed", why).put("at", System.currentTimeMillis())).takeLast(40)
-        p.edit().putString("log", JSONArray(log).toString()).apply()
+        p.edit { putString("log", JSONArray(log).toString()) }
     }
 
     private fun sendInner(
@@ -189,8 +190,10 @@ object AutoReply {
         val times = (p.getString("t_$key", "").orEmpty().split(',').mapNotNull { it.toLongOrNull() }.filter { now - it < 3_600_000L } + now)
         val log = JSONArray(p.getString("log", "[]")).let { a -> (0 until a.length()).map { a.getJSONObject(it) } }
             .plus(JSONObject().put("to", conversation).put("text", msg).put("at", now)).takeLast(40)
-        p.edit().putString("t_$key", times.joinToString(",")).putString("log", JSONArray(log).toString())
-            .apply { if (isAway) putLong("away_$key", now) }.apply()
+        p.edit {
+            putString("t_$key", times.joinToString(",")).putString("log", JSONArray(log).toString())
+            if (isAway) putLong("away_$key", now)
+        }
         return "Sent to $conversation."
     }
 

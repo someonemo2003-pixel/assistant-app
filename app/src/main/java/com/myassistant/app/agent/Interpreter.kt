@@ -23,8 +23,7 @@ object Interpreter {
         val shown: String = "",
     )
 
-    fun norm(s: String) = s.lowercase().replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ى', 'ي').replace('ة', 'ه')
-        .replace(Regex("[\\u064B-\\u0652\\u0640]"), "").replace(Regex("\\s+"), " ").trim()
+    fun norm(s: String) = com.myassistant.app.memory.ArabicText.fold(s).replace(Regex("\\s+"), " ").trim()
 
     fun read(ctx: Context, text: String, history: List<ChatMessage>): Sheet {
         val t = norm(text)

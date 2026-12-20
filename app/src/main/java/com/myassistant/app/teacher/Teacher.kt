@@ -1,6 +1,7 @@
 package com.myassistant.app.teacher
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -73,7 +74,7 @@ Reply with ONLY a JSON object:
         val since = prefs(ctx).getLong("last", System.currentTimeMillis() - 86_400_000L)
         val log = withContext(Dispatchers.IO) { BrainLog.get(ctx).since(since) }
         if (log.none { it.kind == "ai" || it.kind == "corrected" }) {
-            prefs(ctx).edit().putLong("last", System.currentTimeMillis()).apply()
+            prefs(ctx).edit { putLong("last", System.currentTimeMillis()) }
             return lastReport(ctx)
         }
         val allowed = g.tools.all.filter { it.learnable }.map { it.name }.toSet()
@@ -96,7 +97,6 @@ Reply with ONLY a JSON object:
         }.getOrElse { return "المدرّب: الرد مكانش مفهوم، هيحاول بكرة." }
 
         // ---- test & apply ----
-        val texts = log.map { it }
         var added = 0; var removed = 0; var rejected = 0
         withContext(Dispatchers.IO) {
             val adds = json.optJSONArray("add") ?: JSONArray()
@@ -108,7 +108,7 @@ Reply with ONLY a JSON object:
                 if (phrase.isEmpty() || phrase.length > 60 || tool !in allowed) { rejected++; continue }
                 if (FastParser.parse(phrase) != null) { rejected++; continue } // a built-in rule already handles it
                 // must not hijack anything the user corrected, or a request the big brain solved with a different tool
-                val conflict = texts.any { e ->
+                val conflict = log.any { e ->
                     val same = FastParser.phraseKey(e.text) == FastParser.phraseKey(phrase) ||
                         Templates.adapt(phrase, args, e.text, requireChange = true) != null
                     same && (e.kind == "corrected" || (e.kind == "ai" && e.detail?.contains("\"tool\":\"$tool\"") == false))
@@ -131,7 +131,7 @@ Reply with ONLY a JSON object:
             append(".")
             if (summary.isNotEmpty()) append(" ").append(summary)
         }
-        prefs(ctx).edit().putLong("last", System.currentTimeMillis()).putString("report", report).apply()
+        prefs(ctx).edit { putLong("last", System.currentTimeMillis()).putString("report", report) }
         BrainLog.add(ctx, "taught", "teacher", report)
         return report
     }

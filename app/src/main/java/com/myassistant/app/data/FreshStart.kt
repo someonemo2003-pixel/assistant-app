@@ -1,6 +1,7 @@
 package com.myassistant.app.data
 
 import android.content.Context
+import androidx.core.content.edit
 import java.io.File
 
 /**
@@ -17,7 +18,7 @@ object FreshStart {
 
     /** Asks for the wipe on the next start (written at once, since the process is about to end). */
     fun request(ctx: Context) {
-        prefs(ctx).edit().putBoolean("pending", true).commit()
+        prefs(ctx).edit(commit = true) { putBoolean("pending", true) }
     }
 
     /** Called first thing on start-up. */
@@ -27,7 +28,7 @@ object FreshStart {
         FILES.forEach { runCatching { File(ctx.filesDir, it).delete() } }
         DIRS.forEach { runCatching { File(ctx.filesDir, it).deleteRecursively() } }
         runCatching { ctx.getExternalFilesDir(null)?.let { File(it, "reports").deleteRecursively() } }
-        prefs(ctx).edit().remove("pending").putLong("done_at", System.currentTimeMillis()).commit()
+        prefs(ctx).edit(commit = true) { remove("pending").putLong("done_at", System.currentTimeMillis()) }
     }
 
     /** Opens Nova again a moment after this process ends. */

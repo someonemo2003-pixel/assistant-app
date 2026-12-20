@@ -2,6 +2,7 @@ package com.myassistant.app.tools
 
 import android.app.usage.UsageStatsManager
 import android.content.Context
+import androidx.core.content.edit
 import com.myassistant.app.control.BrowserBridge
 import com.myassistant.app.control.NovaFiles
 import com.myassistant.app.control.Routines
@@ -169,7 +170,7 @@ object TimeReport {
         val week = c.get(Calendar.YEAR) * 100 + c.get(Calendar.WEEK_OF_YEAR)
         val p = ctx.getSharedPreferences("report", Context.MODE_PRIVATE)
         if (p.getInt("weekly_sent", 0) == week || !hasUsageAccess(ctx)) return
-        p.edit().putInt("weekly_sent", week).apply()
+        p.edit { putInt("weekly_sent", week) }
         com.myassistant.app.terminal.Termux.notifyDone(ctx, "وقتك راح فين الأسبوع ده", build(ctx, 7))
     }
 }

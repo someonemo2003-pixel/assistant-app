@@ -1,5 +1,6 @@
 package com.myassistant.app.focus
 
+import androidx.core.content.edit
 import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -92,8 +93,10 @@ object StrictMode {
         }
         // Never: browsers, YouTube, social apps — the point is focus.
         val banned = Regex("(chrome|browser|emmx|firefox|opera|youtube|facebook|instagram|tiktok|musically|twitter|snapchat|reddit)")
-        prefs(ctx).edit().putBoolean("configured", true).putBoolean("whatsapp", whatsapp).putBoolean("telegram", telegram)
-            .putStringSet("extra", found.filterNot { banned.containsMatchIn(it) }.toSet()).apply()
+        prefs(ctx).edit {
+            putBoolean("configured", true).putBoolean("whatsapp", whatsapp).putBoolean("telegram", telegram)
+                .putStringSet("extra", found.filterNot { banned.containsMatchIn(it) }.toSet())
+        }
         return unknown + found.filter { banned.containsMatchIn(it) }.map { "$it (مش مسموح في الوضع الحازم)" }
     }
 
@@ -109,7 +112,7 @@ object StrictMode {
     // ---- daily sessions (from the module's settings), on exact alarms ----
 
     fun setSessions(ctx: Context, list: org.json.JSONArray) {
-        prefs(ctx).edit().putString("sessions", list.toString()).apply()
+        prefs(ctx).edit { putString("sessions", list.toString()) }
         scheduleNext(ctx)
     }
 

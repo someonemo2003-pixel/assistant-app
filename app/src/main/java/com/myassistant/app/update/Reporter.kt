@@ -2,6 +2,7 @@ package com.myassistant.app.update
 
 import android.content.Context
 import android.os.Build
+import androidx.core.content.edit
 import java.io.File
 import java.io.PrintWriter
 import java.io.StringWriter
@@ -41,7 +42,7 @@ object Reporter {
     private fun save(ctx: Context, kind: String, details: String) {
         val p = prefs(ctx)
         val day = System.currentTimeMillis() / 86_400_000L
-        if (p.getLong("day", -1) != day) p.edit().putLong("day", day).putInt("count", 0).putStringSet("seen", emptySet()).commit()
+        if (p.getLong("day", -1) != day) p.edit(commit = true) { putLong("day", day).putInt("count", 0).putStringSet("seen", emptySet()) }
         // The same fault once a day is enough.
         val sig = FaultLimit.signature(kind, details)
         val seen = p.getStringSet("seen", emptySet()).orEmpty()
@@ -52,7 +53,7 @@ object Reporter {
             "$kind\n" + java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", java.util.Locale.US).format(java.util.Date(now)) +
                 " · Nova $version · ${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}\n\n" + details.take(3500),
         )
-        p.edit().putInt("count", p.getInt("count", 0) + 1).putStringSet("seen", seen + sig).commit()
+        p.edit(commit = true) { putInt("count", p.getInt("count", 0) + 1).putStringSet("seen", seen + sig) }
     }
 
     /**

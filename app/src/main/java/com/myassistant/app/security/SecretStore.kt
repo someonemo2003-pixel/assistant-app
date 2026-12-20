@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
+import androidx.core.content.edit
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -20,13 +21,13 @@ class SecretStore(context: Context) {
 
     fun put(name: String, value: String?) {
         if (value.isNullOrEmpty()) {
-            prefs.edit().remove(name).apply()
+            prefs.edit { remove(name) }
             return
         }
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.ENCRYPT_MODE, key())
         val payload = cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
-        prefs.edit().putString(name, Base64.encodeToString(payload, Base64.NO_WRAP)).apply()
+        prefs.edit { putString(name, Base64.encodeToString(payload, Base64.NO_WRAP)) }
     }
 
     fun get(name: String): String? {

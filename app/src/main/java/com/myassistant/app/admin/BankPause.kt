@@ -1,5 +1,6 @@
 package com.myassistant.app.admin
 
+import androidx.core.content.edit
 import com.myassistant.app.update.reportTo
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -65,11 +66,11 @@ object BankPause {
     /** A bank app is (about to be) in front: turn the accessibility service off until it leaves. */
     fun pause(ctx: Context, pkg: String) {
         if (!canToggle(ctx) || pausedSince(ctx) > 0) return
-        prefs(ctx).edit().putLong("paused_at", System.currentTimeMillis()).putString("bank", pkg).apply()
+        prefs(ctx).edit { putLong("paused_at", System.currentTimeMillis()).putString("bank", pkg) }
         runCatching {
             val i = Intent(ctx, BankPauseService::class.java)
             ctx.startForegroundService(i)
-        }.onFailure { prefs(ctx).edit().remove("paused_at").apply(); return }
+        }.onFailure { prefs(ctx).edit { remove("paused_at") }; return }
         val cur = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val left = cur.split(':').filter { it.isNotBlank() && !isOurs(ctx, it) }.joinToString(":")
         runCatching { Settings.Secure.putString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, left) }
@@ -77,7 +78,7 @@ object BankPause {
 
     /** Turns the accessibility service on again (also used as a safety net on start-up). */
     fun resume(ctx: Context) {
-        prefs(ctx).edit().remove("paused_at").apply()
+        prefs(ctx).edit { remove("paused_at") }
         if (!canToggle(ctx) || serviceOn(ctx)) return
         val cur = Settings.Secure.getString(ctx.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
         val list = cur.split(':').filter { it.isNotBlank() } + component(ctx)
@@ -151,7 +152,7 @@ object BankPause {
     /** /adb: opens USB / wireless debugging for [ADB_WINDOW_MIN] minutes (the owner's own laptop), then it locks again. */
     fun openAdb(ctx: Context): String {
         if (!DeviceOwner.isOwner(ctx)) return "نوفا مش مدير الجهاز على الموبايل ده."
-        prefs(ctx).edit().putLong("adb_until", System.currentTimeMillis() + ADB_WINDOW_MIN * 60_000).putBoolean("adb_manual", true).apply()
+        prefs(ctx).edit { putLong("adb_until", System.currentTimeMillis() + ADB_WINDOW_MIN * 60_000).putBoolean("adb_manual", true) }
         val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
         runCatching { dpm.clearUserRestriction(DeviceOwner.admin(ctx), "no_debugging_features") }
         RelockWorker.schedule(ctx, ADB_WINDOW_MIN + 1)
@@ -166,7 +167,7 @@ object BankPause {
 
     /** Closes debugging again (the grant is in, or the window ran out). */
     fun closeAdb(ctx: Context) {
-        prefs(ctx).edit().remove("adb_until").remove("adb_manual").apply()
+        prefs(ctx).edit { remove("adb_until").remove("adb_manual") }
         if (!DeviceOwner.isOwner(ctx)) return
         val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
         runCatching { dpm.addUserRestriction(DeviceOwner.admin(ctx), "no_debugging_features") }
@@ -181,7 +182,7 @@ object BankPause {
         }
         if (!DeviceOwner.isOwner(ctx)) return "نوفا مش مدير الجهاز على الموبايل ده، فمقدرش أفتح الـ USB debugging."
         val until = System.currentTimeMillis() + ADB_WINDOW_MIN * 60_000
-        prefs(ctx).edit().putLong("adb_until", until).apply()
+        prefs(ctx).edit { putLong("adb_until", until) }
         val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
         runCatching { dpm.clearUserRestriction(DeviceOwner.admin(ctx), "no_debugging_features") }
         RelockWorker.schedule(ctx, ADB_WINDOW_MIN + 1)

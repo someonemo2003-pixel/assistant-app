@@ -3,6 +3,7 @@ package com.myassistant.app.control
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
+import androidx.core.net.toUri
 import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.findContacts
 import com.myassistant.app.tools.has
@@ -27,7 +28,7 @@ object WhatsAppSender {
 
         return withContext(Dispatchers.Default) {
             if (number is Lookup.Found) {
-                val uri = Uri.parse("https://api.whatsapp.com/send?phone=${number.digits}&text=" + Uri.encode(message))
+                val uri = ("https://api.whatsapp.com/send?phone=${number.digits}&text=" + Uri.encode(message)).toUri()
                 if (ctx.launch(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))) {
                     val sendBtn = s.waitFor("id:$pkg:id/send", 7000)
                     if (sendBtn != null && s.tap(sendBtn)) {

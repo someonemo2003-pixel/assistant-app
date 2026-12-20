@@ -3,6 +3,7 @@ package com.myassistant.app.google
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.edit
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -32,7 +33,7 @@ object GoogleAuth {
     private fun prefs(ctx: Context, s: Service) = ctx.getSharedPreferences(s.key, Context.MODE_PRIVATE)
     fun connected(ctx: Context, s: Service) = prefs(ctx, s).getBoolean("connected", false)
     fun account(ctx: Context, s: Service) = prefs(ctx, s).getString("account", "").orEmpty()
-    fun disconnect(ctx: Context, s: Service) = prefs(ctx, s).edit().clear().apply()
+    fun disconnect(ctx: Context, s: Service) = prefs(ctx, s).edit { clear() }
 
     private fun request(s: Service) = AuthorizationRequest.builder().setRequestedScopes(s.scopes.map { Scope(it) }).build()
 
@@ -59,7 +60,7 @@ object GoogleAuth {
     /** A token for background calls; throws [NotConnected] when the user must connect first. */
     suspend fun token(ctx: Context, s: Service): String = when (val a = authorize(ctx, s)) {
         is Auth.Token -> a.token
-        is Auth.NeedsUser -> { prefs(ctx, s).edit().putBoolean("connected", false).apply(); throw NotConnected(s) }
+        is Auth.NeedsUser -> { prefs(ctx, s).edit { putBoolean("connected", false) }; throw NotConnected(s) }
         is Auth.Failed -> throw java.io.IOException(a.why)
     }
 

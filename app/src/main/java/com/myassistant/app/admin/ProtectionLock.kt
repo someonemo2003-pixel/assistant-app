@@ -1,5 +1,6 @@
 package com.myassistant.app.admin
 
+import androidx.core.content.edit
 import com.myassistant.app.update.reportTo
 import android.content.Context
 import android.os.Build
@@ -29,7 +30,7 @@ object ProtectionLock {
     fun lock(ctx: Context): String {
         if (!DeviceOwner.isOwner(ctx)) return "Not possible: Nova isn't device owner on this phone, so it can't lock DNS."
         if (Build.VERSION.SDK_INT < 29) return "Not possible: needs Android 10 or newer."
-        prefs(ctx).edit().putBoolean("on", true).putLong("since", System.currentTimeMillis()).apply()
+        prefs(ctx).edit { putBoolean("on", true).putLong("since", System.currentTimeMillis()) }
         apply(ctx)
         return "Locked for good. Tell the user (Arabic): الحماية اتقفلت نهائي: فلتر DNS عائلي على الموبايل كله، ومينفعش تغيّر الـ DNS " +
             "ولا تشغّل VPN، وEdge Canary بقى المتصفح الوحيد (Chrome وEdge العادي اتخفوا)، وإضافة نوفا في Edge محمية."
@@ -61,7 +62,7 @@ object ProtectionLock {
                 }.getOrElse { e -> err = "${e.javaClass.simpleName}: ${e.message}"; -1 }
                 // Phone-wide DNS took: the VPN steps aside (both together break every lookup).
                 if (r == android.app.admin.DevicePolicyManager.PRIVATE_DNS_SET_NO_ERROR) runCatching { DnsFilterVpn.stop(ctx) }
-                prefs(ctx).edit().putInt("dns_result", r).putString("dns_error", err.take(300)).putLong("dns_at", System.currentTimeMillis()).apply()
+                prefs(ctx).edit { putInt("dns_result", r).putString("dns_error", err.take(300)).putLong("dns_at", System.currentTimeMillis()) }
                 if (err.isNotEmpty()) com.myassistant.app.update.Reporter.report(ctx, "DNS الموبايل ما اتضبطش", err)
             }
         }

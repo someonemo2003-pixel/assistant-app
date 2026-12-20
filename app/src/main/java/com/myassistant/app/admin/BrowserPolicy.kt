@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.RestrictionEntry
 import android.content.RestrictionsManager
 import android.os.Bundle
+import androidx.core.content.edit
 import org.json.JSONArray
 
 /**
@@ -67,7 +68,7 @@ object BrowserPolicy {
                     }
                 }.getOrElse { "ما اشتغلش: ${it.message}" }
             }
-            prefs(app).edit().putString("ad_block_status", msg).apply()
+            prefs(app).edit { putString("ad_block_status", msg) }
         }
     }
 
@@ -86,14 +87,14 @@ object BrowserPolicy {
         val have = prefs(ctx).getStringSet("sites", emptySet()).orEmpty()
         val add = items.mapNotNull { normalize(it) }.filter { it !in have }
         if (add.isEmpty()) return 0
-        prefs(ctx).edit().putStringSet("sites", have + add).commit()
+        prefs(ctx).edit(commit = true) { putStringSet("sites", have + add) }
         apply(ctx)
         return add.size
     }
 
     fun setSwitch(ctx: Context, key: String, on: Boolean) {
         if (key == "no_incognito" && !on) return // for good
-        prefs(ctx).edit().putBoolean(key, on).commit()
+        prefs(ctx).edit(commit = true) { putBoolean(key, on) }
         if (key == "ad_block") applyAdBlock(ctx) else apply(ctx)
     }
 

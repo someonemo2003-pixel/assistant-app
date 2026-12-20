@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.ParcelFileDescriptor
+import androidx.core.content.edit
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.net.DatagramPacket
@@ -48,7 +49,7 @@ class DnsFilterVpn : VpnService() {
                 if (dpm.getAlwaysOnVpnPackage(DeviceOwner.admin(ctx)) == ctx.packageName) dpm.setAlwaysOnVpnPackage(DeviceOwner.admin(ctx), null, false)
             }
             runCatching { ctx.startService(Intent(ctx, DnsFilterVpn::class.java).setAction("stop")) }
-            prefs(ctx).edit().putString("last", "off: phone-wide DNS is on").apply()
+            prefs(ctx).edit { putString("last", "off: phone-wide DNS is on") }
         }
 
         /** Turns it on as the phone's always-on VPN (device owner), unless it's resting after a failure. */
@@ -62,7 +63,7 @@ class DnsFilterVpn : VpnService() {
                 if (dpm.getAlwaysOnVpnPackage(admin) != ctx.packageName) dpm.setAlwaysOnVpnPackage(admin, ctx.packageName, false)
                 if (!running) runCatching { ctx.startService(Intent(ctx, DnsFilterVpn::class.java)) }
                 "on"
-            }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }.also { prefs(ctx).edit().putString("last", it).apply() }
+            }.getOrElse { "${it.javaClass.simpleName}: ${it.message}" }.also { prefs(ctx).edit { putString("last", it) } }
         }
 
         fun status(ctx: Context): org.json.JSONObject = org.json.JSONObject()
@@ -170,7 +171,7 @@ class DnsFilterVpn : VpnService() {
                 Thread.sleep(5000)
                 if (fails.get() >= 5 && System.currentTimeMillis() - ok.get() > 30_000) {
                     problem("no answers for 30s — resting 5 minutes")
-                    getSharedPreferences("dns_vpn", MODE_PRIVATE).edit().putLong("rest_until", System.currentTimeMillis() + 5 * 60_000).apply()
+                    getSharedPreferences("dns_vpn", MODE_PRIVATE).edit { putLong("rest_until", System.currentTimeMillis() + 5 * 60_000) }
                     runCatching {
                         getSystemService(DevicePolicyManager::class.java).setAlwaysOnVpnPackage(DeviceOwner.admin(this), null, false)
                     }
@@ -184,7 +185,7 @@ class DnsFilterVpn : VpnService() {
     }
 
     private fun problem(msg: String) {
-        getSharedPreferences("dns_vpn", MODE_PRIVATE).edit().putString("problem", "${java.util.Date()}: $msg").apply()
+        getSharedPreferences("dns_vpn", MODE_PRIVATE).edit { putString("problem", "${java.util.Date()}: $msg") }
     }
 
     private fun stopAll() {

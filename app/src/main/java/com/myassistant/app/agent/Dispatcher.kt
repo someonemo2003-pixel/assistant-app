@@ -1,6 +1,7 @@
 package com.myassistant.app.agent
 
 import android.content.Context
+import androidx.core.content.edit
 import com.myassistant.app.semantic.EmbedKind
 import com.myassistant.app.semantic.MeaningModel
 import com.myassistant.app.semantic.Vectors
@@ -18,7 +19,7 @@ import kotlinx.coroutines.sync.withLock
  */
 class Dispatcher(context: Context, private val meaning: MeaningModel?) {
 
-    enum class Kind(val label: String) { PHONE("موبايل"), WEB("مواقع"), HARD("تفكير"), CHAT("كلام") }
+    enum class Kind { PHONE, WEB, HARD, CHAT }
 
     private val prefs = context.getSharedPreferences("dispatcher", Context.MODE_PRIVATE)
 
@@ -93,7 +94,7 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
         // Recent results count more: scores decay so a model can win its place back.
         val tries = prefs.getFloat("t_$k", 0f) * 0.9f + 1f
         val fails = prefs.getFloat("f_$k", 0f) * 0.9f + if (ok) 0f else 1f
-        prefs.edit().putFloat("t_$k", tries).putFloat("f_$k", fails).apply()
+        prefs.edit { putFloat("t_$k", tries).putFloat("f_$k", fails) }
     }
 
     private fun failureRate(kind: Kind, provider: String): Float {

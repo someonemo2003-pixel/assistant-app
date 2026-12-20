@@ -61,7 +61,7 @@ object Smarts {
         RegexOption.IGNORE_CASE,
     )
 
-    /** A request that will be done on websites in Nova's browser (needs the fast brain, not long thinking). */
+    /** A request that will be done on websites, in Edge Canary (needs the fast brain, not long thinking). */
     fun isWebRequest(text: String): Boolean = webWords.containsMatchIn(text)
 
     /** Extra instructions for this request, added to the system prompt. */

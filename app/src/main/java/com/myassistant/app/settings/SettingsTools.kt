@@ -13,7 +13,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-/** There is no settings page: everything is read and changed from chat through these tools. */
+/** Nova's settings and status, read and changed from chat (the Settings screen covers the rest). */
 private fun graph(ctx: ToolContext) = (ctx.app.applicationContext as AssistantApp).graph
 
 class AppStatusTool : Tool {

@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -47,7 +48,7 @@ object Proactive {
     fun enabled(ctx: Context) = prefs(ctx).getBoolean("on", true)
 
     fun setEnabled(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean("on", on).apply()
+        prefs(ctx).edit { putBoolean("on", on) }
         schedule(ctx)
     }
 
@@ -119,7 +120,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
         if (text.isEmpty() || text.equals("NONE", true) || text.startsWith("NONE", true) || text.length > 300) return null
 
         val recent = (p.getString("recent", "").orEmpty().lines().filter { it.isNotBlank() } + "$today: $text").takeLast(8)
-        p.edit().putString("day", today).putInt("count", sentToday + 1).putString("recent", recent.joinToString("\n")).apply()
+        p.edit { putString("day", today).putInt("count", sentToday + 1).putString("recent", recent.joinToString("\n")) }
         deliver(ctx, text)
         return text
     }

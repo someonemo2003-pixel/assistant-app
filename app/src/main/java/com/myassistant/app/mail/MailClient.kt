@@ -1,6 +1,7 @@
 package com.myassistant.app.mail
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.core.text.HtmlCompat
 import com.myassistant.app.security.SecretStore
 import com.sun.mail.imap.IMAPFolder
@@ -52,16 +53,15 @@ class MailConfig(context: Context, private val secrets: SecretStore) {
 
     fun password(): String? = secrets.get("gmail_app_password")
     fun hasPassword() = secrets.has("gmail_app_password")
-    val configured get() = _email.value.isNotBlank() && hasPassword()
 
     fun save(email: String, appPassword: String?) {
-        prefs.edit().putString("email", email.trim()).apply()
+        prefs.edit { putString("email", email.trim()) }
         _email.value = email.trim()
         if (!appPassword.isNullOrBlank()) secrets.put("gmail_app_password", appPassword.replace(" ", "").trim())
     }
 
     fun clear() {
-        prefs.edit().remove("email").apply()
+        prefs.edit { remove("email") }
         _email.value = ""
         secrets.put("gmail_app_password", null)
     }

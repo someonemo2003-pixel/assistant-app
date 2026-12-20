@@ -1,16 +1,17 @@
 package com.myassistant.app.ui.universe
 
+import android.animation.ValueAnimator
+import android.content.BroadcastReceiver
 import android.content.Context
-import android.graphics.Matrix
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Paint
-import android.graphics.RadialGradient
-import android.graphics.Shader
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import android.os.PowerManager
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -24,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -36,17 +38,17 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.core.graphics.withTranslation
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.myassistant.app.ui.AppViewModel
 import com.myassistant.app.ui.Screen
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
@@ -81,25 +83,40 @@ fun UniverseSky(vm: AppViewModel) {
         launch { snapshotFlow { vm.screen }.collect { UniverseScene.setPage(it != Screen.Chat) } }
     }
 
+    DisposableEffect(ctx) {
+        val scale = ValueAnimator.DurationScaleChangeListener { UniverseSettings.refreshSystem(ctx) }
+        val saver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = UniverseSettings.refreshSystem(context)
+        }
+        ValueAnimator.registerDurationScaleChangeListener(scale)
+        ctx.registerReceiver(saver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), Context.RECEIVER_NOT_EXPORTED)
+        onDispose {
+            ValueAnimator.unregisterDurationScaleChangeListener(scale)
+            ctx.unregisterReceiver(saver)
+        }
+    }
+    LaunchedEffect(Unit) {
+        snapshotFlow { UniverseSettings.moonSize to UniverseSettings.pinMoon }.collect { UniverseScene.invalidatePlacement() }
+    }
+
     // The frame loop: only while the app is visible; resumes the same scene instead of restarting it.
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             UniverseSettings.refreshSystem(ctx)
-            var last = 0L
-            var acc = 0f
-            while (true) {
-                if (UniverseSettings.systemStill) {
-                    UniverseScene.settleStill(); last = 0L; delay(250); continue
-                }
-                withInfiniteAnimationFrameNanos { now ->
-                    if (last != 0L) {
-                        val dt = (now - last) / 1e9f
-                        if (UniverseSettings.saving || UniverseSettings.reducedMotion) {
-                            acc += dt
-                            if (acc >= 1f / 30f) { UniverseScene.tick(acc); acc = 0f }
-                        } else UniverseScene.tick(dt)
+            snapshotFlow { UniverseSettings.systemStill }.collectLatest { still ->
+                if (still) {
+                    snapshotFlow { UniverseScene.layoutVersion }.collect { UniverseScene.settleStill() }
+                } else {
+                    // Reset the frame origin on resume. Throttling skips draws, never elapsed time.
+                    var last = withFrameNanos { it }
+                    while (true) {
+                        val now = withFrameNanos { it }
+                        val elapsed = now - last
+                        val limited = UniverseSettings.saving || UniverseSettings.reducedMotion
+                        if (limited && elapsed < 33_000_000L) continue
+                        UniverseScene.tick(elapsed / 1e9f)
+                        last = now
                     }
-                    last = now
                 }
             }
         }
@@ -152,9 +169,9 @@ fun UniverseMoonTouch() {
             .layout { m, _ ->
                 UniverseScene.frame.longValue
                 val s = UniverseScene
-                val active = !s.tucked && s.mood != MoonMood.Page && s.moonR > 0f
+                val radius = if (!s.tucked && s.mood != MoonMood.Page) s.visibleRadius() else 0f
                 if (!s.touching) {
-                    frozen[2] = if (active) (s.moonR * 2.5f).toInt() else 0
+                    frozen[2] = (radius * 2.5f).toInt()
                     frozen[0] = (s.moonX + s.driftX).toInt() - frozen[2] / 2
                     frozen[1] = (s.moonY + s.driftY).toInt() - frozen[2] / 2
                 }
@@ -255,45 +272,43 @@ private fun GyroParallax() {
     }
 }
 
+/** The settings cards cover most of the sky. Reuse its clock and renderer next to the sliders. */
+@RequiresApi(33)
+@Composable
+internal fun LiveSkyPreview(modifier: Modifier) {
+    val renderer = remember { SkyRenderer() }
+    Box(modifier.drawBehind {
+        UniverseScene.frame.longValue
+        renderer.draw(this, preview = true)
+    })
+}
+
 /** Holds every paint, shader and path the sky needs, made once; [draw] allocates nothing per frame. */
 @RequiresApi(33)
 private class SkyRenderer {
     private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val basePaint = Paint()
-    private val hazePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
     private val moonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rocketPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val flamePaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val haloShader = RadialGradient(
-        0f, 0f, 1f,
-        intArrayOf(0xFFE4E2DE.toInt(), 0x40B9BEC6, 0x10777482, 0x00000000),
-        floatArrayOf(0f, 0.4f, 0.72f, 1f), Shader.TileMode.CLAMP,
-    )
-    private val hazeShader = RadialGradient(
-        0f, 0f, 1f, intArrayOf(0x14777482, 0x0A41464E, 0x00000000), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP,
-    )
-    private val mat = Matrix()
     private val back = android.graphics.Path()
     private val front = android.graphics.Path()
-    private val pt = FloatArray(3)
     private val toLocal = FloatArray(9)
     private val light = FloatArray(3)
     private var craterSet = false
 
     init {
-        haloPaint.shader = haloShader
-        hazePaint.shader = hazeShader
+        basePaint.color = 0xFF101216.toInt()
         moonPaint.shader = UniverseShaders.moon
         rocketPaint.shader = UniverseShaders.rocket
         flamePaint.shader = UniverseShaders.flame
         fallbackPaint.color = 0xFFB9BEC6.toInt()
     }
 
-    fun draw(scope: DrawScope) = scope.drawIntoCanvas { c ->
+    fun draw(scope: DrawScope, preview: Boolean = false) = scope.drawIntoCanvas { c ->
         val s = UniverseScene
         val nc = c.nativeCanvas
         val w = scope.size.width
@@ -304,49 +319,44 @@ private class SkyRenderer {
         val intro = s.intro
         val ease = intro * intro * (3 - 2 * intro)
 
-        // Space: charcoal, a shade deeper at the top.
-        basePaint.color = 0xFF101216.toInt()
+        val cx = if (preview) w / 2f else s.moonX + s.driftX
+        val cy = if (preview) h / 2f else s.moonY + s.driftY
+        val R = if (preview) h * 0.23f * UniverseSettings.moonSize else s.visibleRadius() * (0.86f + 0.14f * ease)
+        val sky = UniverseShaders.sky
+        if (sky != null) {
+            s.skyUniforms { name, value -> sky.setFloatUniform(name, value) }
+            sky.setFloatUniform("resolution", w, h)
+            sky.setFloatUniform("center", cx, cy)
+            sky.setFloatUniform("radius", R)
+            sky.setFloatUniform("glow", if (R > 0f) s.glow * ease else 0f)
+            sky.setFloatUniform("intro", ease)
+            basePaint.shader = sky
+        }
         nc.drawRect(0f, 0f, w, h, basePaint)
-
-        // A barely visible haze for depth.
-        mat.reset(); mat.setScale(w * 0.9f, h * 0.45f); mat.postRotate(-24f); mat.postTranslate(w * 0.62f, h * 0.3f)
-        hazeShader.setLocalMatrix(mat)
-        hazePaint.alpha = (255 * ease * min(1f, bright)).toInt()
-        nc.drawRect(0f, 0f, w, h, hazePaint)
 
         // Stars, layer by layer, each batch twinkling on its own slow clock.
         val field = s.starsFor()
         val t = s.time
-        val motion = if (UniverseSettings.calm) 0.2f else UniverseSettings.motion
+        val motion = s.motion
+        val shiftX = s.skyX
+        val shiftY = s.skyY
         for (b in field.batches) {
             val appear = ((intro - b.appear) / 0.4f).coerceIn(0f, 1f)
             if (appear <= 0f) continue
-            val tw = 1f - b.depth * motion * (0.5f + 0.5f * sin(t * b.freq * 6.2831855f + b.phase))
+            val tw = 1f + b.depth * motion * sin(t * b.freq * 6.2831855f + b.phase)
             val a = (b.alpha * tw * appear * bright).coerceIn(0f, 1f)
             starPaint.color = if (b.tint == 1) 0xFFDCE0EA.toInt() else 0xFFF1EEE8.toInt()
             starPaint.alpha = (a * 255).toInt()
             starPaint.strokeWidth = b.size
             val shift = StarField.PARALLAX_DP[b.layer] * d
-            nc.save()
-            nc.translate(s.parX * shift, s.parY * shift)
-            nc.drawPoints(b.points, 0, b.count, starPaint)
-            nc.restore()
+            val phase = t * (0.14f + b.layer * 0.035f)
+            nc.withTranslation((shiftX + motion * sin(phase)) * shift, (shiftY + motion * kotlin.math.cos(phase)) * shift) {
+                drawPoints(b.points, 0, b.count, starPaint)
+            }
         }
 
-        // The moon group: it floats gently forward during the intro.
-        val R0 = s.moonR
-        if (R0 <= 0f) return@drawIntoCanvas
-        val R = R0 * (0.86f + 0.14f * ease)
-        val cx = s.moonX + s.driftX
-        val cy = s.moonY + s.driftY + (1f - ease) * 18f * d
+        if (R <= 0f) return@drawIntoCanvas
         val groupAlpha = ease
-
-        // Halo: the interactive light (breathing, state, done). It sits around the sphere, never on its lit part.
-        val haloR = R * 1.9f
-        mat.reset(); mat.setScale(haloR, haloR); mat.postTranslate(cx, cy)
-        haloShader.setLocalMatrix(mat)
-        haloPaint.alpha = (255 * (s.glow * 0.55f).coerceIn(0f, 0.5f) * groupAlpha * bright).toInt()
-        nc.drawCircle(cx, cy, haloR, haloPaint)
 
         // Voice ripples: soft rings that follow speech.
         if (s.ripple > 0.01f) {
@@ -367,7 +377,7 @@ private class SkyRenderer {
         nc.drawPath(back, orbitPaint)
 
         val behind = s.rocket[2] < 0f
-        if (behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright)
+        if (behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
 
         // The sphere.
         val moon = UniverseShaders.moon
@@ -392,7 +402,7 @@ private class SkyRenderer {
 
         orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
         nc.drawPath(front, orbitPaint)
-        if (!behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright)
+        if (!behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
     }
 
     private fun buildOrbit(s: UniverseScene, cx: Float, cy: Float, R: Float) {
@@ -420,7 +430,7 @@ private class SkyRenderer {
         }
     }
 
-    private fun drawRocket(nc: android.graphics.Canvas, s: UniverseScene, cx: Float, cy: Float, R: Float, groupAlpha: Float, bright: Float) {
+    private fun drawRocket(nc: android.graphics.Canvas, s: UniverseScene, cx: Float, cy: Float, R: Float, groupAlpha: Float, bright: Float, preview: Boolean) {
         val d = s.density
         val f = s.forward
         val px = cx + s.rocket[0] * R
@@ -428,6 +438,10 @@ private class SkyRenderer {
         // The Voyager stays a recognisable little vehicle whatever the moon's size.
         val length = (R * 0.5f).coerceIn(18f * d, max(18f * d, R * 0.9f))
         val unit = length / 1.6f
+        // The craft can leave the orbit on a side trip. Fade it before it reaches a message.
+        val clearance = if (preview) Float.MAX_VALUE else s.rocketClearance(px, py)
+        val opacity = groupAlpha * ((clearance - unit * 1.2f) / (4f * d)).coerceIn(0f, 1f)
+        if (opacity == 0f) return
 
         // Local axes: y = nose (direction of travel); z = toward the viewer as far as possible (porthole side).
         var zx = -f[2] * f[0]; var zy = -f[2] * f[1]; var zz = 1f - f[2] * f[2]
@@ -464,9 +478,9 @@ private class SkyRenderer {
         flame.setFloatUniform("dir", sx / sl, sy / sl)
         flame.setFloatUniform("len", flameLen.coerceAtLeast(1f))
         flame.setFloatUniform("wid", flameW)
-        flame.setFloatUniform("time", s.time)
+        s.flameUniforms { name, value -> flame.setFloatUniform(name, value) }
         flame.setFloatUniform("thrust", thrust)
-        flame.setFloatUniform("alpha", groupAlpha * (0.55f + 0.45f * thrust))
+        flame.setFloatUniform("alpha", opacity * (0.55f + 0.45f * thrust))
         flamePaint.shader = flame
         val ext = flameLen * 1.4f + flameW * 2f
         val flameFirst = f[2] > 0f // moving toward you: the flame is behind the craft
@@ -477,7 +491,7 @@ private class SkyRenderer {
         rocket.setFloatUniform("light", light[0], light[1], light[2])
         rocket.setFloatUniform("thrust", thrust)
         rocket.setFloatUniform("bright", bright)
-        rocket.setFloatUniform("alpha", groupAlpha)
+        rocket.setFloatUniform("alpha", opacity)
         rocketPaint.shader = rocket
         val box = unit * 1.2f
 

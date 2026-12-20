@@ -34,10 +34,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
@@ -46,11 +46,11 @@ import androidx.compose.ui.unit.dp
 
 /** Your message: a quiet smoked-glass panel at the end side. Long-press (in the screen) opens its actions. */
 @Composable
-internal fun UserPanel(text: String, quote: com.myassistant.app.core.ReplyQuote.Quote? = null) {
+internal fun UserPanel(text: String, modifier: Modifier, quote: com.myassistant.app.core.ReplyQuote.Quote? = null) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
         val shape = RoundedCornerShape(18.dp)
         Column(
-            Modifier.widthIn(max = 320.dp)
+            modifier.widthIn(max = 320.dp)
                 .universeGlass(shape, GlassKind.Smoked)
                 .padding(horizontal = 16.dp, vertical = 11.dp),
         ) {
@@ -79,25 +79,17 @@ private fun Quote(quote: com.myassistant.app.core.ReplyQuote.Quote) {
     }
 }
 
-/**
- * Nova's words: free-standing text on the quiet sky, no bubble. A soft scrim sits just under the text so it stays
- * readable over stars or the moon. Selectable; streamed replies use the same layout, so nothing shifts when done.
- */
+/** Streamed and finished replies share the same text-sized layout and glyph shadow. */
 @Composable
 internal fun NovaText(text: String, footer: String? = null, thinking: String? = null) {
     var showThinking by remember { mutableStateOf(false) }
-    Column(
-        Modifier.fillMaxWidth().widthIn(max = 640.dp)
-            .drawBehind {
-                // Two soft layers, the outer one wider and fainter: a scrim with diffused edges.
-                val p = 10.dp.toPx()
-                drawRoundRect(Lunar.colors.obsidian.copy(alpha = 0.16f), Offset(-p * 1.6f, -p), Size(size.width + p * 3.2f, size.height + p * 2), CornerRadius(p * 2.4f))
-                drawRoundRect(Lunar.colors.obsidian.copy(alpha = 0.22f), Offset(-p * 0.6f, -p * 0.3f), Size(size.width + p * 1.2f, size.height + p * 0.6f), CornerRadius(p * 1.6f))
-            }
-            .padding(horizontal = 2.dp, vertical = 2.dp),
-    ) {
+    Column(Modifier.widthIn(max = 640.dp).padding(2.dp)) {
         SelectionContainer {
-            Text(richText(text), style = Lunar.type.body, color = Lunar.colors.text)
+            Text(
+                richText(text),
+                style = Lunar.type.body.copy(shadow = Shadow(Color.Black.copy(alpha = 0.8f), blurRadius = 5f)),
+                color = Lunar.colors.text,
+            )
         }
         if (!thinking.isNullOrBlank()) {
             Text(
@@ -129,7 +121,7 @@ internal fun WorkingLine() {
             kotlinx.coroutines.delay(1000)
         }
     }
-    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Column(Modifier.padding(vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             OrbitMark()
             Spacer(Modifier.size(10.dp))

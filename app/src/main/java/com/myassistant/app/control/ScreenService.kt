@@ -1,5 +1,7 @@
 package com.myassistant.app.control
 
+import androidx.core.graphics.toColorInt
+import androidx.core.net.toUri
 import com.myassistant.app.control.ScreenNodes.installWords
 import com.myassistant.app.control.ScreenNodes.cancelWords
 import com.myassistant.app.control.ScreenNodes.nodeLabel
@@ -259,7 +261,7 @@ class ScreenService : AccessibilityService() {
         lastInAppAt = now
         performGlobalAction(GLOBAL_ACTION_BACK)
         if (url != null) {
-            val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage("com.microsoft.emmx.canary").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            val i = Intent(Intent.ACTION_VIEW, url.toUri()).setPackage("com.microsoft.emmx.canary").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (runCatching { startActivity(i) }.isSuccess) { toast("اللينك اتفتح في Edge Canary"); return }
         }
         toast("صفحات الويب بتتفتح في Edge Canary بس")
@@ -356,7 +358,7 @@ class ScreenService : AccessibilityService() {
             if (url == null) { toast("صفحات الويب بتتفتح في Edge Canary بس"); return }
             handler.postDelayed({
                 edgeLaunchedAt = SystemClock.uptimeMillis()
-                val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).setPackage("com.microsoft.emmx.canary")
+                val i = Intent(Intent.ACTION_VIEW, url.toUri()).setPackage("com.microsoft.emmx.canary")
                     .addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 if (runCatching { startActivity(i) }.isSuccess) toast("اللينك اتفتح في Edge Canary")
                 else toast("صفحات الويب بتتفتح في Edge Canary بس")
@@ -587,7 +589,7 @@ class ScreenService : AccessibilityService() {
                 setTextColor(android.graphics.Color.WHITE)
                 textSize = 14f
                 background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(android.graphics.Color.parseColor("#E5DC2626")); cornerRadius = r.height() / 2f
+                    setColor("#E5DC2626".toColorInt()); cornerRadius = r.height() / 2f
                 }
                 setOnClickListener { toast("${name ?: "البرنامج ده"} ممنوع على الموبايل ده") }
             }

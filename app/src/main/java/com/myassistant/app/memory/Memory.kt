@@ -11,7 +11,7 @@ data class MemoryItem(val id: Long, val text: String, val createdAt: Long, val c
 object MemoryCategories {
     const val GENERAL = "general"
     const val PLACES = "places"
-    /** key → Arabic label with icon. Order = display order. */
+    /** key → Arabic label. Order = display order. */
     val all = linkedMapOf(
         "personal" to "عني",
         "people" to "ناس",
@@ -30,8 +30,7 @@ object MemoryCategories {
 
 /**
  * Long-term memory, stored only on the phone.
- * Today: full-text search (SQLite FTS4). Later this interface can be backed by on-device
- * embeddings for search-by-meaning without changing anything else.
+ * Full-text search (SQLite FTS4), plus meaning fingerprints from the on-device model when it's downloaded.
  * All methods are blocking — call them off the main thread.
  */
 interface MemoryStore {

@@ -1,9 +1,11 @@
 package com.myassistant.app.ui.universe
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.compose.runtime.getValue
+import androidx.core.content.edit
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -12,6 +14,7 @@ import androidx.compose.runtime.setValue
  * "كوني": the Pocket Universe look's own preferences, kept apart from the rest of Nova (prefs file `universe`).
  * Every value is Compose state, so the scene and the glass follow a change at once.
  */
+@SuppressLint("StaticFieldLeak") // ctx is only ever the application context
 object UniverseSettings {
     private const val PREFS = "universe"
     private var ctx: Context? = null
@@ -28,6 +31,7 @@ object UniverseSettings {
     var moonSize by mutableFloatStateOf(1f); private set
     var pinMoon by mutableStateOf(false); private set
     var spacecraft by mutableStateOf(true); private set
+    var spacecraftSpeed by mutableFloatStateOf(1f); private set
     var parallax by mutableStateOf(true); private set
     var gyroscope by mutableStateOf(false); private set
     var haptics by mutableStateOf(true); private set
@@ -55,6 +59,7 @@ object UniverseSettings {
         moonSize = p.getFloat("moonSize", 1f)
         pinMoon = p.getBoolean("pin", false)
         spacecraft = p.getBoolean("craft", true)
+        spacecraftSpeed = p.getFloat("craftSpeed", 1f)
         parallax = p.getBoolean("parallax", true)
         gyroscope = p.getBoolean("gyro", false)
         haptics = p.getBoolean("haptics", true)
@@ -70,7 +75,7 @@ object UniverseSettings {
     }
 
     private fun save(block: android.content.SharedPreferences.Editor.() -> Unit) {
-        ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit()?.apply { block(); apply() }
+        ctx?.getSharedPreferences(PREFS, Context.MODE_PRIVATE)?.edit(action = block)
     }
 
     fun changeStarDensity(v: Float) { starDensity = v.coerceIn(0.4f, 1.6f); save { putFloat("stars", starDensity) } }
@@ -80,6 +85,7 @@ object UniverseSettings {
     fun changeMoonSize(v: Float) { moonSize = v.coerceIn(0.7f, 1.4f); save { putFloat("moonSize", moonSize) } }
     fun changePinMoon(v: Boolean) { pinMoon = v; save { putBoolean("pin", v) } }
     fun changeSpacecraft(v: Boolean) { spacecraft = v; save { putBoolean("craft", v) } }
+    fun changeSpacecraftSpeed(v: Float) { spacecraftSpeed = v.coerceIn(0.25f, 3f); save { putFloat("craftSpeed", spacecraftSpeed) } }
     fun changeParallax(v: Boolean) { parallax = v; save { putBoolean("parallax", v) } }
     fun changeGyroscope(v: Boolean) { gyroscope = v; save { putBoolean("gyro", v) } }
     fun changeHaptics(v: Boolean) { haptics = v; save { putBoolean("haptics", v) } }

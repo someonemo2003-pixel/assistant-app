@@ -26,11 +26,30 @@ class MoonPlacementTest {
         assertTrue(s.y - s.radius >= 0f && s.x + s.radius <= 1080.01f)
     }
 
-    @Test fun noFreeSkyTucksSmallIntoTheCorner() {
+    @Test fun noFreeSkyHidesTheMoon() {
         val s = MoonPlacement.place(screen, listOf(Area(0f, 0f, 1080f, 2200f)), want = 200f, least = 60f, preferX = 0.86f, preferY = 0.05f)
         assertTrue(s.tucked)
-        assertTrue(s.radius < 60f)
-        assertTrue(s.x > 900f && s.y < 100f)
+        assertEquals(0f, s.radius, 0f)
+    }
+
+    @Test fun picksTheWideGapBesideShortMessagesAboveTheKeyboard() {
+        val visible = Area(0f, 0f, 1080f, 1500f)
+        val occupied = listOf(
+            Area(0f, 0f, 1080f, 200f), Area(0f, 1300f, 1080f, 1500f),
+            Area(0f, 200f, 340f, 660f), Area(0f, 690f, 320f, 1300f),
+        )
+        val s = MoonPlacement.place(visible, occupied, 450f, 60f, 0.1f, 0.05f, margin = 10f)
+        assertTrue(s.x > 690f && s.radius > 350f)
+        assertTrue(s.y + s.radius <= 1290f)
+    }
+
+    @Test fun leavesASmallFreeCornerForTheGapBetweenRows() {
+        val corner = MoonPlacement.Spot(980f, 100f, 100f, false)
+        val rows = listOf(Area(0f, 200f, 1080f, 900f), Area(0f, 1600f, 1080f, 2200f))
+        val s = MoonPlacement.place(screen, rows, 450f, 60f, 0.9f, 0.05f, corner)
+        assertTrue(s.radius > 345f)
+        assertEquals(1250f, s.y, 5f)
+        assertEquals(0f, MoonPlacement.clearance(screen, rows, s.x, 500f), 0f)
     }
 
     @Test fun hysteresisKeepsAGoodEnoughSpot() {

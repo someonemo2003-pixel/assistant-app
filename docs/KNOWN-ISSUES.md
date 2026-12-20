@@ -41,7 +41,7 @@ Found while preparing the handover (December 2026). Each item names where it liv
     by concern would ease changes.
 13. `ui/BrowserScreen.kt` and `Screen.Browser` remain while `Screen.Web` now redirects to Edge Canary; check whether
     the browser screen is still reachable and needed.
-14. The thinking line (`ui/ChatBubbles.kt` `WorkingLine`) computes seconds from `AgentStatus.startedAt`; if it shows
+14. The thinking line (`WorkingLine` in `ui/chat/lunar/ChatBubbles.kt`, which Harbor uses too, and in `ui/chat/universe/ChatBubbles.kt`) computes seconds from `AgentStatus.startedAt`; if it shows
     before `AgentStatus.start()` runs, the count is measured from 0 and is huge. Seen in test renders only.
 15. Navigation is a single `vm.screen` value with no back stack (`ui/AppRoot.kt`).
 

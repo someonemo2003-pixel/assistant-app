@@ -38,11 +38,11 @@ class StarField private constructor(
 
     companion object {
         /** How far each layer shifts at full parallax, in dp. Far stars barely move. */
-        val PARALLAX_DP = floatArrayOf(1.2f, 3.5f, 7f)
+        val PARALLAX_DP = floatArrayOf(2f, 6f, 12f)
 
         fun build(w: Float, h: Float, density: Float, amount: Float): StarField {
             val rnd = java.util.Random(20_26_12L)
-            val margin = 10f * density
+            val margin = 32f * density
             val area = (w + 2 * margin) * (h + 2 * margin) / (density * density)
             val total = (area / 1900f * amount).toInt().coerceIn(40, 900)
             val layers = floatArrayOf(0.62f, 0.29f, 0.09f)
@@ -83,9 +83,9 @@ class StarField private constructor(
                         size = sizes[layer] * density * (0.8f + 0.25f * b),
                         alpha = base.coerceAtMost(0.9f),
                         layer = layer,
-                        freq = 0.06f + rnd.nextFloat() * 0.22f,
+                        freq = 0.19f + rnd.nextFloat() * 0.4f,
                         phase = rnd.nextFloat() * 2f * PI.toFloat(),
-                        depth = 0.18f + rnd.nextFloat() * 0.3f,
+                        depth = 0.42f + rnd.nextFloat() * 0.47f,
                         tint = if (rnd.nextFloat() < 0.25f) 1 else 0,
                         appear = rnd.nextFloat() * 0.6f,
                     )

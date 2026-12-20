@@ -1,5 +1,6 @@
 package com.myassistant.app.control
 
+import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
@@ -11,8 +12,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONArray
 import org.json.JSONObject
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.Executors
 
 /**
@@ -80,7 +79,7 @@ class ReplyMemory private constructor(private val context: Context) :
     private fun embed(id: Long, text: String) {
         val m = meaning() ?: return
         val v = runBlocking { withTimeoutOrNull(EMBED_MS) { m.embed(text, EmbedKind.SIMILARITY) } } ?: return
-        writableDatabase.update("pairs", ContentValues().apply { put("vec", toBytes(v)) }, "id = ?", arrayOf(id.toString()))
+        writableDatabase.update("pairs", ContentValues().apply { put("vec", Vectors.toBytes(v)) }, "id = ?", arrayOf(id.toString()))
     }
 
     /** Fills in vectors for pairs saved before the meaning model was ready. */
@@ -106,7 +105,7 @@ class ReplyMemory private constructor(private val context: Context) :
                 while (c.moveToNext()) {
                     val same = c.getString(0) == target
                     val vec = c.getBlob(4)
-                    val base = if (q != null && vec != null) Vectors.dot(q, fromBytes(vec)) else {
+                    val base = if (q != null && vec != null) Vectors.dot(q, Vectors.fromBytes(vec)) else {
                         val w = AutoReply.norm(c.getString(1)).split(' ').filter { it.length > 1 }.toSet()
                         if (words.isEmpty() || w.isEmpty()) 0f else (words intersect w).size.toFloat() / (words union w).size
                     }
@@ -122,16 +121,9 @@ class ReplyMemory private constructor(private val context: Context) :
             .put("time", it.time).put("score", it.score.toDouble()).put("sameChat", it.sameChat)
     }).toString()
 
-    private fun toBytes(v: FloatArray): ByteArray =
-        ByteBuffer.allocate(v.size * 4).order(ByteOrder.LITTLE_ENDIAN).apply { v.forEach { putFloat(it) } }.array()
-
-    private fun fromBytes(b: ByteArray): FloatArray {
-        val bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN)
-        return FloatArray(b.size / 4) { bb.getFloat() }
-    }
-
     companion object {
         private const val EMBED_MS = 10_000L
+        @SuppressLint("StaticFieldLeak") // holds only the application context
         @Volatile private var instance: ReplyMemory? = null
         fun get(ctx: Context) = instance ?: synchronized(this) { instance ?: ReplyMemory(ctx.applicationContext).also { instance = it } }
     }

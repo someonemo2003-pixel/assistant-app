@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -42,7 +43,7 @@ object Updater {
     fun autoOn(ctx: Context) = prefs(ctx).getBoolean("auto", true)
 
     fun setAuto(ctx: Context, on: Boolean) {
-        prefs(ctx).edit().putBoolean("auto", on).apply()
+        prefs(ctx).edit { putBoolean("auto", on) }
         schedule(ctx)
     }
 
@@ -73,14 +74,14 @@ object Updater {
     }
 
     /** [size] is the APK's size in bytes as GitHub lists it (0 = unknown). */
-    data class Release(val version: String, val apkUrl: String, val notes: String, val size: Long = 0L)
+    data class Release(val version: String, val apkUrl: String, val size: Long = 0L)
 
     suspend fun latest(): Release? = withContext(Dispatchers.IO) {
         val j: JSONObject = Http.getJson("https://api.github.com/repos/$REPO/releases/latest", mapOf("Accept" to "application/vnd.github+json"))
         val assets = j.optJSONArray("assets") ?: return@withContext null
         val apk = (0 until assets.length()).map { assets.getJSONObject(it) }
             .firstOrNull { it.optString("name").endsWith(".apk") } ?: return@withContext null
-        Release(j.optString("tag_name").removePrefix("v"), apk.getString("browser_download_url"), j.optString("body"), apk.optLong("size", 0L))
+        Release(j.optString("tag_name").removePrefix("v"), apk.getString("browser_download_url"), apk.optLong("size", 0L))
     }
 
     private fun onWifi(ctx: Context): Boolean = runCatching {
@@ -95,7 +96,7 @@ object Updater {
         if (!newer(r.version, current(ctx))) return
         if (onWifi(ctx)) { checkAndInstall(ctx, r); return }
         if (prefs(ctx).getString("asked", "") == r.version) return
-        prefs(ctx).edit().putString("asked", r.version).apply()
+        prefs(ctx).edit { putString("asked", r.version) }
         val now = PendingIntent.getBroadcast(
             ctx, 79, Intent(ctx, UpdateReceiver::class.java).setAction(ACTION_NOW),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -168,7 +169,7 @@ object Updater {
         val id = pi.createSession(params)
         pi.openSession(id).use { s ->
             s.openWrite("nova.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-            prefs(ctx).edit().putString("installing", version).apply()
+            prefs(ctx).edit { putString("installing", version) }
             val status = PendingIntent.getBroadcast(
                 ctx, 77, Intent(ctx, UpdateReceiver::class.java).setAction(ACTION_STATUS),
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -234,7 +235,7 @@ class UpdateReceiver : BroadcastReceiver() {
             }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 val v = Updater.current(ctx)
-                Updater.prefs(ctx).edit().remove("installing").apply()
+                Updater.prefs(ctx).edit { remove("installing") }
                 Updater.notify(ctx, "Nova اتحدّث", "النسخة $v")
             }
         }

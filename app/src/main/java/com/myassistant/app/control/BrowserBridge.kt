@@ -1,6 +1,8 @@
 package com.myassistant.app.control
 
+import android.annotation.SuppressLint
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import kotlinx.coroutines.launch
 import org.json.JSONObject
@@ -22,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong
  * with the pairing code the user copied from Nova, reports its tabs, and long-polls for commands (open, read page,
  * click…), sending each result back. Web pages can't use it: requests from a web origin are refused.
  */
+@SuppressLint("StaticFieldLeak") // app is only ever the application context
 object BrowserBridge {
     const val PORT = 47613
     /** The port this build listens on: [PORT] in Nova, a different one in Nova Dev (core/DevIsolation.kt). */
@@ -53,13 +56,13 @@ object BrowserBridge {
         prefs().getString("code", null)?.let { return it }
         val r = SecureRandom()
         val code = (1..8).map { "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"[r.nextInt(32)] }.joinToString("")
-        prefs().edit().putString("code", code).apply()
+        prefs().edit { putString("code", code) }
         return code
     }
 
     fun newPairCode(ctx: Context): String {
         if (!::app.isInitialized) app = ctx.applicationContext
-        prefs().edit().remove("code").apply()
+        prefs().edit { remove("code") }
         profiles.clear()
         return pairCode(ctx)
     }
@@ -96,7 +99,7 @@ object BrowserBridge {
         profiles.values.forEach { p ->
             a.put(JSONObject().put("id", p.id).put("name", p.name).put("email", p.email).put("lastSeen", p.lastSeen))
         }
-        prefs().edit().putString("profiles", a.toString()).apply()
+        prefs().edit { putString("profiles", a.toString()) }
     }
 
     // ---------- HTTP ----------
@@ -194,7 +197,7 @@ object BrowserBridge {
         val p = profileOf(j)
         j.optJSONArray("tabs")?.let { p.tabs = it }
         j.optString("version").takeIf { it.isNotBlank() }?.let { p.version = it.take(20); maybeOfferUpdate(it) }
-        j.optJSONObject("stats")?.let { p.stats = it; prefs().edit().putString("stats_" + p.id, it.toString()).apply() }
+        j.optJSONObject("stats")?.let { p.stats = it; prefs().edit { putString("stats_" + p.id, it.toString()) } }
         p.active = j.optJSONObject("active")
         return JSONObject().put("ok", true)
     }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -48,6 +49,7 @@ import kotlin.math.roundToInt
  * "كوني": the Pocket Universe look's own settings, shown under Settings → المظهر only while the look is in use.
  * Sound is deliberately absent: this look has no audio.
  */
+@androidx.annotation.RequiresApi(33)
 @Composable
 fun UniverseSettingsPanel() {
     val s = UniverseSettings
@@ -60,11 +62,13 @@ fun UniverseSettingsPanel() {
                 "الطور حقيقي ومحسوب من التاريخ والساعة، من غير موقعك.",
             style = Lunar.type.bodySmall, color = Lunar.colors.textMuted, modifier = Modifier.padding(horizontal = 4.dp),
         )
+        LiveSkyPreview(Modifier.fillMaxWidth().height(116.dp).clip(Lunar.shapes.card))
         LunarCard {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 SliderRow("كثافة النجوم", s.starDensity, 0.4f, 1.6f) { s.changeStarDensity(it) }
                 SliderRow("سطوع السما والقمر", s.brightness, 0.6f, 1.3f) { s.changeBrightness(it) }
                 SliderRow("قوة الحركة", s.motion, 0f, 1f) { s.changeMotion(it) }
+                SliderRow("سرعة المركبة", s.spacecraftSpeed, 0.25f, 3f) { s.changeSpacecraftSpeed(it) }
                 SliderRow("الزجاج: شفاف ← مطفي", s.glassOpacity, 0.5f, 1f) { s.changeGlassOpacity(it) }
                 SliderRow("حجم القمر", s.moonSize, 0.7f, 1.4f) { s.changeMoonSize(it) }
             }

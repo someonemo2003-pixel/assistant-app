@@ -1,5 +1,6 @@
 package com.myassistant.app.ui
 
+import androidx.core.net.toUri
 import com.myassistant.app.ui.lunar.*
 import android.content.ClipData
 import android.content.Context
@@ -182,7 +183,7 @@ object FileActions {
 
     /** Links open in Edge (where the protection is), or whatever opens them. */
     fun openLink(ctx: Context, url: String) {
-        val u = android.net.Uri.parse(url)
+        val u = url.toUri()
         for (pkg in listOf("com.microsoft.emmx.canary", "com.microsoft.emmx", null)) {
             val ok = runCatching {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, u).apply { pkg?.let { setPackage(it) } }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

@@ -1,7 +1,9 @@
 package com.myassistant.app.telegram
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Build
+import androidx.core.content.edit
 import com.myassistant.app.BuildConfig
 import com.myassistant.app.focus.AdultTrigger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,7 @@ import kotlin.coroutines.resume
  * It never reads anyone's messages and gives the AI no access to the account.
  * If the user ends Nova's session from Telegram, Telegram is paused on the phone until it's linked again.
  */
+@SuppressLint("StaticFieldLeak") // app is only ever the application context
 object TgShield {
     private const val PREFS = "tg_shield"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -55,7 +58,7 @@ object TgShield {
     private fun apiId(ctx: Context): Int = BuildConfig.TG_API_ID.takeIf { it > 0 } ?: prefs(ctx).getInt("api_id", 0)
     private fun apiHash(ctx: Context): String = BuildConfig.TG_API_HASH.ifBlank { prefs(ctx).getString("api_hash", "") ?: "" }
     fun hasApi(ctx: Context) = apiId(ctx) > 0 && apiHash(ctx).isNotBlank()
-    fun setApi(ctx: Context, id: Int, hash: String) { prefs(ctx).edit().putInt("api_id", id).putString("api_hash", hash.trim()).apply() }
+    fun setApi(ctx: Context, id: Int, hash: String) { prefs(ctx).edit { putInt("api_id", id).putString("api_hash", hash.trim()) } }
 
     /** Starts the library (and the sign-in flow if not linked yet). Safe to call many times. */
     @Synchronized
@@ -161,7 +164,7 @@ object TgShield {
         readyAt = System.currentTimeMillis()
         val p = prefs(app)
         val wasRevoked = p.getBoolean("revoked", false) || p.getLong("relink_until", 0L) > 0
-        p.edit().putBoolean("linked", true).putBoolean("revoked", false).putLong("relink_until", 0L).apply()
+        p.edit { putBoolean("linked", true).putBoolean("revoked", false).putLong("relink_until", 0L) }
         if (wasRevoked) runCatching { com.myassistant.app.admin.DeviceOwner.enforce(app) }
         TgShieldWorker.schedule(app)
         TgShieldWorker.runNow(app)
@@ -177,7 +180,7 @@ object TgShield {
             if (phone.isNotBlank()) client?.send(TdApi.SetAuthenticationPhoneNumber(phone, null)) { }
             return
         }
-        p.edit().putBoolean("revoked", true).putInt("revoked_count", p.getInt("revoked_count", 0) + 1).apply()
+        p.edit { putBoolean("revoked", true).putInt("revoked_count", p.getInt("revoked_count", 0) + 1) }
         runCatching { com.myassistant.app.admin.DeviceOwner.enforce(app) }
         runCatching {
             val open = android.content.Intent(app, com.myassistant.app.MainActivity::class.java)
@@ -208,7 +211,7 @@ object TgShield {
     suspend fun sendPhone(phone: String): String? {
         val p = phone.filter { it.isDigit() || it == '+' }
         val e = err(call(TdApi.SetAuthenticationPhoneNumber(p, null)))
-        if (e == null) prefs(app).edit().putString("phone", p).apply()
+        if (e == null) prefs(app).edit { putString("phone", p) }
         return e
     }
 
@@ -219,7 +222,7 @@ object TgShield {
      */
     fun relink(ctx: Context) {
         val c = ctx.applicationContext
-        prefs(c).edit().putLong("relink_until", System.currentTimeMillis() + 5 * 60_000L).apply()
+        prefs(c).edit { putLong("relink_until", System.currentTimeMillis() + 5 * 60_000L) }
         runCatching { com.myassistant.app.admin.DeviceOwner.enforce(c) }
         start(c)
         if (_state.value == "wait_phone" && savedPhone(c).isNotBlank()) {
@@ -314,7 +317,7 @@ object TgShield {
 
     private fun countRemoved(n: Int) {
         val p = prefs(app)
-        p.edit().putInt("removed_total", p.getInt("removed_total", 0) + n).apply()
+        p.edit { putInt("removed_total", p.getInt("removed_total", 0) + n) }
     }
 
     /** Runs the sweep. Returns a short report (Arabic), or null if not linked/ready. */
@@ -346,7 +349,7 @@ object TgShield {
 
         val now = System.currentTimeMillis()
         val log = JSONObject().put("at", now).put("chats", ids.size).put("left", JSONArray(left)).put("packs", JSONArray(packs))
-        prefs(ctx).edit().putString("last", log.toString()).apply()
+        prefs(ctx).edit { putString("last", log.toString()) }
         if (left.isNotEmpty() || packs.isNotEmpty()) countRemoved(left.size + packs.size)
         return buildString {
             append("راجعت ${ids.size} شات في تليجرام. ")
@@ -423,7 +426,7 @@ object TgShield {
                 JSONObject().put("ok", r !is TdApi.Error).toString()
             }
             "report" -> {
-                prefs(app).edit().putString("last", a.toString()).apply()
+                prefs(app).edit { putString("last", a.toString()) }
                 "{\"ok\":true}"
             }
             else -> "{\"error\":\"unknown call\"}"

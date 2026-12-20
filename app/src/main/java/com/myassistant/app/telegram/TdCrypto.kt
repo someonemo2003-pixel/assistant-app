@@ -6,6 +6,7 @@ import android.os.BatteryManager
 import android.os.StatFs
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import androidx.core.content.edit
 import com.myassistant.app.BuildConfig
 import com.myassistant.app.telegram.TdCryptoPlan.AtStart
 import com.myassistant.app.telegram.TdCryptoPlan.State
@@ -55,7 +56,7 @@ object TdCrypto {
         }
         e.commit() // not apply(): the order of state writes is what makes an interruption recoverable
     }
-    private fun note(ctx: Context, error: String) { prefs(ctx).edit().putString("last_error", error).commit() }
+    private fun note(ctx: Context, error: String) { prefs(ctx).edit(commit = true) { putString("last_error", error) } }
 
     // ---------- the wrapped key ----------
 
@@ -166,7 +167,7 @@ object TdCrypto {
             freeBytes = runCatching { StatFs(ctx.filesDir.path).availableBytes }.getOrDefault(0L),
             dbBytes = size(dbDir(ctx)), foregroundOrCharging = foregroundOrCharging(ctx),
         )
-        if (why != null && why != "off" && !why.startsWith("state_")) prefs(ctx).edit().putString("skipped", why).apply()
+        if (why != null && why != "off" && !why.startsWith("state_")) prefs(ctx).edit { putString("skipped", why) }
         return why
     }
 
