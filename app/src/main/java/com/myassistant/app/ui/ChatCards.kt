@@ -87,8 +87,7 @@ private fun iconFor(name: String, mime: String) = when {
 fun FileCard(file: File, title: String = file.name) {
     val ctx = LocalContext.current
     Row(
-        Modifier.widthIn(max = 420.dp).fillMaxWidth().clip(Lunar.shapes.card)
-            .background(Lunar.colors.panel).border(0.8.dp, Lunar.colors.rim, Lunar.shapes.card)
+        Modifier.widthIn(max = 420.dp).fillMaxWidth().panelSurface().border(0.8.dp, Lunar.colors.rim, Lunar.shapes.card)
             .clickable { FileActions.open(ctx, file) }
             .padding(start = 14.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -233,8 +232,7 @@ fun VideoCard(v: VideoPick, onExclude: ((VideoPick, String, Boolean) -> Unit)? =
     var excluded by androidx.compose.runtime.saveable.rememberSaveable(v.url) { androidx.compose.runtime.mutableStateOf(false) }
     var asking by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     Column(
-        Modifier.widthIn(max = 520.dp).fillMaxWidth().clip(Lunar.shapes.card)
-            .background(Lunar.colors.panel).border(0.8.dp, Lunar.colors.rim, Lunar.shapes.card)
+        Modifier.widthIn(max = 520.dp).fillMaxWidth().panelSurface().border(0.8.dp, Lunar.colors.rim, Lunar.shapes.card)
             .padding(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

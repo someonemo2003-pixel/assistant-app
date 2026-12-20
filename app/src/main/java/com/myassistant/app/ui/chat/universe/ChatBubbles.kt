@@ -55,7 +55,7 @@ internal fun UserPanel(text: String, modifier: Modifier, quote: com.myassistant.
                 .padding(horizontal = 16.dp, vertical = 11.dp),
         ) {
             if (quote != null) Quote(quote)
-            Text(text, style = Lunar.type.body, color = Lunar.colors.text)
+            Text(text, style = Lunar.type.body, color = Lunar.colors.text, literal = true)
         }
     }
 }
@@ -73,7 +73,7 @@ private fun Quote(quote: com.myassistant.app.core.ReplyQuote.Quote) {
     ) {
         Column {
             Text(if (quote.fromNova) "نوفا" else "انت", style = Lunar.type.micro, color = Lunar.colors.accent)
-            Text(com.myassistant.app.core.ReplyQuote.snippet(quote.text, 100), style = Lunar.type.bodySmall,
+            Text(com.myassistant.app.core.ReplyQuote.snippet(quote.text, 100), literal = true, style = Lunar.type.bodySmall,
                 color = Lunar.colors.textMuted, maxLines = 2)
         }
     }

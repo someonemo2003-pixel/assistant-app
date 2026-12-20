@@ -1,7 +1,6 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.text.font.FontWeight
@@ -30,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.myassistant.app.modules.ModuleManifest.SettingDef
@@ -91,13 +89,13 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = if (Themes.universe) 18.dp else 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             status?.let { st ->
                 item(key = "__status") {
                     Column(
-                        Modifier.fillMaxWidth().clip(Lunar.shapes.card).background(Lunar.colors.panelTop).padding(18.dp),
+                        Modifier.fillMaxWidth().panelSurface(color = Lunar.colors.panelTop).padding(18.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         st.lines().filter { it.isNotBlank() }.forEachIndexed { i, line ->
@@ -114,7 +112,7 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
             groups.forEach { (sec, fields) ->
                 item(key = "sec_" + sec.id) {
                     val isOpen = open[sec.id] == true || groups.size == 1
-                    Column(Modifier.fillMaxWidth().clip(Lunar.shapes.card).background(Lunar.colors.panel)) {
+                    Column(Modifier.fillMaxWidth().panelSurface()) {
                         if (sec.title.isNotBlank()) {
                             Row(
                                 Modifier.fillMaxWidth().clickable { open[sec.id] = !isOpen }.padding(horizontal = 18.dp, vertical = 16.dp),
@@ -231,7 +229,7 @@ private fun ItemsEditor(d: SettingDef, rows: List<*>, onChange: (Any) -> Unit) {
     val titleKey = d.itemTitle ?: d.fields.firstOrNull()?.key
     list.forEachIndexed { i, row ->
         val isOpen = expanded[i] == true
-        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Lunar.colors.panelHigh)) {
+        Column(Modifier.fillMaxWidth().panelSurface(RoundedCornerShape(18.dp), Lunar.colors.panelHigh)) {
             Row(
                 Modifier.fillMaxWidth().clickable { expanded[i] = !isOpen }.padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,

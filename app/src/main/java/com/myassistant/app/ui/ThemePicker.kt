@@ -1,7 +1,6 @@
 package com.myassistant.app.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -36,8 +35,7 @@ internal fun ThemePicker() {
             val chosen = Themes.current == t
             val p = Lunar.paletteOf(t)
             Row(
-                Modifier.fillMaxWidth().clip(Lunar.shapes.card)
-                    .background(Lunar.colors.panel)
+                Modifier.fillMaxWidth().panelSurface()
                     .border(if (chosen) 1.5.dp else 1.dp, if (chosen) Lunar.colors.accent else Lunar.colors.line, Lunar.shapes.card)
                     .clickable(role = Role.RadioButton, onClickLabel = "اختار ${t.label}") { Themes.set(ctx, t) }
                     .padding(14.dp),

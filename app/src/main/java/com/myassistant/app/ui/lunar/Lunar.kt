@@ -91,14 +91,14 @@ object Lunar {
         obsidian = Color(0xFF101216),   // Space Charcoal: the base
         navy = Color(0xFF1C1F25),       // Lunar Graphite: surfaces
         silver = Color(0xFFB9BEC6),     // Lunar Silver: moon, icons, primary fill
-        mist = Color(0xFF9EA2AA),       // secondary text (Soft Slate lifted for contrast on the sky)
+        mist = Color(0xFFB0B4BD),       // secondary text (Soft Slate lifted for contrast on the sky)
         dusk = Color(0xFF41464E),       // Soft Slate: details, your messages' edge, selection
         veil = Color(0xFF777482),       // Dusty Violet: minor accents
         panelHigh = Color(0xFF292D33),  // Smoky Grey: cards
         panelTop = Color(0xFF33373E),
         well = Color(0xFF15171B),
         text = Color(0xFFE4E2DE),       // Pearl White
-        textFaint = Color(0xFF80848C),
+        textFaint = Color(0xFFA5A9B1),
         accent = Color(0xFFCFD2D8),     // a lighter silver for text-sized accents
         nova = Color(0xFFB4B1BE),       // Dusty Violet, lifted to read as text
         danger = Color(0xFFE3A6A2),
@@ -264,7 +264,7 @@ object Lunar {
         bodyMid = style(15, 25, FontWeight.Normal),
         bodySmall = style(14, 22, FontWeight.Normal),
         label = style(13, 19, FontWeight.Medium, 0.01),
-        micro = style(11, 16, FontWeight.Medium, 0.04),
+        micro = style(12, 18, FontWeight.Medium, 0.01),
     )
 
     object type {

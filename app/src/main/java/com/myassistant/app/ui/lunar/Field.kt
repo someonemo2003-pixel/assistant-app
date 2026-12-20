@@ -2,6 +2,7 @@ package com.myassistant.app.ui.lunar
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import com.myassistant.app.ui.universe.universeGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.ui.graphics.Color
@@ -94,9 +95,12 @@ fun LunarField(
             cursorBrush = SolidColor(Lunar.colors.accent),
             decorationBox = { inner ->
                 Row(
-                    Modifier.fillMaxWidth().clip(shape).background(Lunar.colors.well)
+                    Modifier.fillMaxWidth().then(
+                        if (Themes.universe) Modifier.universeGlass(shape).background(Lunar.colors.well.copy(alpha = 0.55f))
+                        else Modifier.clip(shape).background(Lunar.colors.well),
+                    )
                         .drawBehind {
-                            if (Themes.harbor) return@drawBehind // Harbor: a flat ink well, the rim does the work.
+                            if (Themes.harbor || Themes.universe) return@drawBehind // Harbor: a flat ink well, the rim does the work.
                             // A recessed well: shade falls in from the top edge.
                             drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
                                 0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent,

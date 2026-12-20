@@ -18,7 +18,9 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.absoluteOffset
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -158,25 +160,27 @@ fun UniverseSky(vm: AppViewModel) {
 @Composable
 fun UniverseMoonTouch() {
     val haptics = LocalHapticFeedback.current
-    // x, y, size of the touch box; frozen while a finger is down so the gesture's coordinates stay steady.
-    val frozen = remember { IntArray(3) }
+    // The layer follows the body without measuring the layout on every frame. Freeze its
+    // transform for the duration of a gesture and convert local deltas back to screen pixels.
+    val frozen = remember { FloatArray(3) }
     // AbsoluteAlignment: in the forced-RTL app a plain Box would start its child at the right edge.
     Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.AbsoluteAlignment.TopLeft) { Box(
         Modifier
             .clearAndSetSemantics { }
-            // absoluteOffset: the app is forced RTL, and a plain offset would mirror the box to the other side.
-            .absoluteOffset { UniverseScene.frame.longValue; androidx.compose.ui.unit.IntOffset(frozen[0], frozen[1]) }
-            .layout { m, _ ->
-                UniverseScene.frame.longValue
+            .size(48.dp)
+            .graphicsLayer {
                 val s = UniverseScene
-                val radius = if (!s.tucked && s.mood != MoonMood.Page) s.visibleRadius() else 0f
+                s.frame.longValue
                 if (!s.touching) {
-                    frozen[2] = (radius * 2.5f).toInt()
-                    frozen[0] = (s.moonX + s.driftX).toInt() - frozen[2] / 2
-                    frozen[1] = (s.moonY + s.driftY).toInt() - frozen[2] / 2
+                    val r = if (s.tucked || s.mood == MoonMood.Page) 0f else s.visibleRadius()
+                    frozen[0] = if (r > 0f) s.moonX + s.driftX - size.width / 2 else -size.width * 2
+                    frozen[1] = s.moonY + s.driftY - size.height / 2
+                    frozen[2] = max(1f, 2.5f * r / size.width)
                 }
-                val p = m.measure(androidx.compose.ui.unit.Constraints.fixed(frozen[2], frozen[2]))
-                layout(p.width, p.height) { p.place(0, 0) }
+                translationX = frozen[0]
+                translationY = frozen[1]
+                scaleX = frozen[2]
+                scaleY = frozen[2]
             }
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -186,6 +190,7 @@ fun UniverseMoonTouch() {
                     s.touchStart()
                     val feel = UniverseSettings.haptics
                     if (feel) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    val scale = frozen[2]
                     val slop = viewConfiguration.touchSlop
                     var mode = 0 // 0 undecided, 1 rotate surface, 2 move, 3 pinch
                     var last = down.position
@@ -211,7 +216,7 @@ fun UniverseMoonTouch() {
                             if (pressed.isEmpty()) {
                                 when (mode) {
                                     0 -> if (travelled < slop) s.tap()
-                                    2 -> { val v = vt.calculateVelocity(); s.dragEnd(v.x, v.y) }
+                                    2 -> { val v = vt.calculateVelocity(); s.dragEnd(v.x * scale, v.y * scale) }
                                     else -> s.rotateEnd()
                                 }
                                 break
@@ -224,7 +229,7 @@ fun UniverseMoonTouch() {
                                 continue
                             }
                             val ch = pressed.first()
-                            val delta = ch.position - last
+                            val delta = (ch.position - last) * scale
                             val dt = ((ch.uptimeMillis - lastTime).coerceAtLeast(1L)) / 1000f
                             last = ch.position; lastTime = ch.uptimeMillis
                             travelled += delta.getDistance()
@@ -275,11 +280,15 @@ private fun GyroParallax() {
 /** The settings cards cover most of the sky. Reuse its clock and renderer next to the sliders. */
 @RequiresApi(33)
 @Composable
-internal fun LiveSkyPreview(modifier: Modifier) {
+internal fun LiveSkyPreview(
+    modifier: Modifier,
+    body: CelestialBody = UniverseSettings.body,
+    miniature: Boolean = false,
+) {
     val renderer = remember { SkyRenderer() }
     Box(modifier.drawBehind {
         UniverseScene.frame.longValue
-        renderer.draw(this, preview = true)
+        renderer.draw(this, preview = true, body = body, miniature = miniature)
     })
 }
 
@@ -298,17 +307,20 @@ private class SkyRenderer {
     private val front = android.graphics.Path()
     private val toLocal = FloatArray(9)
     private val light = FloatArray(3)
-    private var craterSet = false
 
     init {
         basePaint.color = 0xFF101216.toInt()
-        moonPaint.shader = UniverseShaders.moon
         rocketPaint.shader = UniverseShaders.rocket
         flamePaint.shader = UniverseShaders.flame
         fallbackPaint.color = 0xFFB9BEC6.toInt()
     }
 
-    fun draw(scope: DrawScope, preview: Boolean = false) = scope.drawIntoCanvas { c ->
+    fun draw(
+        scope: DrawScope,
+        preview: Boolean = false,
+        body: CelestialBody = UniverseSettings.body,
+        miniature: Boolean = false,
+    ) = scope.drawIntoCanvas { c ->
         val s = UniverseScene
         val nc = c.nativeCanvas
         val w = scope.size.width
@@ -321,7 +333,66 @@ private class SkyRenderer {
 
         val cx = if (preview) w / 2f else s.moonX + s.driftX
         val cy = if (preview) h / 2f else s.moonY + s.driftY
-        val R = if (preview) h * 0.23f * UniverseSettings.moonSize else s.visibleRadius() * (0.86f + 0.14f * ease)
+        val R = when {
+            miniature -> minOf(w, h) * 0.48f / body.extent(s.orbitK)
+            preview -> h * 0.23f * UniverseSettings.moonSize
+            else -> s.visibleRadius() * (0.86f + 0.14f * ease)
+        }
+        if (!miniature) drawSky(nc, s, w, h, cx, cy, R, ease, intro, bright)
+        if (R <= 0f) return@drawIntoCanvas
+        val groupAlpha = ease
+
+        // Voice ripples: soft rings that follow speech.
+        if (s.ripple > 0.01f) {
+            ringPaint.strokeWidth = 1.2f * d
+            for (i in 0 until 3) {
+                val ph = (s.ripplePhase + i / 3f) % 1f
+                ringPaint.color = 0xFFE4E2DE.toInt()
+                ringPaint.alpha = (255 * s.ripple * 0.22f * (1f - ph) * groupAlpha).toInt()
+                nc.drawCircle(cx, cy, R * (1.08f + ph * 0.9f), ringPaint)
+            }
+        }
+
+        // The orbit, split into the half behind the moon and the half in front.
+        buildOrbit(s, cx, cy, R)
+        orbitPaint.strokeWidth = 0.9f * d
+        orbitPaint.color = 0xFFD6D4D0.toInt()
+        orbitPaint.alpha = (255 * s.orbitAlpha * 0.6f * groupAlpha).toInt()
+        nc.drawPath(back, orbitPaint)
+
+        val behind = s.rocket[2] < 0f
+        if (behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
+
+        // The sphere.
+        val moon = UniverseShaders.sphere(body)
+        if (moon == null) {
+            // Only if this phone's AGSL compiler refused the shader: a plain silver disc, so nothing breaks.
+            fallbackPaint.alpha = (255 * groupAlpha).toInt()
+            nc.drawCircle(cx, cy, R, fallbackPaint)
+            orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
+            nc.drawPath(front, orbitPaint)
+            return@drawIntoCanvas
+        }
+        moon.setFloatUniform("center", cx, cy)
+        moon.setFloatUniform("radius", R)
+        moon.setFloatUniform("viewToBody", s.rotation)
+        moon.setFloatUniform("sun", s.sun[0], s.sun[1], s.sun[2])
+        moon.setFloatUniform("bright", bright)
+        moon.setFloatUniform("rimGlow", (s.glow - 0.12f).coerceIn(0f, 1f) + s.done * 0.4f)
+        moon.setFloatUniform("alpha", groupAlpha)
+        moonPaint.shader = moon
+        nc.drawRect(cx - R - 2f, cy - R - 2f, cx + R + 2f, cy + R + 2f, moonPaint)
+
+        orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
+        nc.drawPath(front, orbitPaint)
+        if (!behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
+    }
+
+    private fun drawSky(
+        nc: android.graphics.Canvas, s: UniverseScene, w: Float, h: Float, cx: Float, cy: Float,
+        R: Float, ease: Float, intro: Float, bright: Float,
+    ) {
+        val d = s.density
         val sky = UniverseShaders.sky
         if (sky != null) {
             s.skyUniforms { name, value -> sky.setFloatUniform(name, value) }
@@ -354,55 +425,6 @@ private class SkyRenderer {
                 drawPoints(b.points, 0, b.count, starPaint)
             }
         }
-
-        if (R <= 0f) return@drawIntoCanvas
-        val groupAlpha = ease
-
-        // Voice ripples: soft rings that follow speech.
-        if (s.ripple > 0.01f) {
-            ringPaint.strokeWidth = 1.2f * d
-            for (i in 0 until 3) {
-                val ph = (s.ripplePhase + i / 3f) % 1f
-                ringPaint.color = 0xFFE4E2DE.toInt()
-                ringPaint.alpha = (255 * s.ripple * 0.22f * (1f - ph) * groupAlpha).toInt()
-                nc.drawCircle(cx, cy, R * (1.08f + ph * 0.9f), ringPaint)
-            }
-        }
-
-        // The orbit, split into the half behind the moon and the half in front.
-        buildOrbit(s, cx, cy, R)
-        orbitPaint.strokeWidth = 0.9f * d
-        orbitPaint.color = 0xFFD6D4D0.toInt()
-        orbitPaint.alpha = (255 * s.orbitAlpha * 0.6f * groupAlpha).toInt()
-        nc.drawPath(back, orbitPaint)
-
-        val behind = s.rocket[2] < 0f
-        if (behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
-
-        // The sphere.
-        val moon = UniverseShaders.moon
-        if (moon == null) {
-            // Only if this phone's AGSL compiler refused the shader: a plain silver disc, so nothing breaks.
-            fallbackPaint.alpha = (255 * groupAlpha).toInt()
-            nc.drawCircle(cx, cy, R, fallbackPaint)
-            orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
-            nc.drawPath(front, orbitPaint)
-            return@drawIntoCanvas
-        }
-        if (!craterSet) { moon.setFloatUniform("craters", UniverseShaders.craters); craterSet = true }
-        moon.setFloatUniform("center", cx, cy)
-        moon.setFloatUniform("radius", R)
-        moon.setFloatUniform("viewToBody", s.rotation)
-        moon.setFloatUniform("sun", s.sun[0], s.sun[1], s.sun[2])
-        moon.setFloatUniform("bright", bright)
-        moon.setFloatUniform("rimGlow", (s.glow - 0.12f).coerceIn(0f, 1f) + s.done * 0.4f)
-        moon.setFloatUniform("alpha", groupAlpha)
-        moonPaint.shader = moon
-        nc.drawRect(cx - R - 2f, cy - R - 2f, cx + R + 2f, cy + R + 2f, moonPaint)
-
-        orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
-        nc.drawPath(front, orbitPaint)
-        if (!behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
     }
 
     private fun buildOrbit(s: UniverseScene, cx: Float, cy: Float, R: Float) {
@@ -436,7 +458,7 @@ private class SkyRenderer {
         val px = cx + s.rocket[0] * R
         val py = cy - s.rocket[1] * R
         // The Voyager stays a recognisable little vehicle whatever the moon's size.
-        val length = (R * 0.5f).coerceIn(18f * d, max(18f * d, R * 0.9f))
+        val length = if (preview) R * 0.55f else (R * 0.5f).coerceIn(18f * d, max(18f * d, R * 0.9f))
         val unit = length / 1.6f
         // The craft can leave the orbit on a side trip. Fade it before it reaches a message.
         val clearance = if (preview) Float.MAX_VALUE else s.rocketClearance(px, py)

@@ -56,10 +56,10 @@ fun BrowserScreen(vm: AppViewModel) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = 16.dp, end = 16.dp,
+                start = if (Themes.universe) 18.dp else 16.dp, end = if (Themes.universe) 18.dp else 16.dp,
                 top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(if (Themes.universe) 12.dp else 10.dp),
         ) {
             item(key = "summary") {
                 HorizonCount(sites.size.toString(), "موقع محظور نهائيًا",
@@ -72,8 +72,7 @@ fun BrowserScreen(vm: AppViewModel) {
                 val installed = remember(tick) { BrowserPolicy.isInstalled(ctx, pkg) }
                 val applied = remember(tick) { BrowserPolicy.applied(ctx, pkg) }
                 Row(
-                    Modifier.fillMaxWidth().clip(Lunar.shapes.card)
-                        .background(Lunar.colors.panel).padding(horizontal = 14.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().panelSurface().padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Box(
@@ -100,7 +99,7 @@ fun BrowserScreen(vm: AppViewModel) {
             item(key = "h-switches") { SectionTitle("إعدادات") }
             item(key = "switches") {
                 Column(
-                    Modifier.fillMaxWidth().clip(Lunar.shapes.card).background(Lunar.colors.panel),
+                    Modifier.fillMaxWidth().panelSurface(),
                 ) {
                     listOf(
                         Triple("ad_block", "مانع الإعلانات", "يمنع الإعلانات في كل البرامج والمتصفحات عن طريق AdGuard DNS" +
@@ -136,8 +135,7 @@ fun BrowserScreen(vm: AppViewModel) {
             items(BrowserPolicy.PRESETS, key = { "p-" + it.title }) { p ->
                 val left = p.sites.filter { it !in sites }
                 Row(
-                    Modifier.fillMaxWidth().clip(Lunar.shapes.card)
-                        .background(Lunar.colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
+                    Modifier.fillMaxWidth().panelSurface().padding(horizontal = 16.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(Modifier.weight(1f)) {
@@ -154,8 +152,7 @@ fun BrowserScreen(vm: AppViewModel) {
 
             item(key = "add") {
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 6.dp).clip(Lunar.shapes.card)
-                        .background(Lunar.colors.panel).padding(16.dp),
+                    Modifier.fillMaxWidth().padding(top = 6.dp).panelSurface().padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text("احظر موقع", style = Lunar.type.heading)
@@ -187,8 +184,7 @@ fun BrowserScreen(vm: AppViewModel) {
                 item(key = "h-sites") { SectionTitle("محظور نهائيًا · ${sites.size}") }
                 items(sites, key = { "s-$it" }) { s ->
                     Row(
-                        Modifier.fillMaxWidth().clip(Lunar.shapes.card)
-                            .background(Lunar.colors.panel).padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().panelSurface().padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(s, style = Lunar.type.body, modifier = Modifier.weight(1f), maxLines = 1)

@@ -29,10 +29,10 @@ object MoonPlacement {
 
     class Spot(val x: Float, val y: Float, val radius: Float, val tucked: Boolean)
 
-    fun clearance(usable: Area, occupied: Collection<Area>, x: Float, y: Float): Float {
+    fun clearance(usable: Area, occupied: List<Area>, x: Float, y: Float): Float {
         var r = min(min(x - usable.left, usable.right - x), min(y - usable.top, usable.bottom - y))
-        for (o in occupied) {
-            r = min(r, o.distanceTo(x, y))
+        for (i in occupied.indices) {
+            r = min(r, occupied[i].distanceTo(x, y))
             if (r <= 0f) return 0f
         }
         return max(0f, r)
@@ -48,7 +48,7 @@ object MoonPlacement {
      */
     fun place(
         usable: Area,
-        occupied: Collection<Area>,
+        occupied: List<Area>,
         want: Float,
         least: Float,
         preferX: Float,

@@ -1,6 +1,8 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
+import com.myassistant.app.ui.universe.GlassKind
+import com.myassistant.app.ui.universe.universeGlass
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -127,8 +129,11 @@ internal fun OpenCodeSection(vm: AppViewModel, asDefault: Boolean) {
     shown.forEach { id ->
         val on = id == current
         Row(
-            Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(Lunar.shapes.small)
-                .background(if (on) Lunar.colors.dusk.copy(alpha = 0.32f) else Lunar.colors.panel)
+            Modifier.padding(vertical = 5.dp).fillMaxWidth().then(
+                    if (Themes.universe) Modifier.universeGlass(Lunar.shapes.small,
+                        if (on) GlassKind.Frosted else GlassKind.Smoked)
+                    else Modifier.clip(Lunar.shapes.small).background(if (on) Lunar.colors.dusk.copy(alpha = 0.32f) else Lunar.colors.panel),
+                )
                 .border(if (on) 1.dp else 0.8.dp, if (on) Lunar.colors.accent.copy(alpha = 0.55f) else Lunar.colors.rim, Lunar.shapes.small)
                 .combinedClickable(onClick = { pick(id) }, onLongClick = { s.setOpencodeModel(id); s.sessionOpencode.value = "" })
                 .padding(horizontal = 14.dp, vertical = 12.dp),
@@ -161,8 +166,11 @@ internal fun ModelSection(
     providers.forEach { c ->
         val on = (selected.ifEmpty { default }) == c.id
         Row(
-            Modifier.padding(vertical = 5.dp).fillMaxWidth().clip(Lunar.shapes.small)
-                .background(if (on) Lunar.colors.dusk.copy(alpha = 0.32f) else Lunar.colors.panel)
+            Modifier.padding(vertical = 5.dp).fillMaxWidth().then(
+                    if (Themes.universe) Modifier.universeGlass(Lunar.shapes.small,
+                        if (on) GlassKind.Frosted else GlassKind.Smoked)
+                    else Modifier.clip(Lunar.shapes.small).background(if (on) Lunar.colors.dusk.copy(alpha = 0.32f) else Lunar.colors.panel),
+                )
                 .border(if (on) 1.dp else 0.8.dp, if (on) Lunar.colors.accent.copy(alpha = 0.55f) else Lunar.colors.rim, Lunar.shapes.small)
                 .combinedClickable(onClick = { onPick(c.id) }, onLongClick = { onDefault(c.id) })
                 .padding(horizontal = 14.dp, vertical = 12.dp),

@@ -2,6 +2,7 @@ package com.myassistant.app.ui.chat.lunar
 
 import com.myassistant.app.ui.*
 import com.myassistant.app.ui.lunar.*
+import com.myassistant.app.ui.universe.SpaceMark
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.verticalScroll
@@ -66,7 +67,18 @@ internal fun SlashSuggestions(input: String, onPick: (String) -> Unit) {
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        when (c.command) {
+                        if (Themes.universe) when (c.command) {
+                            "/update" -> SpaceMark.Comet
+                            "/telegram" -> SpaceMark.Shield
+                            "/health" -> SpaceMark.Pulse
+                            "/bank" -> SpaceMark.Bank
+                            "/tasks" -> SpaceMark.Check
+                            "/modules" -> SpaceMark.Satellite
+                            "/models" -> SpaceMark.Planet
+                            "/providers" -> SpaceMark.Flash
+                            "/backup" -> SpaceMark.Download
+                            else -> SpaceMark.Console
+                        }.vector else when (c.command) {
                             "/blockapps" -> NovaIcons.Lock
                             "/update" -> NovaIcons.Refresh
                             "/extension" -> NovaIcons.Globe

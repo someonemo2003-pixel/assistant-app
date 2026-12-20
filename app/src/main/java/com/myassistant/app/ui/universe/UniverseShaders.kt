@@ -19,7 +19,19 @@ object UniverseShaders {
 
     /** Null if the phone's AGSL compiler refused a shader; the renderer then draws a plain fallback instead. */
     val sky: RuntimeShader? by lazy { compile("sky", SKY) }
-    val moon: RuntimeShader? by lazy { compile("moon", MOON) }
+    private val moon by lazy { compile("moon", MOON)?.apply { setFloatUniform("craters", craters) } }
+    private val ice by lazy { compile("ice", SPHERE + ICE + LIGHT) }
+    private val copper by lazy { compile("copper", SPHERE + COPPER + LIGHT) }
+    private val giant by lazy { compile("giant", SPHERE + GIANT + LIGHT) }
+    private val ocean by lazy { compile("ocean", SPHERE + OCEAN + LIGHT) }
+
+    fun sphere(body: CelestialBody) = when (body) {
+        CelestialBody.Moon -> moon
+        CelestialBody.Ice -> ice
+        CelestialBody.Copper -> copper
+        CelestialBody.Giant -> giant
+        CelestialBody.Ocean -> ocean
+    }
     val rocket: RuntimeShader? by lazy { compile("rocket", ROCKET) }
     val flame: RuntimeShader? by lazy { compile("flame", FLAME) }
 
@@ -84,12 +96,11 @@ half4 main(float2 fc) {
 }
 """
 
-    private const val MOON = DITHER + """
+    private const val SPHERE = DITHER + """
 uniform float2 center;
 uniform float radius;
 uniform float3x3 viewToBody;
 uniform float3 sun;
-uniform float4 craters[20];
 uniform float bright;
 uniform float rimGlow;
 uniform float alpha;
@@ -124,6 +135,67 @@ half4 main(float2 fc) {
     float3 p = viewToBody * n;
     float3 L = viewToBody * sun;
 
+"""
+
+    private const val FINISH = """
+    float3 lit = col * dif * 1.06 + col * 0.05;
+    // A subtle edge light all round the limb, and the interactive glow on top of it (never on the lit area).
+    float fres = pow(1.0 - n.z, 3.0);
+    lit += float3(0.87, 0.86, 0.84) * fres * (0.05 + 0.2 * rimGlow);
+    lit = lit * bright + dither(fc);
+    float a = cover * alpha;
+    return half4(half3(lit * a), half(a));
+}
+"""
+
+    // Materials only change albedo. Rotation moves the texture, never the terminator.
+    private const val LIGHT = """
+    float geo = dot(p, L);
+    float dif = pow(max(geo, 0.0), 0.9) * ss(-0.035, 0.12, geo);
+""" + FINISH
+
+    // Two intersecting systems of hairline faults under blue-white frost.
+    private const val ICE = """
+    float frost = noise(p * 4.0);
+    float3 rock = p * 6.0 + 0.65 * frost;
+    float fault = abs(noise(rock) - 0.49);
+    float seam = abs(noise(rock.yzx * 1.7 + 4.2) - 0.56);
+    float crack = 1.0 - ss(0.004, 0.043, min(fault, seam * 1.65));
+    float3 col = mix(float3(0.41, 0.59, 0.68), float3(0.86, 0.91, 0.92), frost);
+    col *= 1.0 - 0.46 * crack + 0.11 * (1.0 - ss(0.0, 0.07, abs(fault - 0.055)));
+"""
+
+    // Iron oxide highlands with terraced edges around smooth basalt basins.
+    private const val COPPER = """
+    float h = noise(p * 2.65 + 4.3) + noise(p * 7.0) * 0.22 + noise(p * 21.0) * 0.05;
+    float3 col = mix(float3(0.33, 0.19, 0.15), float3(0.76, 0.45, 0.28), ss(0.51, 0.565, h));
+    col += float3(0.12, 0.17, 0.14) * ss(0.66, 0.85, h);
+    col *= 1.0 + 0.15 * (1.0 - ss(0.0, 0.032, abs(h - 0.59)));
+"""
+
+    // Tilted wind belts, deflected around an oval anticyclone anchored on the globe.
+    private const val GIANT = """
+    float lat = dot(p, float3(0.30, 0.95394, 0.0));
+    float3 storm = p - float3(-0.36, -0.12, 0.925);
+    float eye = length(float3(storm.x - storm.y * 0.32, (storm.y + storm.x * 0.32) * 2.1, storm.z));
+    float wind = lat + 0.054 * noise(p * 8.0) + 0.075 * exp(-eye * eye * 12.0);
+    float belts = 0.5 + 0.29 * sin(wind * 21.0) + 0.14 * sin(wind * 49.0) + 0.07 * sin(wind * 102.0);
+    float3 col = mix(float3(0.41, 0.30, 0.31), float3(0.90, 0.81, 0.68), belts);
+    col = mix(float3(0.58, 0.31, 0.24) + 0.18 * sin(eye * 42.0), col, ss(0.13, 0.26, eye));
+"""
+
+    // Shallow turquoise shelves, deep ocean, windswept clouds and polar caps.
+    private const val OCEAN = """
+    float depth = noise(p * 2.9 + 1.2) + 0.23 * noise(p * 9.4);
+    float3 col = mix(float3(0.10, 0.23, 0.30), float3(0.29, 0.60, 0.58), ss(0.39, 0.67, depth));
+    col = mix(col, float3(0.58, 0.61, 0.46), ss(0.65, 0.69, depth));
+    float3 flow = float3(p.x + p.y * p.y, p.y * 2.8, p.z);
+    float cloud = noise(flow * 3.1) + 0.27 * noise(flow * 10.0);
+    float coverCloud = max(ss(0.69, 0.92, cloud), ss(0.84, 0.99, abs(p.y) + 0.08 * cloud));
+    col = mix(col, float3(0.86, 0.89, 0.87), coverCloud * 0.86);
+"""
+
+    private const val MOON = "uniform float4 craters[20];" + SPHERE + """
     // Shallow, smooth round craters: a gentle bowl and a soft raised rim, felt as a tilt of the normal.
     float3 tilt = float3(0.0);
     float floorShade = 0.0;
@@ -157,15 +229,7 @@ half4 main(float2 fc) {
     float3 tint = float3(0.86, 0.852, 0.836);
     float3 col = tint * albedo;
 
-    float3 lit = col * dif * 1.06 + col * 0.05;
-    // A subtle edge light all round the limb, and the interactive glow on top of it (never on the lit area).
-    float fres = pow(1.0 - n.z, 3.0);
-    lit += float3(0.87, 0.86, 0.84) * fres * (0.05 + 0.2 * rimGlow);
-    lit = lit * bright + dither(fc);
-    float a = cover * alpha;
-    return half4(half3(lit * a), half(a));
-}
-"""
+""" + FINISH
 
     private const val ROCKET = """
 uniform float2 center;
