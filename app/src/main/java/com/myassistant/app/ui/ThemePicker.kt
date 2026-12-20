@@ -44,7 +44,8 @@ internal fun ThemePicker() {
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 // A tiny night of that look: its sky, its moon and its text colour.
-                Canvas(Modifier.size(64.dp).clip(Lunar.shapes.small)) {
+                if (t == NovaTheme.Universe) com.myassistant.app.ui.universe.UniversePreview(Modifier.size(64.dp).clip(Lunar.shapes.small))
+                else Canvas(Modifier.size(64.dp).clip(Lunar.shapes.small)) {
                     drawRect(Brush.verticalGradient(listOf(p.navy, p.obsidian)))
                     val r = size.minDimension * 0.2f
                     val c = Offset(size.width * 0.62f, size.height * 0.38f)
@@ -62,5 +63,7 @@ internal fun ThemePicker() {
                 LunarCheck(checked = chosen, onCheckedChange = { if (it) Themes.set(ctx, t) })
             }
         }
+        // Pocket Universe's own settings ("كوني"), only while it is the look in use.
+        if (Themes.universe) com.myassistant.app.ui.universe.UniverseSettingsPanel()
     }
 }
