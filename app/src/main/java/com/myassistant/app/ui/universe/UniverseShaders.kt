@@ -1,0 +1,311 @@
+package com.myassistant.app.ui.universe
+
+import android.graphics.RuntimeShader
+import androidx.annotation.RequiresApi
+
+/**
+ * The scene's three AGSL shaders, compiled once per process.
+ *
+ * - [moon]: one complete sphere, lit per pixel. The phase comes only from the sun direction against the view
+ *   direction; the surface (soft matte ceramic, shallow round craters with soft rims, faint maria) turns with the
+ *   rotation matrix, so rotating never changes how much is lit. Low neutral ambient keeps the dark half barely visible;
+ *   a faint edge light and the interactive [rimGlow] sit on the limb only.
+ * - [rocket]: the Silent Voyager, ray-marched from a small signed-distance model (an ogive body, a nozzle and three
+ *   curved fins, with a porthole and a coral nose), shaded as soft matte pearl and coral. Orthographic, in a small box.
+ * - [flame]: a live, tapered thruster flame from time-varying noise, its length and light following thrust.
+ */
+@RequiresApi(33)
+object UniverseShaders {
+
+    /** Null if the phone's AGSL compiler refused a shader; the renderer then draws a plain fallback instead. */
+    val moon: RuntimeShader? by lazy { compile("moon", MOON) }
+    val rocket: RuntimeShader? by lazy { compile("rocket", ROCKET) }
+    val flame: RuntimeShader? by lazy { compile("flame", FLAME) }
+
+    private fun compile(name: String, src: String): RuntimeShader? = try {
+        RuntimeShader(src)
+    } catch (e: IllegalArgumentException) {
+        android.util.Log.e("NovaUniverse", "AGSL $name shader did not compile", e)
+        null
+    }
+
+    /** Crater centres on the unit sphere (xyz) and their radii (w): many small, a few broad, never a pattern. */
+    val craters: FloatArray by lazy {
+        val rnd = java.util.Random(7L)
+        val n = CRATERS
+        FloatArray(n * 4).also { a ->
+            for (i in 0 until n) {
+                // Uniform point on the sphere.
+                val z = rnd.nextFloat() * 2f - 1f
+                val t = rnd.nextFloat() * 2f * Math.PI.toFloat()
+                val r = kotlin.math.sqrt(1f - z * z)
+                a[i * 4] = r * kotlin.math.cos(t)
+                a[i * 4 + 1] = r * kotlin.math.sin(t)
+                a[i * 4 + 2] = z
+                val big = rnd.nextFloat()
+                a[i * 4 + 3] = if (big > 0.85f) 0.26f + rnd.nextFloat() * 0.1f else if (big > 0.5f) 0.14f + rnd.nextFloat() * 0.07f
+                else 0.07f + rnd.nextFloat() * 0.05f
+            }
+        }
+    }
+
+    const val CRATERS = 20
+
+    private const val MOON = """
+uniform float2 center;
+uniform float radius;
+uniform float3x3 viewToBody;
+uniform float3 sun;
+uniform float4 craters[20];
+uniform float bright;
+uniform float rimGlow;
+uniform float alpha;
+
+// smoothstep that is defined for reversed edges too (GLSL leaves edge0 >= edge1 undefined).
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+
+float hash(float3 p) {
+    p = fract(p * 0.3183099 + 0.1);
+    p *= 17.0;
+    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+}
+float noise(float3 x) {
+    float3 i = floor(x);
+    float3 f = fract(x);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(mix(hash(i), hash(i + float3(1.0, 0.0, 0.0)), f.x),
+                   mix(hash(i + float3(0.0, 1.0, 0.0)), hash(i + float3(1.0, 1.0, 0.0)), f.x), f.y),
+               mix(mix(hash(i + float3(0.0, 0.0, 1.0)), hash(i + float3(1.0, 0.0, 1.0)), f.x),
+                   mix(hash(i + float3(0.0, 1.0, 1.0)), hash(i + float3(1.0, 1.0, 1.0)), f.x), f.y), f.z);
+}
+
+half4 main(float2 fc) {
+    float2 q = (fc - center) / radius;
+    q.y = -q.y;
+    float rr = dot(q, q);
+    float rad = sqrt(rr);
+    float aa = 1.4 / radius;
+    float cover = 1.0 - ss(1.0 - aa, 1.0, rad);
+    if (cover <= 0.0) return half4(0.0);
+    float3 n = float3(q, sqrt(max(0.0, 1.0 - min(rr, 1.0))));
+    float3 p = viewToBody * n;
+    float3 L = viewToBody * sun;
+
+    // Shallow, smooth round craters: a gentle bowl and a soft raised rim, felt as a tilt of the normal.
+    float3 tilt = float3(0.0);
+    float floorShade = 0.0;
+    for (int i = 0; i < 20; i++) {
+        float4 c = craters[i];
+        float3 v = p - c.xyz;
+        float d = length(v) / c.w;
+        if (d < 1.7) {
+            float3 g = v - dot(v, p) * p;
+            float gl = length(g);
+            g = gl > 0.0001 ? g / gl : float3(0.0);
+            float bowl = d < 1.0 ? 0.16 * d : 0.0;
+            float e = (d - 1.0);
+            float rim = exp(-e * e / 0.045);
+            float rimSlope = -2.0 * e / 0.045 * rim * 0.035;
+            tilt += g * ((bowl + rimSlope) / c.w) * 0.42;
+            floorShade += (d < 0.92 ? 0.045 * (1.0 - d * d) : 0.0) - rim * 0.012;
+        }
+    }
+    float3 nb = normalize(p - tilt);
+
+    // The phase: geometry alone decides lit and dark; craters only shade within the light.
+    float geo = dot(p, L);
+    float nl = clamp(dot(nb, L), 0.0, 1.0);
+    float terminator = ss(-0.035, 0.12, geo);
+    float dif = pow(nl, 0.9) * terminator;
+
+    // Matte silver ceramic: faint maria, a fine speckle, darker crater floors.
+    float m = noise(p * 2.1) * 0.6 + noise(p * 4.7 + 3.1) * 0.3 + noise(p * 11.0) * 0.1;
+    float albedo = 0.76 - 0.09 * ss(0.42, 0.72, m) - floorShade + (noise(p * 38.0) - 0.5) * 0.022;
+    float3 tint = float3(0.80, 0.792, 0.776);
+    float3 col = tint * albedo;
+
+    float3 lit = col * dif * 1.06 + col * 0.05;
+    // A subtle edge light all round the limb, and the interactive glow on top of it (never on the lit area).
+    float fres = pow(1.0 - n.z, 3.0);
+    lit += float3(0.87, 0.86, 0.84) * fres * (0.05 + 0.2 * rimGlow);
+    lit *= bright;
+    float a = cover * alpha;
+    return half4(half3(lit * a), half(a));
+}
+"""
+
+    private const val ROCKET = """
+uniform float2 center;
+uniform float unit;
+uniform float3x3 toLocal;
+uniform float3 light;
+uniform float thrust;
+uniform float bright;
+uniform float alpha;
+
+// smoothstep that is defined for reversed edges too (GLSL leaves edge0 >= edge1 undefined).
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+
+float sdVesica(float2 p, float r, float d) {
+    p = abs(p);
+    float b = sqrt(r * r - d * d);
+    return ((p.y - b) * d > p.x * b) ? length(p - float2(0.0, b)) : length(p - float2(-d, 0.0)) - r;
+}
+float sdTri(float2 p, float2 p0, float2 p1, float2 p2) {
+    float2 e0 = p1 - p0; float2 e1 = p2 - p1; float2 e2 = p0 - p2;
+    float2 v0 = p - p0; float2 v1 = p - p1; float2 v2 = p - p2;
+    float2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+    float2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+    float2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+    float s = sign(e0.x * e2.y - e0.y * e2.x);
+    float2 d = min(min(float2(dot(pq0, pq0), s * (v0.x * e0.y - v0.y * e0.x)),
+                       float2(dot(pq1, pq1), s * (v1.x * e1.y - v1.y * e1.x))),
+                       float2(dot(pq2, pq2), s * (v2.x * e2.y - v2.y * e2.x)));
+    return -sqrt(d.x) * sign(d.y);
+}
+// Body: an ogive (a revolved vesica), pointed and softly rounded at the nose, cut flat above the nozzle.
+float body(float3 p) {
+    float2 q = float2(length(p.xz), p.y - 0.06);
+    float v = sdVesica(q, 1.3608, 1.1008) - 0.012;
+    return max(v, -0.50 - p.y);
+}
+float nozzle(float3 p) {
+    float y = p.y + 0.5;
+    float t = clamp(-y / 0.15, 0.0, 1.0);
+    float rr = mix(0.12, 0.17, t);
+    float2 q = float2(length(p.xz) - rr, abs(y + 0.075) - 0.075);
+    return min(max(q.x, q.y), 0.0) + length(max(q, float2(0.0))) - 0.008;
+}
+// Three small curved fins, 120 degrees apart: one away from you, two out to the sides.
+float fins(float3 p) {
+    float ang = atan(p.z, p.x);
+    float sector = 2.0943951;
+    float a = mod(ang + 1.5707963 + sector * 0.5, sector) - sector * 0.5;
+    float r = length(p.xz);
+    float3 f = float3(r * cos(a), p.y, r * sin(a));
+    float2 xy = float2(f.x - 0.06 * (f.y + 0.3) * (f.y + 0.3), f.y);
+    float d = min(sdTri(xy, float2(0.13, -0.02), float2(0.45, -0.56), float2(0.13, -0.46)),
+                  sdTri(xy, float2(0.45, -0.56), float2(0.43, -0.70), float2(0.13, -0.46)));
+    float th = abs(f.z) - 0.026;
+    return length(max(float2(d, th), float2(0.0))) + min(max(d, th), 0.0) - 0.014;
+}
+float map(float3 p) { return min(min(body(p), nozzle(p)), fins(p)); }
+
+half4 main(float2 fc) {
+    float2 q = (fc - center) / unit;
+    q.y = -q.y;
+    if (dot(q, q) > 1.35) return half4(0.0);
+    float3 ro = toLocal * float3(q, 2.0);
+    float3 rd = toLocal * float3(0.0, 0.0, -1.0);
+    float t = 0.0;
+    float minD = 1000.0;
+    float tMin = 0.0;
+    bool hit = false;
+    for (int i = 0; i < 56; i++) {
+        float d = map(ro + rd * t);
+        if (d < minD) { minD = d; tMin = t; }
+        if (d < 0.0012) { hit = true; break; }
+        t += d * 0.85;
+        if (t > 4.2) break;
+    }
+    float px = 1.0 / unit;
+    float cover = hit ? 1.0 : 1.0 - ss(0.0, px * 1.25, minD);
+    if (cover <= 0.0) return half4(0.0);
+    float3 p = ro + rd * (hit ? t : tMin);
+    float h = 0.0025;
+    float3 n = normalize(float3(1.0, -1.0, -1.0) * map(p + float3(1.0, -1.0, -1.0) * h) + float3(-1.0, -1.0, 1.0) * map(p + float3(-1.0, -1.0, 1.0) * h)
+        + float3(-1.0, 1.0, -1.0) * map(p + float3(-1.0, 1.0, -1.0) * h) + float3(1.0, 1.0, 1.0) * map(p + float3(1.0, 1.0, 1.0) * h));
+
+    float3 pearl = float3(0.87, 0.86, 0.84);
+    float3 coral = float3(0.949, 0.388, 0.408);
+    float3 col = pearl;
+    bool glass = false;
+    float db = body(p); float dn = nozzle(p); float df = fins(p);
+    if (df < db && df < dn) {
+        col = coral;
+    } else if (dn < db) {
+        col = float3(0.40, 0.41, 0.44);
+    } else {
+        if (p.y > 0.41) col = coral;
+        else if (p.y > 0.385) col = float3(0.70, 0.71, 0.73);
+        float pr = length(float2(p.x, p.y - 0.10));
+        if (p.z > 0.0) {
+            if (pr < 0.1) { col = float3(0.11, 0.125, 0.14); glass = true; }
+            else if (pr < 0.135) col = float3(0.64, 0.65, 0.68);
+        }
+    }
+    float3 L = normalize(toLocal * light);
+    float3 V = toLocal * float3(0.0, 0.0, 1.0);
+    float hl = clamp(dot(n, L) * 0.5 + 0.5, 0.0, 1.0);
+    float dif = hl * hl;
+    float facing = clamp(dot(n, V), 0.0, 1.0);
+    float3 c = col * (0.2 + 0.7 * dif + 0.16 * facing);
+    if (glass) {
+        float3 hv = normalize(L + V);
+        c += float3(0.85) * pow(max(dot(n, hv), 0.0), 36.0) * 0.32;
+        c += float3(0.05, 0.06, 0.07) * facing;
+    }
+    c += pearl * pow(1.0 - facing, 3.0) * 0.1;
+    // Warm light from the flame on the tail.
+    c += float3(1.0, 0.62, 0.36) * thrust * 0.32 * ss(-0.2, -0.62, p.y) * clamp(0.5 - n.y * 0.5, 0.0, 1.0);
+    c *= bright;
+    float a = cover * alpha;
+    return half4(half3(c * a), half(a));
+}
+"""
+
+    private const val FLAME = """
+uniform float2 origin;
+uniform float2 dir;
+uniform float len;
+uniform float wid;
+uniform float time;
+uniform float thrust;
+uniform float alpha;
+
+// smoothstep that is defined for reversed edges too (GLSL leaves edge0 >= edge1 undefined).
+float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
+
+float hash2(float2 p) { return fract(sin(dot(p, float2(127.1, 311.7))) * 43758.5453); }
+float vnoise(float2 p) {
+    float2 i = floor(p);
+    float2 f = fract(p);
+    f = f * f * (3.0 - 2.0 * f);
+    return mix(mix(hash2(i), hash2(i + float2(1.0, 0.0)), f.x), mix(hash2(i + float2(0.0, 1.0)), hash2(i + float2(1.0, 1.0)), f.x), f.y);
+}
+
+half4 main(float2 fc) {
+    float2 d = fc - origin;
+    float u = dot(d, dir) / len;
+    float v = dot(d, float2(-dir.y, dir.x)) / wid;
+    if (u < -0.4 || u > 1.3 || abs(v) > 1.8) return half4(0.0);
+    float n1 = vnoise(float2(u * 5.0 - time * 9.0, v * 2.0)) - 0.5;
+    float n2 = vnoise(float2(u * 11.0 - time * 15.0, v * 3.0 + 7.0)) - 0.5;
+    float vv = v + (n1 * 0.32 + n2 * 0.14) * u;
+    float uu = u + n1 * 0.07;
+    float shape = pow(clamp(1.0 - uu, 0.0, 1.0), 0.85) * ss(-0.12, 0.16, uu);
+    float w = 0.5 * shape + 0.0001;
+    float body = ss(w, w * 0.25, abs(vv));
+    float core = ss(w * 0.55, 0.0, abs(vv)) * ss(0.62, 0.0, uu);
+    float3 cOut = float3(1.0, 0.53, 0.27);
+    float3 cMid = float3(1.0, 0.75, 0.56);
+    float3 cHot = float3(1.0, 0.95, 0.84);
+    float3 col = mix(cOut, cMid, ss(0.9, 0.2, uu));
+    col = mix(col, cHot, core);
+    float a = body * (0.55 + 0.45 * core) * ss(1.05, 0.5, uu);
+    for (int i = 0; i < 3; i++) {
+        float fi = float(i);
+        float s = fract(time * 0.8 + fi * 0.333);
+        float wu = 0.55 + s * 0.65;
+        float wv = sin(fi * 2.3 + time * 1.7) * 0.35 * s;
+        float2 k = float2((u - wu) * 3.0, v - wv);
+        a += exp(-dot(k, k) * 30.0) * 0.22 * (1.0 - s) * thrust;
+    }
+    a = clamp(a * alpha, 0.0, 1.0);
+    // A faint light spill round the nozzle.
+    float g = exp(-(u * u * 5.0 + v * v * 1.1)) * 0.16 * thrust * alpha;
+    float3 c = col * a + float3(1.0, 0.7, 0.45) * g;
+    return half4(half3(c), half(clamp(a + g, 0.0, 1.0)));
+}
+"""
+}
