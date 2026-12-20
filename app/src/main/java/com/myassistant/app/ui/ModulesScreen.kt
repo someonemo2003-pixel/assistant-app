@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -68,18 +67,14 @@ fun ModulesScreen(vm: AppViewModel) {
             item {
                 if (checking) LunarProgressBar(null, Modifier.fillMaxWidth())
                 status?.let { Text(it, color = Lunar.colors.accent, modifier = Modifier.padding(vertical = 4.dp)) }
-                Text(
-                    "القطع بتتحدّث لوحدها من غير تحديث للتطبيق. كل قطعة متوقّعة، ومش بتعمل غير اللي مسموحلها بيه.",
-                    style = Lunar.type.bodyMid, color = Lunar.colors.textMuted,
-                )
+                HorizonCount(list.count { it.enabled }.toString(), "القطع الشغّالة",
+                    "كل قطعة بتتحدّث لوحدها وبتستخدم الصلاحيات المسموحة ليها بس.")
             }
-            if (list.isEmpty()) item {
-                Text("مفيش قطع لسه. دوس على زرار التحديث فوق.", modifier = Modifier.padding(top = 24.dp))
-            }
+            if (list.isEmpty()) item { QuietWater("مفيش قطع لسه. جرّب التحديث من فوق.") }
             items(list, key = { it.manifest.id }) { m ->
                 androidx.compose.runtime.CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) {
                 Column(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+                    Modifier.fillMaxWidth().clip(Lunar.shapes.card)
                         .background(Lunar.colors.panel).padding(16.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

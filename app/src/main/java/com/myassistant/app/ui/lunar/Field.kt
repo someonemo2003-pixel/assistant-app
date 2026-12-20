@@ -96,6 +96,7 @@ fun LunarField(
                 Row(
                     Modifier.fillMaxWidth().clip(shape).background(Lunar.colors.well)
                         .drawBehind {
+                            if (Themes.harbor) return@drawBehind // Harbor: a flat ink well, the rim does the work.
                             // A recessed well: shade falls in from the top edge.
                             drawRect(androidx.compose.ui.graphics.Brush.verticalGradient(
                                 0f to Color.Black.copy(alpha = 0.35f), 0.3f to Color.Transparent,
@@ -110,7 +111,7 @@ fun LunarField(
                                 androidx.compose.ui.geometry.Offset(size.width * 0.85f, size.height - 1.dp.toPx()), 1.dp.toPx(),
                             )
                         }
-                        .border(if (focused) 1.2.dp else 0.8.dp, edge, shape)
+                        .border(if (Themes.harbor) (if (focused) 1.5.dp else 1.dp) else if (focused) 1.2.dp else 0.8.dp, edge, shape)
                         .defaultMinSize(minHeight = 50.dp)
                         .padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,

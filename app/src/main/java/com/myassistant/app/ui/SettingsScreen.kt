@@ -31,14 +31,8 @@ import com.myassistant.app.core.newId
 fun SettingsScreen(vm: AppViewModel) {
     val configs by vm.providerStore.configs.collectAsState()
     val keysVersion by vm.providerStore.keysVersion.collectAsState()
-    val learn by vm.settings.learnFromAi.collectAsState()
-    val autoMemory by vm.settings.autoMemory.collectAsState()
-    val meaning by vm.meaningState.collectAsState()
-    val speakReplies by vm.settings.speakReplies.collectAsState()
-    val handsFree by vm.settings.handsFree.collectAsState()
     val chatBrain by vm.settings.chatBrain.collectAsState()
     val actionBrain by vm.settings.actionBrain.collectAsState()
-    val ctx = androidx.compose.ui.platform.LocalContext.current
     var editing by remember { mutableStateOf<ProviderConfig?>(null) }
 
     LunarPage(
@@ -46,7 +40,7 @@ fun SettingsScreen(vm: AppViewModel) {
             LunarTopBar(
                 title = {
                     Text(
-                        when (vm.setupSection) { "gmail" -> "Gmail"; "backup" -> "نسخة احتياطية"; "tasks" -> "Google Tasks"; else -> "المزوّدين" },
+                        when (vm.setupSection) { "gmail" -> "Gmail"; "backup" -> "نسخة احتياطية"; "theme" -> "المظهر"; "tasks" -> "Google Tasks"; else -> "المزوّدين" },
                         fontWeight = FontWeight.Bold,
                     )
                 },
@@ -67,9 +61,12 @@ fun SettingsScreen(vm: AppViewModel) {
             "gmail" -> item { MailCard(vm) }
             "backup" -> item { BackupCard(vm) }
             "tasks" -> item { GoogleTasksCard() }
+            "theme" -> item { ThemePicker() }
             else -> {
             item {
-                Text("مين يعمل إيه", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
+                val ready = remember(configs, keysVersion) { configs.count { it.enabled && vm.providerStore.hasKey(it.id) } }
+                HorizonCount(ready.toString(), "المزوّدين الجاهزين", "لو مزوّد ما ردّش، نوفا بتجرّب اللي بعده بالترتيب.")
+                SectionHeading("مين يعمل إيه؟", Modifier.padding(top = 12.dp))
             }
             item {
                 LunarCard {
@@ -95,7 +92,7 @@ fun SettingsScreen(vm: AppViewModel) {
                 }
             }
             item {
-                Text("المزوّدين (العقل الكبير)", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
+                SectionHeading("ترتيب المزوّدين")
             }
             itemsIndexed(configs, key = { _, c -> c.id }) { index, c ->
                 val hasKey = remember(c.id, keysVersion) { vm.providerStore.hasKey(c.id) }

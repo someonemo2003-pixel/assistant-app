@@ -23,7 +23,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextDecoration
@@ -43,7 +42,7 @@ internal fun MailCard(vm: AppViewModel) {
     val uri = LocalUriHandler.current
     val ctx = androidx.compose.ui.platform.LocalContext.current
 
-    Text("Gmail", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
+    SectionHeading("Gmail")
     Spacer(Modifier.size(8.dp))
     GoogleConnectCard(
         com.myassistant.app.google.GoogleAuth.Service.GMAIL,
@@ -111,7 +110,7 @@ internal fun BackupCard(vm: AppViewModel) {
 
     LunarCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("نسخة احتياطية", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
+            SectionHeading("نسخة احتياطية")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 LunarButton(onClick = {
                     val d = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
@@ -152,7 +151,7 @@ internal fun BackupCard(vm: AppViewModel) {
 /** Connect Google Tasks with the phone's Google account (Google's own screen; no password in Nova). */
 @Composable
 internal fun GoogleTasksCard() {
-    Text("Google Tasks", style = Lunar.type.heading, fontWeight = FontWeight.Bold)
+    SectionHeading("Google Tasks")
     Spacer(Modifier.size(8.dp))
     GoogleConnectCard(
         com.myassistant.app.google.GoogleAuth.Service.TASKS,

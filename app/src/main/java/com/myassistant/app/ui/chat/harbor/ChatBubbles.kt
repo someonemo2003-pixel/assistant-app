@@ -1,5 +1,6 @@
-package com.myassistant.app.ui
+package com.myassistant.app.ui.chat.harbor
 
+import com.myassistant.app.ui.*
 import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -10,7 +11,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -27,40 +27,33 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.border
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 
 // The chat's messages: bubbles, folded tool steps, errors and the "working" line.
 
 @Composable
-internal fun Bubble(text: String, mine: Boolean, footer: String? = null, thinking: String? = null, quote: com.myassistant.app.core.ReplyQuote.Quote? = null) {
+internal fun Bubble(text: String, mine: Boolean, at: Long? = null, footer: String? = null, thinking: String? = null, quote: com.myassistant.app.core.ReplyQuote.Quote? = null) {
     var showThinking by remember { mutableStateOf(false) }
-    Box(Modifier.fillMaxWidth(), contentAlignment = if (mine) Alignment.CenterEnd else Alignment.CenterStart) {
-        // Yours: a dusty-blue bubble with one tail corner. Nova's: no bubble, its voice marked by a crescent and a
-        // faint lavender line down the start side.
-        val shape = RoundedCornerShape(
-            topStart = 20.dp, topEnd = 20.dp,
-            bottomStart = 20.dp, bottomEnd = 6.dp,
-        )
-        val frame = if (mine) {
-            Modifier.widthIn(max = 320.dp).clip(shape)
-                .background(Brush.linearGradient(listOf(Color(0xD6344762), Color(0xC4213048))), shape)
-                .drawBehind {
-                    // Light catching the bubble's top edge, as on a pane of glass.
-                    drawLine(
-                        Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent)),
-                        androidx.compose.ui.geometry.Offset(size.width * 0.12f, 0.8.dp.toPx()),
-                        androidx.compose.ui.geometry.Offset(size.width * 0.88f, 0.8.dp.toPx()), 1.dp.toPx(),
-                    )
-                }
-                .border(0.8.dp, Lunar.colors.rim, shape)
-                .padding(horizontal = 16.dp, vertical = 11.dp)
-        } else {
-            Modifier.widthIn(max = 620.dp).novaVoice().padding(start = 18.dp, end = 4.dp, top = 2.dp, bottom = 2.dp)
+    val ink = if (mine) Lunar.colors.accent else Lunar.colors.nova
+    val time = remember(at) { at?.let {
+        java.text.SimpleDateFormat("d MMM  ·  h:mm a", java.util.Locale.forLanguageTag("ar-EG")).format(java.util.Date(it))
+    } }
+    val frame = if (mine) Modifier.clip(Lunar.shapes.card).background(Lunar.colors.panel)
+        .padding(horizontal = 16.dp, vertical = 12.dp)
+    else Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+    Column(Modifier.fillMaxWidth().then(frame)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (mine) NovaIcons.Person else NovaIcons.Moon, null, tint = ink, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.size(7.dp))
+            Text(if (mine) "أنت" else "نوفا", color = ink, style = Lunar.type.label)
+            Spacer(Modifier.size(12.dp))
+            LunarDivider(Modifier.weight(1f))
+            if (time != null) {
+                Spacer(Modifier.size(8.dp))
+                Text(time, color = Lunar.colors.textFaint, style = Lunar.type.micro, maxLines = 1)
+            }
         }
-        Column(frame) {
+        Column {
             // A reply: the message it answers, as a short quote on top.
             if (quote != null) Row(
                 Modifier.padding(bottom = 8.dp).clip(Lunar.shapes.chip)
@@ -112,28 +105,6 @@ internal fun Bubble(text: String, mine: Boolean, footer: String? = null, thinkin
     }
 }
 
-/** Nova's voice: a small still moon at the first line and a faint lavender thread that fades down the start side. */
-internal fun Modifier.novaVoice(): Modifier = this.drawBehind {
-    val rtl = layoutDirection == androidx.compose.ui.unit.LayoutDirection.Rtl
-    val r = 5.dp.toPx()
-    val cx = if (rtl) size.width - r - 1.dp.toPx() else r + 1.dp.toPx()
-    val cy = 13.dp.toPx()
-    val c = androidx.compose.ui.geometry.Offset(cx, cy)
-    drawCircle(Brush.radialGradient(listOf(Lunar.colors.nova.copy(alpha = 0.35f), Color.Transparent), c, r * 2.6f), r * 2.6f, c)
-    drawCircle(
-        Brush.radialGradient(
-            0f to Color(0xFFF3F6F9), 0.45f to Color(0xFFA8B4C4), 1f to Color(0xFF3D4D63),
-            center = c + androidx.compose.ui.geometry.Offset(-r * 0.35f, -r * 0.4f), radius = r * 1.5f,
-        ),
-        r, c,
-    )
-    if (size.height > 34.dp.toPx()) drawLine(
-        Brush.verticalGradient(listOf(Lunar.colors.novaDeep.copy(alpha = 0.35f), Color.Transparent), startY = cy + r * 2, endY = size.height),
-        androidx.compose.ui.geometry.Offset(cx, cy + r * 2.4f), androidx.compose.ui.geometry.Offset(cx, size.height - 4.dp.toPx()),
-        strokeWidth = 1.dp.toPx(),
-    )
-}
-
 internal val failMarks = listOf("Error", "Unknown tool", "Permission not granted", "The user declined", "Could not", "Cannot", "فشل")
 
 /** One quiet line for the steps behind an answer: "8 خطوات ✓" — tap to see each step. */
@@ -150,7 +121,7 @@ internal fun StepsChip(id: String, steps: List<Pair<String, String>>) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
             .clickable { open = !open }
-            .padding(horizontal = 4.dp, vertical = 2.dp),
+            .padding(horizontal = 10.dp, vertical = 12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(
@@ -158,7 +129,10 @@ internal fun StepsChip(id: String, steps: List<Pair<String, String>>) {
                     .background(if (failed > 0) Lunar.colors.danger.copy(alpha = 0.8f) else Lunar.colors.accent),
             )
             Spacer(Modifier.size(8.dp))
-            Text(label, style = Lunar.type.label, color = Lunar.colors.textMuted)
+            Text(label, style = Lunar.type.label, color = if (failed > 0) Lunar.colors.danger else Lunar.colors.textMuted,
+                modifier = Modifier.weight(1f, fill = false))
+            Icon(if (open) NovaIcons.ChevronUp else NovaIcons.ChevronDown, null,
+                modifier = Modifier.size(18.dp), tint = Lunar.colors.accent)
         }
         if (open) {
             steps.forEach { (title, result) ->

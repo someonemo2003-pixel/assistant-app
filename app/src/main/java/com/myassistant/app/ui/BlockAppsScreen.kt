@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,7 +31,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.myassistant.app.admin.AppCat
 import com.myassistant.app.admin.DeviceOwner
@@ -95,7 +93,7 @@ fun BlockAppsScreen(vm: AppViewModel) {
                     value = query, onValueChange = { query = it }, singleLine = true,
                     leadingIcon = { Icon(NovaIcons.Search, null) },
                     placeholder = { Text("دوّر على برنامج") },
-                    shape = RoundedCornerShape(20.dp),
+                    shape = Lunar.shapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -117,7 +115,7 @@ fun BlockAppsScreen(vm: AppViewModel) {
 
             item(key = "add") {
                 Column(
-                    Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(28.dp))
+                    Modifier.fillMaxWidth().padding(top = 12.dp).clip(Lunar.shapes.card)
                         .background(Lunar.colors.panel).padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -128,7 +126,7 @@ fun BlockAppsScreen(vm: AppViewModel) {
                     )
                     LunarField(
                         value = typed, onValueChange = { typed = it }, singleLine = true,
-                        placeholder = { Text("مثلًا: ReelShort") }, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("مثلًا: ReelShort") }, shape = Lunar.shapes.small, modifier = Modifier.fillMaxWidth(),
                     )
                     LunarButton(
                         onClick = { if (typed.isNotBlank()) confirm = typed.trim() to null },
@@ -159,28 +157,13 @@ fun BlockAppsScreen(vm: AppViewModel) {
 
 @Composable
 private fun Summary(count: Int, owner: Boolean) {
-    Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(32.dp))
-            .background(Lunar.colors.panelTop).padding(horizontal = 20.dp, vertical = 18.dp),
-    ) {
-        Text("$count", style = Lunar.type.display, fontWeight = FontWeight.Bold, color = Lunar.colors.text)
-        Text("برنامج محظور نهائيًا", style = Lunar.type.heading, color = Lunar.colors.text)
-        Spacer(Modifier.size(6.dp))
-        Text(
-            if (owner) "التحكم الكامل شغال: المحظور بيتمسح ومش بيتثبّت تاني." else "التحكم الكامل مش شغال، فالحظر شغال من خلال الشاشة بس.",
-            style = Lunar.type.bodySmall,
-            color = Lunar.colors.text.copy(alpha = 0.8f),
-        )
-    }
+    HorizonCount(count.toString(), "برنامج محظور نهائيًا",
+        if (owner) "التحكم الكامل شغّال. البرنامج المحظور بيتمسح ومش بيتثبّت تاني."
+        else "التحكم الكامل مقفول، فالحظر شغّال من خلال الشاشة بس.")
 }
 
 @Composable
-private fun Header(text: String) {
-    Text(
-        text, style = Lunar.type.headingSmall, color = Lunar.colors.textMuted,
-        modifier = Modifier.padding(top = 10.dp, bottom = 2.dp, start = 4.dp),
-    )
-}
+private fun Header(text: String) = SectionHeading(text)
 
 /** One app. Long press = move it to another section. Blocked apps only show a lock (no unblock). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -189,7 +172,7 @@ private fun AppItem(r: AppViewModel.AppRow, vm: AppViewModel, onBlock: (() -> Un
     var menu by remember { mutableStateOf(false) }
     Box {
         Row(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))
+            Modifier.fillMaxWidth().clip(Lunar.shapes.card)
                 .background(Lunar.colors.panel)
                 .combinedClickable(onClick = {}, onLongClick = { menu = true })
                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -197,7 +180,7 @@ private fun AppItem(r: AppViewModel.AppRow, vm: AppViewModel, onBlock: (() -> Un
         ) {
             val icon = r.icon
             if (icon != null) {
-                Image(icon, contentDescription = null, modifier = Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)))
+                Image(icon, contentDescription = null, modifier = Modifier.size(40.dp).clip(Lunar.shapes.small))
             } else {
                 Box(
                     Modifier.size(40.dp).clip(CircleShape).background(Lunar.colors.panelHigh),

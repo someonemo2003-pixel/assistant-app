@@ -26,7 +26,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.myassistant.app.memory.MemoryCategories
 import java.text.DateFormat
@@ -43,7 +42,7 @@ fun MemoryScreen(vm: AppViewModel) {
     LunarPage(
         topBar = {
             LunarTopBar(
-                title = { Text("بياناتي", fontWeight = FontWeight.Bold) },
+                title = { Text("دفتر نوفا") },
                 navigationIcon = {
                     LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
                 },
@@ -99,6 +98,21 @@ private fun MemoryFilters(vm: AppViewModel) {
     val counts = vm.memories.groupingBy { it.category }.eachCount()
 
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LunarCard(Modifier.fillMaxWidth(), tone = CardTone.Raised) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LunarField(newText, { newText = it }, placeholder = { Text("تحب نوفا تفتكر إيه؟") },
+                    modifier = Modifier.fillMaxWidth(), maxLines = 3)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("التصنيف", style = Lunar.type.label, color = Lunar.colors.textMuted)
+                    CategoryPicker(newCat, MemoryCategories.all) { newCat = it }
+                    Spacer(Modifier.weight(1f))
+                    LunarButton(onClick = { vm.addMemory(newText, newCat); newText = "" }, enabled = newText.isNotBlank()) {
+                        Text("احفظ")
+                    }
+                }
+            }
+        }
+        SectionHeading("المعلومات المحفوظة")
         Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             LunarChip(selected = filter == null, onClick = { filter = null }, label = { Text("الكل (${vm.memories.size})") })
             MemoryCategories.all.forEach { (k, label) ->
@@ -106,17 +120,11 @@ private fun MemoryFilters(vm: AppViewModel) {
                 if (n > 0 || filter == k) LunarChip(selected = filter == k, onClick = { filter = k }, label = { Text("$label ($n)") })
             }
         }
-        LunarField(query, { query = it }, placeholder = { Text("دوّر…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            LunarField(newText, { newText = it }, placeholder = { Text("ضيف معلومة…") }, modifier = Modifier.weight(1f), maxLines = 3)
-            Spacer(Modifier.size(6.dp))
-            CategoryPicker(newCat, MemoryCategories.all) { newCat = it }
-            LunarIconButton(filled = true, onClick = { vm.addMemory(newText, newCat); newText = "" }, enabled = newText.isNotBlank()) {
-                Icon(NovaIcons.Add, "إضافة")
-            }
-        }
+        LunarField(query, { query = it }, placeholder = { Text("دوّر في الذاكرة…") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         val shown = vm.memories.filter { (filter == null || it.category == filter) && (query.isBlank() || it.text.contains(query.trim(), true)) }
-        if (shown.isEmpty()) Empty("مفيش حاجة هنا. قول للمساعد مثلاً: \"افتكر إن اسمي أحمد\"")
+        if (shown.isEmpty()) QuietWater(
+            if (vm.memories.isEmpty()) "أول معلومة هتحفظها هتظهر هنا" else "مفيش نتيجة، جرّب كلمة أو تصنيف تاني"
+        )
         shown.forEach { m ->
             LunarCard {
                 Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -144,13 +152,14 @@ private fun RemindersView(vm: AppViewModel) {
     val fmt = remember { SimpleDateFormat("EEE d MMM HH:mm", Locale.forLanguageTag("ar-EG")) }
     val repeatLabel = mapOf("daily" to "كل يوم", "weekly" to "كل أسبوع", "monthly" to "كل شهر")
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("قول للمساعد: \"فكّرني بكرة ٥ أكلم أحمد\" أو \"فكّرني أشتري عيش لما أوصل البيت\".", style = Lunar.type.bodySmall)
+        SectionHeading("تذكيراتك")
+        Text("قول لنوفا \"فكّرني بكرة ٥ أكلم أحمد\" أو \"فكّرني أشتري عيش لما أوصل البيت\".", style = Lunar.type.bodySmall)
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             LunarChip(selected = !showDone, onClick = { showDone = false }, label = { Text("الجاية") })
             LunarChip(selected = showDone, onClick = { showDone = true }, label = { Text("اللي خلصت") })
         }
         val shown = vm.reminders.filter { it.done == showDone }
-        if (shown.isEmpty()) Empty(if (showDone) "مفيش" else "مفيش تذكيرات جاية")
+        if (shown.isEmpty()) QuietWater(if (showDone) "لسّه مفيش تذكيرات خلصت" else "مفيش تذكيرات جاية")
         shown.forEach { r ->
             LunarCard {
                 Row(Modifier.padding(start = 14.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -167,7 +176,7 @@ private fun RemindersView(vm: AppViewModel) {
                 }
             }
         }
-        Text("أماكنك المحفوظة", style = Lunar.type.headingSmall)
+        SectionHeading("أماكنك المحفوظة")
         if (vm.places.isEmpty()) Text("وإنت في البيت قول: \"احفظ مكاني ده باسم البيت\"", style = Lunar.type.bodySmall)
         vm.places.forEach { p ->
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -192,12 +201,5 @@ private fun CategoryPicker(selected: String, options: Map<String, String>, onSel
         LunarMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (k, label) -> LunarMenuItem(text = { Text(label) }, onClick = { onSelect(k); open = false }) }
         }
-    }
-}
-
-@Composable
-private fun Empty(text: String) {
-    Box(Modifier.fillMaxWidth().padding(vertical = 24.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = Lunar.colors.textMuted)
     }
 }

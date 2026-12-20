@@ -23,7 +23,10 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
         vm.screen = if (vm.screen == Screen.ModuleSettings) Screen.Modules else Screen.Chat
     }
 
-    Box(Modifier.fillMaxSize()) {
+    val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    // A new look redraws everything from scratch, so nothing keeps a colour from the old one.
+    val theme = com.myassistant.app.ui.lunar.Themes.current
+    androidx.compose.runtime.key(theme) { Box(Modifier.fillMaxSize()) {
         AppBackdrop()
         AnimatedContent(
             targetState = vm.screen,
@@ -31,7 +34,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
             label = "screen",
         ) { screen ->
             when (screen) {
-                Screen.Chat -> ChatScreen(vm)
+                Screen.Chat -> state.SaveableStateProvider("chat-${theme.id}") { ChatScreen(vm) }
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Memory -> MemoryScreen(vm)
                 Screen.Learned -> LearnedScreen(vm)
@@ -53,7 +56,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                 Screen.ModuleSettings -> ModuleSettingsScreen(vm)
             }
         }
-    }
+    } }
 
     // In the chat the question is a card; elsewhere (rare) a dialog.
     vm.confirmRequest?.takeIf { vm.screen != Screen.Chat }?.let { req ->

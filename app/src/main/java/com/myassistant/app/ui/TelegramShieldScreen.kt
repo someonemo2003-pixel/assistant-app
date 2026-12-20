@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -55,12 +55,16 @@ fun TelegramShieldScreen(vm: AppViewModel) {
         }
     }
 
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
+    LunarPage(topBar = {
+        LunarTopBar(
+            title = { Text("حماية تليجرام") },
+            navigationIcon = { LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") } },
+        )
+    }) { padding ->
         Column(
-            Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            Text("🛡️ حماية تليجرام", style = Lunar.type.title, fontWeight = FontWeight.Bold)
             Text(
                 "نوفا بيدخل على حساب تليجرام بتاعك (زي تليجرام الكمبيوتر) وكل ساعة:\n" +
                     "• يشغّل فلتر المحتوى الحساس على الحساب كله، حتى على الكمبيوتر.\n" +
@@ -91,7 +95,7 @@ fun TelegramShieldScreen(vm: AppViewModel) {
                 val linked = TgShield.linked(ctx)
                 when (state) {
                     "ready" -> {
-                        Text("✅ الحماية شغالة على حسابك", color = Lunar.colors.accent, fontWeight = FontWeight.Bold)
+                        Text("الحماية شغّالة على حسابك", color = Lunar.colors.accent, fontWeight = FontWeight.Bold)
                         val st = remember(busy) { TgShield.statusJson(ctx) }
                         val last = st.optJSONObject("last")
                         if (last != null && last.has("at")) Text(
@@ -138,7 +142,6 @@ fun TelegramShieldScreen(vm: AppViewModel) {
             }
             if (busy) LunarSpinner()
             if (msg.isNotEmpty()) Text(msg, style = Lunar.type.bodyMid)
-            LunarButton(kind = ButtonKind.Ghost, onClick = { vm.screen = Screen.Chat }) { Text("رجوع للشات") }
             LaunchedEffect(Unit) { if (TgShield.linked(ctx)) TgShieldWorker.schedule(ctx) }
         }
     }

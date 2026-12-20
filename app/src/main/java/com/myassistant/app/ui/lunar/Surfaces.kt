@@ -103,6 +103,7 @@ fun Modifier.floating(shape: Shape, depth: Dp = 18.dp): Modifier =
  */
 @Composable
 fun SkyBackdrop(modifier: Modifier = Modifier, moon: Boolean = true) {
+    if (Themes.harbor) { HarborWater(modifier, moon); return }
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     Box(
         modifier.fillMaxSize().drawWithCache {
@@ -165,17 +166,20 @@ fun LunarCard(
     val fill = color ?: when (tone) {
         CardTone.Matte -> Lunar.colors.panel
         CardTone.Raised -> Lunar.colors.panelHigh
-        CardTone.Accent -> Lunar.colors.panelHigh
+        CardTone.Accent -> if (Themes.harbor) Color(0xFF243332) else Lunar.colors.panelHigh
         CardTone.Danger -> Lunar.colors.dangerDeep
         CardTone.Success -> Lunar.colors.successDeep
     }
     val edge: Brush = when (tone) {
         CardTone.Danger -> androidx.compose.ui.graphics.SolidColor(Lunar.colors.danger.copy(alpha = 0.30f))
         CardTone.Success -> androidx.compose.ui.graphics.SolidColor(Lunar.colors.success.copy(alpha = 0.22f))
+        CardTone.Accent -> if (Themes.harbor) androidx.compose.ui.graphics.SolidColor(Lunar.colors.nova.copy(alpha = .46f)) else Lunar.brush.cardRim
         else -> Lunar.brush.cardRim
     }
-    // A card catches the moonlight: brighter at its upper edge, a shade deeper toward the bottom.
-    var m = modifier.clip(shape).background(fill)
+    // Lunar Soul: a card catches the moonlight, brighter at its upper edge and a shade deeper toward the bottom.
+    // Harbor: flat, with a firmer rim.
+    var m = if (Themes.harbor) modifier.clip(shape).background(fill).border(1.dp, edge, shape)
+    else modifier.clip(shape).background(fill)
         .drawBehind { drawRect(Brush.verticalGradient(0f to Color.White.copy(alpha = 0.025f), 1f to Color.Black.copy(alpha = 0.10f))) }
         .border(0.8.dp, edge, shape)
     if (onClick != null) m = m.clickable(onClick = onClick)
@@ -188,7 +192,8 @@ fun LunarCard(
 @Composable
 fun IconWell(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = Lunar.colors.panelTop, content: @Composable () -> Unit) {
     Box(
-        modifier.size(size).clip(Lunar.shapes.small).background(color)
+        if (Themes.harbor) modifier.size(size).clip(Lunar.shapes.pill).background(color).border(1.dp, Lunar.colors.rim, Lunar.shapes.pill)
+        else modifier.size(size).clip(Lunar.shapes.small).background(color)
             .background(Brush.radialGradient(listOf(Lunar.colors.silver.copy(alpha = 0.12f), Color.Transparent)))
             .border(0.8.dp, Lunar.brush.rim, Lunar.shapes.small),
         contentAlignment = Alignment.Center,
@@ -210,6 +215,7 @@ fun LunarTopBar(
     glass: Boolean = false,
 ) {
     val base = if (glass) modifier.glass(androidx.compose.ui.graphics.RectangleShape, rim = false) else modifier
+    if (Themes.harbor) { HarborTopBar(title, base, navigationIcon, actions); return }
     Column(base.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 60.dp).padding(horizontal = 6.dp),
@@ -291,3 +297,50 @@ fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrescent(
 fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCrescent(
     color: Color, center: Offset, radius: Float, shadow: Offset, shadowScale: Float = 0.94f,
 ) = drawCrescent(androidx.compose.ui.graphics.SolidColor(color), center, radius, shadow, shadowScale)
+
+/** Harbor's backdrop: still bathymetric contours around the edges of the reading surface. */
+@Composable
+private fun HarborWater(modifier: Modifier, moon: Boolean) {
+    Box(modifier.fillMaxSize().background(Lunar.brush.sky).drawWithCache {
+        val paths = List(12) { i ->
+            val d = i * 9.dp.toPx()
+            val w = size.width
+            val h = size.height
+            Path().apply {
+                moveTo(-d, h * .44f)
+                cubicTo(w * .5f - d, h * .58f, -d, h * .7f, w * .35f - d, h + d)
+                moveTo(w + d, h * .15f)
+                cubicTo(w * .56f + d, h * .34f, w * .84f + d, h * .39f, w + d, h * .7f)
+            }
+        }
+        val pen = androidx.compose.ui.graphics.drawscope.Stroke(.65.dp.toPx())
+        onDrawBehind {
+            if (moon) paths.forEach { drawPath(it, Lunar.colors.accent.copy(alpha = .034f), style = pen) }
+        }
+    })
+}
+
+/** Harbor's page top: a small "نوفا" line over the title, and a compass rule underneath. */
+@Composable
+private fun HarborTopBar(
+    title: @Composable () -> Unit,
+    modifier: Modifier,
+    navigationIcon: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit,
+) {
+    Column(modifier.fillMaxWidth().background(Lunar.colors.sky)) {
+        Row(
+            Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 68.dp).padding(horizontal = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            navigationIcon()
+            Spacer(Modifier.width(6.dp))
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
+                Text("نوفا", color = Lunar.colors.nova, style = Lunar.type.micro)
+                CompositionLocalProvider(LocalTextStyle provides Lunar.type.title, LocalContentColor provides Lunar.colors.text) { title() }
+            }
+            CompositionLocalProvider(LocalContentColor provides Lunar.colors.textMuted) { actions() }
+        }
+        TideRule()
+    }
+}

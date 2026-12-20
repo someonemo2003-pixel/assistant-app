@@ -53,7 +53,7 @@ fun PermissionsScreen(vm: AppViewModel) {
     LunarPage(
         topBar = {
             LunarTopBar(
-                title = { Text("الصلاحيات ($grantedCount/${items.size})", fontWeight = FontWeight.Bold) },
+                title = { Text("الصلاحيات", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
                 },
@@ -65,6 +65,9 @@ fun PermissionsScreen(vm: AppViewModel) {
             contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            item {
+                HorizonCount("$grantedCount/${items.size}", "الصلاحيات المفعّلة", "اختار الصلاحيات اللي محتاجها من القائمة.")
+            }
             item {
                 LunarButton(
                     onClick = { launcher.launch(Permissions.allRuntime()) },
