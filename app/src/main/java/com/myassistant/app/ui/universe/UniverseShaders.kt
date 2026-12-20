@@ -4,7 +4,7 @@ import android.graphics.RuntimeShader
 import androidx.annotation.RequiresApi
 
 /**
- * The scene's three AGSL shaders, compiled once per process.
+ * The scene's AGSL shaders, compiled once per process.
  *
  * - [moon]: one complete sphere, lit per pixel. The phase comes only from the sun direction against the view
  *   direction; the surface (soft matte ceramic, shallow round craters with soft rims, faint maria) turns with the
@@ -18,6 +18,7 @@ import androidx.annotation.RequiresApi
 object UniverseShaders {
 
     /** Null if the phone's AGSL compiler refused a shader; the renderer then draws a plain fallback instead. */
+    val sky: RuntimeShader? by lazy { compile("sky", SKY) }
     val moon: RuntimeShader? by lazy { compile("moon", MOON) }
     val rocket: RuntimeShader? by lazy { compile("rocket", ROCKET) }
     val flame: RuntimeShader? by lazy { compile("flame", FLAME) }
@@ -51,7 +52,39 @@ object UniverseShaders {
 
     const val CRATERS = 20
 
-    private const val MOON = """
+    // Interleaved gradient noise, centred on zero and fixed to the display (no shimmering grain).
+    private const val DITHER = """
+float dither(float2 p) {
+    return (fract(52.9829189 * fract(dot(floor(p), float2(0.06711056, 0.00583715)))) - 0.5) / 255.0;
+}
+"""
+
+    // Composite both gradients in float before the single conversion to the display's colour depth.
+    private const val SKY = DITHER + """
+uniform float2 resolution;
+uniform float2 center;
+uniform float radius;
+uniform float glow;
+uniform float time;
+uniform float motion;
+uniform float starDensity;
+uniform float bright;
+uniform float intro;
+
+half4 main(float2 fc) {
+    float2 uv = fc / resolution;
+    float breath = sin(time * 0.68) * motion;
+    float2 p = (uv - float2(0.62, 0.30)) * float2(1.1, 2.2);
+    float haze = exp(-dot(p, p) * 2.1) * (0.55 + 0.45 * starDensity) * intro;
+    float3 sky = float3(16.0, 18.0, 22.0) + float3(8.0, 8.5, 10.0) * haze;
+    float2 q = (fc - center) / max(radius, 1.0);
+    float halo = exp(-dot(q, q) * (0.94 + 0.07 * breath)) * glow;
+    sky += float3(155.0, 160.0, 175.0) * halo;
+    return half4(half3(sky * (bright / 255.0) + dither(fc)), 1.0);
+}
+"""
+
+    private const val MOON = DITHER + """
 uniform float2 center;
 uniform float radius;
 uniform float3x3 viewToBody;
@@ -128,7 +161,7 @@ half4 main(float2 fc) {
     // A subtle edge light all round the limb, and the interactive glow on top of it (never on the lit area).
     float fres = pow(1.0 - n.z, 3.0);
     lit += float3(0.87, 0.86, 0.84) * fres * (0.05 + 0.2 * rimGlow);
-    lit *= bright;
+    lit = lit * bright + dither(fc);
     float a = cover * alpha;
     return half4(half3(lit * a), half(a));
 }
@@ -254,12 +287,13 @@ half4 main(float2 fc) {
 }
 """
 
-    private const val FLAME = """
+    private const val FLAME = DITHER + """
 uniform float2 origin;
 uniform float2 dir;
 uniform float len;
 uniform float wid;
 uniform float time;
+uniform float spacecraftSpeed;
 uniform float thrust;
 uniform float alpha;
 
@@ -292,7 +326,7 @@ half4 main(float2 fc) {
     float3 cHot = float3(1.0, 0.95, 0.84);
     float3 col = mix(cOut, cMid, ss(0.9, 0.2, uu));
     col = mix(col, cHot, core);
-    float a = body * (0.55 + 0.45 * core) * ss(1.05, 0.5, uu);
+    float a = body * (0.55 + 0.45 * core) * (0.85 + 0.15 * spacecraftSpeed) * ss(1.05, 0.5, uu);
     for (int i = 0; i < 3; i++) {
         float fi = float(i);
         float s = fract(time * 0.8 + fi * 0.333);
@@ -305,7 +339,8 @@ half4 main(float2 fc) {
     // A faint light spill round the nozzle.
     float g = exp(-(u * u * 5.0 + v * v * 1.1)) * 0.16 * thrust * alpha;
     float3 c = col * a + float3(1.0, 0.7, 0.45) * g;
-    return half4(half3(c), half(clamp(a + g, 0.0, 1.0)));
+    float cover = clamp(a + g, 0.0, 1.0);
+    return half4(half3(min(c + dither(fc) * cover, float3(cover))), half(cover));
 }
 """
 }
