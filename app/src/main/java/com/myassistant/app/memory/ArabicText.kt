@@ -5,6 +5,10 @@ object ArabicText {
     private val diacritics = Regex("[\\u064B-\\u0652\\u0640]")
     private val prefixes = listOf("وال", "بال", "فال", "كال", "لل", "ال")
 
+    /** Lower case, one form of alef, ya and ta marbuta, no diacritics or tatweel (spaces and prefixes kept). */
+    fun fold(s: String): String = s.lowercase().replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ى', 'ي').replace('ة', 'ه')
+        .replace(diacritics, "")
+
     fun normalizeWord(raw: String): String {
         var w = raw.lowercase()
             .replace(diacritics, "")

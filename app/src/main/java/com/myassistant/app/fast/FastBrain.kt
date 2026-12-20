@@ -243,7 +243,6 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         return actionMessages(toolName, args, result, if (ok(result)) success else failure)
     }
 
-    /** Same shape the AI produces (call → result → reply), so the conversation stays consistent. */
     /** OpenCode mode / "خلّي OpenCode …": straight to OpenCode, no AI model in between. */
     suspend fun openCode(text: String): List<ChatMessage>? =
         if (FastParser.parse(text) == LocalIntent.OpenCodeGo && com.myassistant.app.terminal.OpenCode.hasFreshPlan()) openCodeGo()
@@ -278,6 +277,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         return actionMessages("opencode_do", args, r, oc.clean(r).takeLast(3000).ifBlank { "OpenCode خلّص." })
     }
 
+    /** Same shape the AI produces (call → result → reply), so the conversation stays consistent. */
     private fun actionMessages(toolName: String, args: JSONObject, result: String, text: String): List<ChatMessage> {
         val call = ToolCall("local-" + newId(), toolName, args.toString())
         return listOf(

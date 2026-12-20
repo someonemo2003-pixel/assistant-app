@@ -22,8 +22,7 @@ object AdultTrigger {
         "stripchat", "sexvid", "sex video", "سكس", "افلام سكس", "فيديو سكس", "اباحي", "بورنو",
     )
 
-    fun norm(s: String) = s.lowercase().replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا').replace('ى', 'ي').replace('ة', 'ه')
-        .replace(Regex("[\\u064B-\\u0652\\u0640]"), "")
+    fun norm(s: String) = com.myassistant.app.memory.ArabicText.fold(s)
 
     fun matches(text: String): Boolean {
         val t = norm(text)

@@ -1,6 +1,7 @@
 package com.myassistant.app.ai
 
 import android.content.Context
+import androidx.core.content.edit
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.security.SecretStore
 import kotlinx.coroutines.CancellationException
@@ -183,12 +184,12 @@ class ProviderStore(context: Context, private val secrets: SecretStore) {
         }
         list = list.sortedBy { ProviderPresets.rank(it) }
         save(list)
-        prefs.edit().putBoolean("defaults_v2", true).apply()
+        prefs.edit { putBoolean("defaults_v2", true) }
         return list.firstOrNull { ProviderPresets.isKimi(it) }?.id to list.firstOrNull { ProviderPresets.isGroq(it) }?.id
     }
 
     private fun load(): List<ProviderConfig> {
-        val stored = prefs.getString("list", null) ?: return ProviderPresets.defaults.also { prefs.edit().putBoolean("defaults_v2", true).apply() }
+        val stored = prefs.getString("list", null) ?: return ProviderPresets.defaults.also { prefs.edit { putBoolean("defaults_v2", true) } }
         return try {
             val arr = JSONArray(stored)
             (0 until arr.length()).map { ProviderConfig.fromJson(arr.getJSONObject(it)) }
@@ -200,20 +201,19 @@ class ProviderStore(context: Context, private val secrets: SecretStore) {
     private fun save(list: List<ProviderConfig>) {
         val arr = JSONArray()
         list.forEach { arr.put(it.toJson()) }
-        prefs.edit().putString("list", arr.toString()).apply()
+        prefs.edit { putString("list", arr.toString()) }
         _configs.value = list
     }
 }
 
 class NoProvidersException : Exception("مفيش مزوّد شغال. افتح الإعدادات وحط مفتاح API واحد على الأقل.")
 
-class AllProvidersFailedException(val errors: List<String>) :
+class AllProvidersFailedException(errors: List<String>) :
     Exception("كل المزوّدين فشلوا:\n" + errors.joinToString("\n"))
 
 /** Tries each provider in order; if one fails (limit reached, offline, error) moves to the next. */
 class ProviderRouter(private val providers: () -> List<Pair<String, LlmProvider>>) {
 
-    /** [preferred] = provider id to try first (e.g. the one chosen for chatting or for phone actions). */
     /** A reply that is gibberish: fake [[tool]] tags written as text, or Chinese/Japanese mixed in. */
     internal fun looksBroken(text: String): Boolean {
         if (text.isBlank()) return false
@@ -231,6 +231,7 @@ class ProviderRouter(private val providers: () -> List<Pair<String, LlmProvider>
     /** Id of the brain with this display name. */
     fun idOf(name: String): String? = providers().firstOrNull { it.second.name == name }?.first
 
+    /** [preferred] = provider id to try first (e.g. the one chosen for chatting or for phone actions). */
     suspend fun complete(
         system: String,
         history: List<ChatMessage>,
