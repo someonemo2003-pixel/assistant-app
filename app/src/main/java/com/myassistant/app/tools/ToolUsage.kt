@@ -1,6 +1,7 @@
 package com.myassistant.app.tools
 
 import android.content.Context
+import androidx.core.content.edit
 import com.myassistant.app.core.Attachments
 import com.myassistant.app.core.FILE_MARK
 import kotlinx.coroutines.Dispatchers
@@ -23,7 +24,7 @@ object ToolUsage {
     fun hidden(ctx: Context): Set<String> = prefs(ctx).getStringSet("hidden", emptySet()).orEmpty()
 
     fun setHidden(ctx: Context, names: Set<String>) {
-        prefs(ctx).edit().putStringSet("hidden", names - KEEP).apply()
+        prefs(ctx).edit { putStringSet("hidden", names - KEEP) }
         (ctx.applicationContext as? com.myassistant.app.AssistantApp)?.graph?.tools?.hidden = names - KEEP
     }
 

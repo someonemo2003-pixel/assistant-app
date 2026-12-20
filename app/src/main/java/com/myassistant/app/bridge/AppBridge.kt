@@ -1,8 +1,8 @@
 package com.myassistant.app.bridge
 
 import android.content.Context
-import android.net.Uri
 import android.os.Bundle
+import androidx.core.net.toUri
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
@@ -19,7 +19,7 @@ import org.json.JSONObject
  * the other app's repo.
  */
 class AppBridge(private val authority: String, val appName: String) {
-    private val uri = Uri.parse("content://$authority")
+    private val uri = "content://$authority".toUri()
 
     fun installed(ctx: Context) = ctx.packageManager.resolveContentProvider(authority, 0) != null
 

@@ -2,6 +2,7 @@ package com.myassistant.app.control
 
 import android.content.ContentValues
 import android.content.Context
+import androidx.core.content.edit
 import kotlinx.coroutines.launch
 import android.content.Intent
 import android.os.Build
@@ -219,7 +220,7 @@ object EdgeUpdater {
     /** A newer version is waiting to be put in Edge (done by itself on the home screen, see [maybeAuto]). */
     fun markPending(ctx: Context, version: String) {
         if (prefs(ctx).getString("pending", "") == version) return
-        prefs(ctx).edit().putString("pending", version).putInt("tries", 0).apply()
+        prefs(ctx).edit { putString("pending", version).putInt("tries", 0) }
         runCatching {
             com.myassistant.app.terminal.Termux.notifyDone(ctx, "تحديث لإضافة Edge ($version)",
                 "هحدّثها لوحدي أول ما تكون على الشاشة الرئيسية (دقيقة واحدة). أو من ⚡ ← «حدّث إضافة Edge».")
@@ -238,14 +239,14 @@ object EdgeUpdater {
         val want = p.getString("pending", "").orEmpty()
         if (want.isBlank() || p.getInt("tries", 0) >= 3) return
         if (EdgeExtension.installedVersions().any { !com.myassistant.app.modules.ModuleManifest.newer(want, it) }) {
-            p.edit().remove("pending").apply(); return
+            p.edit { remove("pending") }; return
         }
         if (com.myassistant.app.focus.StrictMode.active(ctx)) return
-        p.edit().putInt("tries", p.getInt("tries", 0) + 1).apply()
+        p.edit { putInt("tries", p.getInt("tries", 0) + 1) }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             android.widget.Toast.makeText(ctx, "بحدّث إضافة Edge لوحدي… سيب الموبايل دقيقة", android.widget.Toast.LENGTH_LONG).show()
             val r = run(ctx)
-            if (r.startsWith("✅")) p.edit().remove("pending").apply()
+            if (r.startsWith("✅")) p.edit { remove("pending") }
             runCatching { com.myassistant.app.terminal.Termux.notifyDone(ctx, "إضافة Edge", r) }
         }
     }
@@ -338,7 +339,7 @@ object EdgeUpdater {
         if (label.contains("crx", true)) {
             learning = false
             val path = synchronized(learned) { org.json.JSONArray(learned.toList()) }
-            prefs(ctx).edit().putString("path", path.toString()).apply()
+            prefs(ctx).edit { putString("path", path.toString()) }
             kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
                 kotlinx.coroutines.delay(1200)
                 val r = EdgeInstallCrxTool().pickAndAdd(ctx)

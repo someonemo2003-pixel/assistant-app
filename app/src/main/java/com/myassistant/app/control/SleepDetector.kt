@@ -12,6 +12,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -38,7 +39,7 @@ object SleepDetector {
         val r = object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
                 when (i.action) {
-                    Intent.ACTION_SCREEN_OFF -> prefs(app).edit().putLong("off_at", System.currentTimeMillis()).apply()
+                    Intent.ACTION_SCREEN_OFF -> prefs(app).edit { putLong("off_at", System.currentTimeMillis()) }
                     Intent.ACTION_USER_PRESENT -> onUnlock(app)
                 }
             }

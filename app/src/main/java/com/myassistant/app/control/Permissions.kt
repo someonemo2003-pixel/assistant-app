@@ -5,13 +5,13 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.net.toUri
 
 /** One permission row in the "الصلاحيات" screen. */
 class PermItem(
@@ -30,7 +30,7 @@ object Permissions {
     private fun granted(ctx: Context, perms: List<String>) =
         perms.all { ContextCompat.checkSelfPermission(ctx, it) == PackageManager.PERMISSION_GRANTED }
 
-    private fun pkgUri(ctx: Context) = Uri.parse("package:" + ctx.packageName)
+    private fun pkgUri(ctx: Context) = ("package:" + ctx.packageName).toUri()
 
     fun screenEnabled(ctx: Context): Boolean {
         if (ScreenService.current != null) return true

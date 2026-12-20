@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.os.Build
 import android.provider.MediaStore
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -74,9 +75,11 @@ object Routines {
     }.getOrDefault(emptyList())
 
     private fun save(ctx: Context, list: List<Routine>) {
-        prefs(ctx).edit().putString("list", JSONArray(list.map { r ->
-            JSONObject().put("name", r.name).put("phrases", JSONArray(r.phrases)).put("steps", r.steps)
-        }).toString()).apply()
+        prefs(ctx).edit {
+            putString("list", JSONArray(list.map { r ->
+                JSONObject().put("name", r.name).put("phrases", JSONArray(r.phrases)).put("steps", r.steps)
+            }).toString())
+        }
     }
 
     private fun norm(s: String) = s.trim().lowercase().replace(Regex("[\\u064B-\\u065F\\u0670]"), "")

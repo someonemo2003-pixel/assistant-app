@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.CalendarContract
 import android.provider.Settings
+import androidx.core.net.toUri
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -187,9 +188,9 @@ class OpenUrlTool : Tool {
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val uri = when {
-            args.str("maps").isNotEmpty() -> Uri.parse("geo:0,0?q=" + Uri.encode(args.str("maps")))
-            args.str("url").startsWith("http") -> Uri.parse(args.str("url"))
-            args.str("query").isNotEmpty() -> Uri.parse("https://www.google.com/search?q=" + Uri.encode(args.str("query")))
+            args.str("maps").isNotEmpty() -> ("geo:0,0?q=" + Uri.encode(args.str("maps"))).toUri()
+            args.str("url").startsWith("http") -> args.str("url").toUri()
+            args.str("query").isNotEmpty() -> ("https://www.google.com/search?q=" + Uri.encode(args.str("query"))).toUri()
             else -> return "Nothing to open"
         }
         // Web links: Edge Canary (the only browser, with Nova's protection).

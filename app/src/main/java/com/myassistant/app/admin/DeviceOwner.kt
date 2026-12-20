@@ -1,5 +1,7 @@
 package com.myassistant.app.admin
 
+import androidx.core.content.edit
+import androidx.core.net.toUri
 import com.myassistant.app.update.reportTo
 import android.app.PendingIntent
 import android.app.admin.DeviceAdminReceiver
@@ -48,7 +50,7 @@ object DeviceOwner {
 
     private fun save(ctx: Context, list: List<BlockedApp>) {
         // stored as "name\u0001pkg"; entries are unique per package (or per name when no package)
-        prefs(ctx).edit().putStringSet("blocked", list.map { it.name + '\u0001' + (it.pkg ?: "") }.toSet()).apply()
+        prefs(ctx).edit { putStringSet("blocked", list.map { it.name + '\u0001' + (it.pkg ?: "") }.toSet()) }
     }
 
     // ---------- temporary allow (the block itself stays; it comes back on its own) ----------
@@ -58,7 +60,7 @@ object DeviceOwner {
     /** Until when each blocked app is allowed (epoch ms); expired entries are dropped. */
     fun allowances(ctx: Context): Map<String, Long> {
         // No allowing at all any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
-        if (prefs(ctx).contains("allow")) prefs(ctx).edit().remove("allow").apply()
+        if (prefs(ctx).contains("allow")) prefs(ctx).edit { remove("allow") }
         return emptyMap()
     }
 
@@ -119,7 +121,7 @@ object DeviceOwner {
             if (!already) { runCatching { block(ctx, raw, raw.takeIf { '.' in it && ' ' !in it }) }; added += raw }
             keep += key
         }
-        prefs(ctx).edit().putStringSet("forced", keep).apply()
+        prefs(ctx).edit { putStringSet("forced", keep) }
         return added
     }
 
@@ -135,7 +137,7 @@ object DeviceOwner {
         val pkgs = com.myassistant.app.control.TelegramGuard.PKGS.filter { installed(ctx, it) }.toTypedArray()
         if (pkgs.isEmpty()) return
         runCatching { dpm(ctx).setPackagesSuspended(admin(ctx), pkgs, want) }
-        p.edit().putBoolean("tg_paused", want).apply()
+        p.edit { putBoolean("tg_paused", want) }
     }
 
     // ---------- a blocked app's website is blocked too (in Edge), always ----------
@@ -189,7 +191,7 @@ object DeviceOwner {
         // always apply, as they did there once setup was done.
         if (!p.getBoolean("seeded_v1", false)) {
             seed(ctx, DEFAULT_BLOCKED, emptyList())
-            p.edit().putBoolean("seeded_v1", true).apply()
+            p.edit { putBoolean("seeded_v1", true) }
         }
         // Reels, short videos, live streaming and social: always (re-added if missing).
         run {
@@ -197,13 +199,13 @@ object DeviceOwner {
             val missing = MANDATORY_PKGS.any { pk -> have.none { it.pkg == pk } } ||
                 (REELS_NAMES + LIVE_NAMES).any { n -> have.none { it.name.equals(n, true) } }
             if (missing) seed(ctx, SHORT_VIDEO_PKGS + REELS_PKGS + SOCIAL_PKGS, REELS_NAMES + LIVE_NAMES)
-            p.edit().putBoolean("seeded_v2_reels", true).apply()
+            p.edit { putBoolean("seeded_v2_reels", true) }
         }
         // v5.3 blocked app cloners — but the user keeps several WhatsApp/Telegram accounts with clones: undo that.
         if (!p.getBoolean("unseeded_v4_cloners", false)) {
             save(ctx, blocked(ctx).filterNot { it.pkg in CLONER_PKGS })
             if (isOwner(ctx)) CLONER_PKGS.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
-            p.edit().putBoolean("unseeded_v4_cloners", true).apply()
+            p.edit { putBoolean("unseeded_v4_cloners", true) }
         }
         runCatching { lockProfiles(ctx) }.reportTo(ctx, "قفل البروفايلات فشل")
     }
@@ -311,7 +313,7 @@ object DeviceOwner {
         }
         pendingUninstall = pkg
         runCatching {
-            ctx.startActivity(Intent(Intent.ACTION_DELETE, android.net.Uri.parse("package:$pkg")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            ctx.startActivity(Intent(Intent.ACTION_DELETE, "package:$pkg".toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         return false
     }
@@ -331,7 +333,7 @@ object DeviceOwner {
         val canary = "com.microsoft.emmx.canary"
         val target = runCatching {
             ctx.packageManager.queryIntentActivities(
-                Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(canary), 0,
+                Intent(Intent.ACTION_VIEW, "https://example.com/".toUri()).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(canary), 0,
             ).firstOrNull()?.activityInfo?.let { android.content.ComponentName(it.packageName, it.name) }
         }.getOrNull() ?: return false
         val dpm = dpm(ctx)
@@ -363,7 +365,7 @@ object DeviceOwner {
             if (isOwner(ctx)) gone.mapNotNull { it.pkg }.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
         }
         forced(ctx).filter { it in UNBLOCKED_LOWER }.takeIf { it.isNotEmpty() }?.let { f ->
-            prefs(ctx).edit().putStringSet("forced", forced(ctx) - f.toSet()).apply()
+            prefs(ctx).edit { putStringSet("forced", forced(ctx) - f.toSet()) }
         }
         runCatching { lockDefaultBrowser(ctx) }.reportTo(ctx, "قفل المتصفح الأساسي فشل")
         runCatching { telegramPause(ctx) }.reportTo(ctx, "إيقاف تليجرام فشل")
@@ -391,7 +393,7 @@ object DeviceOwner {
 
     /** Apps that can open any web link = browsers. */
     fun browserPackages(ctx: Context): Set<String> = runCatching {
-        val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://nova-browser-check.invalid/")).addCategory(Intent.CATEGORY_BROWSABLE)
+        val i = Intent(Intent.ACTION_VIEW, "https://nova-browser-check.invalid/".toUri()).addCategory(Intent.CATEGORY_BROWSABLE)
         ctx.packageManager.queryIntentActivities(i, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }.toSet()
     }.getOrDefault(emptySet())
 

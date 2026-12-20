@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Rect
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.core.content.edit
 import com.myassistant.app.focus.AdultTrigger
 
 /**
@@ -33,7 +34,7 @@ object TelegramGuard {
         val t = p.getLong("first", 0L)
         if (t > 0) return t
         val now = System.currentTimeMillis()
-        p.edit().putLong("first", now).apply()
+        p.edit { putLong("first", now) }
         return now
     }
 
@@ -58,14 +59,14 @@ object TelegramGuard {
         val e = entries(ctx).toMutableMap()
         if (e.keys.any { it.equals(n, true) }) return "$n is already on the list."
         e[n] = from
-        prefs(ctx).edit().putStringSet("allow", e.map { "${it.key}|${it.value}" }.toSet()).apply()
+        prefs(ctx).edit { putStringSet("allow", e.map { "${it.key}|${it.value}" }.toSet()) }
         return if (inSetup) "$n can be opened in Telegram from now on."
         else "$n will open in Telegram after 24 hours (new names always wait a day, so a weak moment can't use it)."
     }
 
     fun remove(ctx: Context, name: String): String {
         val e = entries(ctx).filterKeys { !it.equals(name.trim(), true) }
-        prefs(ctx).edit().putStringSet("allow", e.map { "${it.key}|${it.value}" }.toSet()).apply()
+        prefs(ctx).edit { putStringSet("allow", e.map { "${it.key}|${it.value}" }.toSet()) }
         return "${name.trim()} isn't allowed in Telegram any more."
     }
 

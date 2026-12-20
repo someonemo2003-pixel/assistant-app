@@ -2,6 +2,7 @@ package com.myassistant.app.admin
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import androidx.core.content.edit
 
 /** Sections of the /blockapps page. */
 enum class AppCat(val label: String) {
@@ -58,7 +59,7 @@ object AppCategories {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("app_sections", Context.MODE_PRIVATE)
 
     /** The user moved this app to another section. */
-    fun move(ctx: Context, key: String, cat: AppCat) = prefs(ctx).edit().putString(key, cat.name).apply()
+    fun move(ctx: Context, key: String, cat: AppCat) = prefs(ctx).edit { putString(key, cat.name) }
 
     fun of(ctx: Context, pkg: String?, name: String, browsers: Set<String>): AppCat {
         val key = pkg ?: name
