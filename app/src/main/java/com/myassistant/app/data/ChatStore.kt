@@ -4,6 +4,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
+import androidx.core.content.edit
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
 import com.myassistant.app.core.ToolCall
@@ -33,14 +34,14 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
             return known
         }
         val id = newConversation("نوفا")
-        oneChat.edit().putLong(KEY_MAIN, id).commit()
+        oneChat.edit(commit = true) { putLong(KEY_MAIN, id) }
         return id
     }
 
     /** Messages saved in the chat up to this time were already read for lasting facts (memory). */
     var extractedUpTo: Long
         get() = oneChat.getLong(KEY_EXTRACTED, 0L)
-        set(v) { oneChat.edit().putLong(KEY_EXTRACTED, v).apply() }
+        set(v) { oneChat.edit { putLong(KEY_EXTRACTED, v) } }
 
     /** Where a page of older messages starts: the oldest message already loaded. */
     data class Cursor(val createdAt: Long, val rowid: Long)

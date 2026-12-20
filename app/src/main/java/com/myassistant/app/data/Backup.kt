@@ -3,6 +3,7 @@ package com.myassistant.app.data
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
+import androidx.core.content.edit
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
@@ -87,11 +88,11 @@ object Backup {
                     if (e.name == "shared_prefs/guard.xml") {
                         val xml = zip.readBytes().toString(Charsets.UTF_8)
                         val inBackup = Regex("<set name=\"blocked\">(.*?)</set>", RegexOption.DOT_MATCHES_ALL).find(xml)?.groupValues?.get(1)
-                            ?.let { body -> Regex("<string>(.*?)</string>", RegexOption.DOT_MATCHES_ALL).findAll(body).map { unescape(it.groupValues[1]) }.toSet() }
+                            ?.let { body -> Regex("<string>(.*?)</string>", RegexOption.DOT_MATCHES_ALL).findAll(body).map { com.myassistant.app.core.Attachments.unescapeXml(it.groupValues[1]) }.toSet() }
                             .orEmpty()
                         if (inBackup.isNotEmpty()) {
                             val gp = ctx.getSharedPreferences("guard", Context.MODE_PRIVATE)
-                            gp.edit().putStringSet("blocked", gp.getStringSet("blocked", emptySet()).orEmpty() + inBackup).commit()
+                            gp.edit(commit = true) { putStringSet("blocked", gp.getStringSet("blocked", emptySet()).orEmpty() + inBackup) }
                             count++
                         }
                     }
@@ -116,6 +117,4 @@ object Backup {
         }
         return count
     }
-
-    private fun unescape(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 }

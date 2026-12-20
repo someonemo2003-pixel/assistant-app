@@ -98,14 +98,14 @@ object Attachments {
         z.entries().toList().filter { which(it.name) }.sortedBy { it.name.filter(Char::isDigit).toIntOrNull() ?: 0 }.joinToString("\n\n") { e ->
             z.getInputStream(e).bufferedReader().readText()
                 .replace(Regex("</w:p>|</a:p>"), "\n").replace(Regex("<w:tab/>"), "\t")
-                .replace(Regex("<[^>]+>"), "").let(::unescape)
+                .replace(Regex("<[^>]+>"), "").let(::unescapeXml)
         }
     }
 
     private fun xlsx(f: File): String = ZipFile(f).use { z ->
         val shared = z.getEntry("xl/sharedStrings.xml")?.let { e ->
             Regex("<si>(.*?)</si>", RegexOption.DOT_MATCHES_ALL).findAll(z.getInputStream(e).bufferedReader().readText())
-                .map { unescape(it.groupValues[1].replace(Regex("<[^>]+>"), "")) }.toList()
+                .map { unescapeXml(it.groupValues[1].replace(Regex("<[^>]+>"), "")) }.toList()
         } ?: emptyList()
         z.entries().toList().filter { it.name.startsWith("xl/worksheets/sheet") }.sortedBy { it.name }.joinToString("\n\n") { e ->
             val xml = z.getInputStream(e).bufferedReader().readText()
@@ -114,13 +114,14 @@ object Attachments {
                     Regex("<c ([^>]*?)(?:/>|>(.*?)</c>)", RegexOption.DOT_MATCHES_ALL).findAll(row.groupValues[1]).joinToString("\t") { c ->
                         val v = Regex("<v>(.*?)</v>").find(c.groupValues[2])?.groupValues?.get(1)
                             ?: Regex("<t[^>]*>(.*?)</t>").find(c.groupValues[2])?.groupValues?.get(1) ?: ""
-                        if (c.groupValues[1].contains("t=\"s\"")) shared.getOrElse(v.toIntOrNull() ?: -1) { "" } else unescape(v)
+                        if (c.groupValues[1].contains("t=\"s\"")) shared.getOrElse(v.toIntOrNull() ?: -1) { "" } else unescapeXml(v)
                     }
                 }
         }
     }
 
-    private fun unescape(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    /** Undoes the five XML entities (Office files, prefs XML in backups). */
+    fun unescapeXml(s: String) = s.replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
 
     /** Pictures for the model to look at: photos as they are (shrunk), and the first pages of PDFs with no text. */
     fun images(ctx: Context, list: List<Attachment>): List<File> {
@@ -160,7 +161,7 @@ object Attachments {
     }
 
     /** PDF text isn't readable on the phone: say so, the pages go to the model as pictures. */
-    private fun pdfNote(a: Attachment) = "(PDF — its first $PDF_PAGES pages are attached as pictures; read them.)"
+    private fun pdfNote() = "(PDF — its first $PDF_PAGES pages are attached as pictures; read them.)"
 
     /** What the model gets for the user's message: what they typed, plus each file's text (long files are cut; read_attachment reads on). */
     fun forModel(typed: String, list: List<Attachment>): String {
@@ -175,7 +176,7 @@ object Attachments {
                     if (t.length > PER_FILE) sb.append("\n… (cut at $PER_FILE of ${t.length} characters; call read_attachment with name \"${a.name}\" and from $PER_FILE to read on)")
                 }
                 a.isImage -> sb.append("(a picture — attached for you to look at)")
-                a.isPdf -> sb.append(pdfNote(a))
+                a.isPdf -> sb.append(pdfNote())
                 else -> sb.append("(a file Nova can't read as text)")
             }
         }
