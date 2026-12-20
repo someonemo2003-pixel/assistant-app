@@ -56,6 +56,12 @@
     try { r = JSON.parse(NovaPage.call(fn, JSON.stringify(args || {}))); } catch (e) {}
     done(r);
   }
+  // Never print a missing value: undefined, null, NaN or '' become the placeholder.
+  function show(v, ph) {
+    if (v === undefined || v === null || v === '' || (typeof v === 'number' && !isFinite(v))) return ph;
+    var t = String(v);
+    return t === 'undefined' || t === 'null' || t === 'NaN' ? ph : t;
+  }
   function btns(el, items, cur, fn) {
     el.innerHTML = '';
     items.forEach(function (it) {
@@ -68,30 +74,31 @@
   }
   function render(d) {
     if (!d || d.error) return;
-    btns(document.getElementById('meals'), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '+5']], d.today.meals, 'page_meals');
-    btns(document.getElementById('full'), FULL, d.today.fullness, 'page_full');
-    var w = d.week;
+    var t = d.today || {};
+    btns(document.getElementById('meals'), [['1', '1'], ['2', '2'], ['3', '3'], ['4', '4'], ['5', '+5']], show(t.meals, ''), 'page_meals');
+    btns(document.getElementById('full'), FULL, show(t.fullness, ''), 'page_full');
+    var w = d.week || {};
     document.getElementById('stats').innerHTML =
-      '<div><b>' + (w.avgMeals == null ? '–' : w.avgMeals) + '</b><span class="muted">وجبة في اليوم</span></div>' +
-      '<div><b>🟢 ' + w.light + '</b><span class="muted">خفيف</span></div>' +
-      '<div><b>🟡 ' + w.full + '</b><span class="muted">شبعت</span></div>' +
-      '<div><b>🔴 ' + w.heavy + '</b><span class="muted">زيادة</span></div>';
-    var s = d.sleep || {};
-    document.getElementById('sleepLast').innerHTML = s.last
-      ? '<span style="font-size:30px;font-weight:700">' + s.last.h + '</span> <span class="muted">ساعة امبارح (' + s.last.from + ' ← ' + s.last.to + ')' +
-        (s.avg ? ' · متوسط الأسبوع ' + s.avg : '') + '</span>'
-      : '<span class="muted">لسه مفيش ليلة متسجلة.</span>';
+      '<div><b>' + show(w.avgMeals, '—') + '</b><span class="muted">وجبة في اليوم</span></div>' +
+      '<div><b>🟢 ' + show(w.light, '0') + '</b><span class="muted">خفيف</span></div>' +
+      '<div><b>🟡 ' + show(w.full, '0') + '</b><span class="muted">شبعت</span></div>' +
+      '<div><b>🔴 ' + show(w.heavy, '0') + '</b><span class="muted">زيادة</span></div>';
+    var s = d.sleep || {}, sl = s.last;
+    document.getElementById('sleepLast').innerHTML = sl && show(sl.h, '') && show(sl.from, '') && show(sl.to, '')
+      ? '<span style="font-size:30px;font-weight:700">' + show(sl.h, '—') + '</span> <span class="muted">ساعة امبارح (' + show(sl.from, '—') + ' ← ' + show(sl.to, '—') + ')' +
+        (show(s.avg, '') ? ' · متوسط الأسبوع ' + show(s.avg, '') : '') + '</span>'
+      : '<span class="muted">' + show(s.empty, 'لسه مفيش ليلة متسجلة.') + '</span>';
     var max = 10, bw = 320 / 14, svg = '<svg viewBox="0 0 320 96" width="100%">';
     (s.nights || []).forEach(function (x, i) {
-      var h = x.h == null ? 0 : Math.min(x.h, max), bh = Math.round(h / max * 76);
+      var h = Math.min(Math.max(Number(x.h) || 0, 0), max), bh = Math.round(h / max * 76);
       svg += '<rect x="' + (i * bw + 2) + '" y="' + (78 - bh) + '" width="' + (bw - 4) + '" height="' + bh + '" rx="3" fill="var(--primary)" opacity="' + (i === 13 ? 1 : .55) + '"/>';
-      if (i % 2 === 1) svg += '<text x="' + (i * bw + bw / 2) + '" y="92" text-anchor="middle" font-size="9" fill="var(--muted)">' + x.day.split('-')[1] + '</text>';
+      if (i % 2 === 1) svg += '<text x="' + (i * bw + bw / 2) + '" y="92" text-anchor="middle" font-size="9" fill="var(--muted)">' + show(String(x.day || '').split('-')[1], '') + '</text>';
     });
     var y7 = 78 - Math.round(7 / max * 76);
     svg += '<line x1="0" x2="320" y1="' + y7 + '" y2="' + y7 + '" stroke="var(--muted)" stroke-dasharray="4 4"/></svg>';
     document.getElementById('sleepBars').innerHTML = svg;
-    document.getElementById('grid').innerHTML = d.days.map(function (x) {
-      return '<div class="cell"><b>' + (x.dot || '·') + '</b>' + (x.meals || '') + '<div>' + x.day.split('-')[1] + '</div></div>';
+    document.getElementById('grid').innerHTML = (d.days || []).map(function (x) {
+      return '<div class="cell"><b>' + show(x.dot, '·') + '</b>' + show(x.meals, '') + '<div>' + show(String(x.day || '').split('-')[1], '') + '</div></div>';
     }).join('');
   }
   call('page_data', {}, render);
