@@ -1,6 +1,7 @@
 package com.myassistant.app.focus
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -46,13 +47,13 @@ object WeeklyReport {
         log.put(current(ctx, now))
         val keep = JSONArray()
         for (i in maxOf(0, log.length() - 12) until log.length()) keep.put(log.get(i))
-        p.edit().putString("log", keep.toString()).apply()
+        p.edit { putString("log", keep.toString()) }
         startWeek(ctx, now)
     }
 
     private fun startWeek(ctx: Context, now: Long) {
         val (a, t, r) = counters(ctx)
-        prefs(ctx).edit().putLong("week_start", now).putInt("base_adult", a).putInt("base_tg", t).putInt("base_revoked", r).apply()
+        prefs(ctx).edit { putLong("week_start", now).putInt("base_adult", a).putInt("base_tg", t).putInt("base_revoked", r) }
     }
 
     /** For the diagnosis file: this week so far + the past weeks. */

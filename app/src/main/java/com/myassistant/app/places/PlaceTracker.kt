@@ -23,6 +23,7 @@ import android.os.Looper
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.myassistant.app.reminders.ReminderStore
 import com.myassistant.app.reminders.SavedPlace
 import java.text.SimpleDateFormat
@@ -112,8 +113,10 @@ object PlaceTracker {
         if (accuracy > 250f) return // too vague to say anything
         val p = prefs(ctx)
         // remember the last two fixes (for "is the user driving?")
-        p.edit().putFloat("pLat", p.getFloat("lLat", lat.toFloat())).putFloat("pLng", p.getFloat("lLng", lng.toFloat()))
-            .putLong("pT", p.getLong("lT", t)).putFloat("lLat", lat.toFloat()).putFloat("lLng", lng.toFloat()).putLong("lT", t).apply()
+        p.edit {
+            putFloat("pLat", p.getFloat("lLat", lat.toFloat())).putFloat("pLng", p.getFloat("lLng", lng.toFloat()))
+                .putLong("pT", p.getLong("lT", t)).putFloat("lLat", lat.toFloat()).putFloat("lLng", lng.toFloat()).putLong("lT", t)
+        }
         val store = VisitStore.get(ctx)
 
         // Are we staying still? Keep an anchor; it moves when we're > SAME_SPOT_M away from it.
@@ -121,7 +124,7 @@ object PlaceTracker {
         var aLng = p.getFloat("aLng", Float.NaN).toDouble()
         var since = p.getLong("since", t)
         if (aLat.isNaN() || dist(aLat, aLng, lat, lng) > SAME_SPOT_M) { aLat = lat; aLng = lng; since = t }
-        p.edit().putFloat("aLat", aLat.toFloat()).putFloat("aLng", aLng.toFloat()).putLong("since", since).apply()
+        p.edit { putFloat("aLat", aLat.toFloat()).putFloat("aLng", aLng.toFloat()).putLong("since", since) }
 
         val place = matchPlace(ctx, lat, lng, accuracy)
         val open = store.open()
@@ -130,14 +133,14 @@ object PlaceTracker {
         if (open != null) {
             val same = if (open.place != null) place?.name == open.place
             else place == null && dist(open.lat, open.lng, lat, lng) <= SAME_SPOT_M * 1.5f
-            if (same) { store.touch(open.id, t); p.edit().remove("out").apply(); return }
+            if (same) { store.touch(open.id, t); p.edit { remove("out") }; return }
             // Leaving a saved place needs two fixes in a row outside it (GPS can jump).
             if (open.place != null && place == null) {
                 val out = p.getInt("out", 0) + 1
-                if (out < 2 && accuracy > 30f) { p.edit().putInt("out", out).apply(); return }
+                if (out < 2 && accuracy > 30f) { p.edit { putInt("out", out) }; return }
             }
             store.close(open.id, open.last)
-            p.edit().remove("out").apply()
+            p.edit { remove("out") }
         }
         when {
             place != null -> store.start(place.name, place.lat, place.lng, t)

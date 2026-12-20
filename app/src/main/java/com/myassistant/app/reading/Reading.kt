@@ -13,6 +13,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
@@ -47,7 +48,7 @@ object Reading {
             ?: listOf("Honor Docs", "Docs", "المستندات", "مستندات", "مستندات Honor").firstNotNullOfOrNull { n ->
                 com.myassistant.app.admin.DeviceOwner.findInstalled(ctx, n)?.second
             }
-        found?.let { prefs(ctx).edit().putString("pkg", it).apply() }
+        found?.let { prefs(ctx).edit { putString("pkg", it) } }
         return found
     }
 
@@ -92,7 +93,7 @@ object Reading {
         val m = minutesBetween(ctx, start, minOf(now, start + 6 * 3_600_000L))
         val key = nightKey(start)
         val p = prefs(ctx)
-        if (m > p.getInt("n_$key", 0)) p.edit().putInt("n_$key", m).apply()
+        if (m > p.getInt("n_$key", 0)) p.edit { putInt("n_$key", m) }
         return m
     }
 
@@ -104,7 +105,7 @@ object Reading {
         val saved = prefs(ctx).getInt("n_$key", -1)
         if (saved >= 0) return saved
         // not saved (app wasn't asked that night): try the usage history
-        return minutesBetween(ctx, start, start + 6 * 3_600_000L).also { prefs(ctx).edit().putInt("n_$key", it).apply() }
+        return minutesBetween(ctx, start, start + 6 * 3_600_000L).also { prefs(ctx).edit { putInt("n_$key", it) } }
     }
 
     /** Nights in a row that reached the goal (tonight counts if already reached). */
@@ -141,7 +142,7 @@ object Reading {
         val p = prefs(ctx)
         val now = System.currentTimeMillis()
         if (now - p.getLong("lastOffer", 0) < 10 * 60_000L) return
-        p.edit().putLong("lastOffer", now).apply()
+        p.edit { putLong("lastOffer", now) }
         val left = (GOAL_MIN - tonight(ctx)).coerceAtLeast(0)
         notify(ctx, "بدل كده؟", if (left > 0) "$left دقيقة قراية" else "شوية قراية")
     }
@@ -157,7 +158,7 @@ object Reading {
         if (p.getString("nudged", null) == key) return
         val read = tonight(ctx)
         if (read >= GOAL_MIN) return
-        p.edit().putString("nudged", key).apply()
+        p.edit { putString("nudged", key) }
         notify(ctx, "قبل ما تنام", "${GOAL_MIN - read} دقيقة قراية")
     }
 

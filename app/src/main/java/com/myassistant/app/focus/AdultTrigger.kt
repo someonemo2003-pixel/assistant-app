@@ -2,6 +2,7 @@ package com.myassistant.app.focus
 
 import android.content.Context
 import android.os.SystemClock
+import androidx.core.content.edit
 
 /**
  * The moment Nova sees a search for porn (typed in a search box or the address bar, a search page, or a blocked
@@ -42,7 +43,7 @@ object AdultTrigger {
         val left = StrictMode.leftMs(app)
         if (left >= MINUTES * 60_000L) return // already longer
         val p = app.getSharedPreferences("adult_trigger", Context.MODE_PRIVATE)
-        p.edit().putInt("count", p.getInt("count", 0) + 1).putLong("last", System.currentTimeMillis()).putString("source", source.take(40)).apply()
+        p.edit { putInt("count", p.getInt("count", 0) + 1).putLong("last", System.currentTimeMillis()).putString("source", source.take(40)) }
         android.os.Handler(android.os.Looper.getMainLooper()).post {
             runCatching { StrictMode.start(app, MINUTES, punish = true) }
             android.widget.Toast.makeText(app, "نوفا لاحظ إنك بتدوّر على حاجة مش كويسة — الوضع الحازم نص ساعة. انت أقوى من كده 💪", android.widget.Toast.LENGTH_LONG).show()

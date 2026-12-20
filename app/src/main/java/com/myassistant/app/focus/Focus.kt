@@ -6,6 +6,7 @@ import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import androidx.core.content.edit
 import com.myassistant.app.admin.DeviceOwner
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,7 +47,7 @@ object Focus {
     }.getOrDefault(emptyList())
 
     private fun save(ctx: Context, list: List<FocusRule>) {
-        prefs(ctx).edit().putString("rules", JSONArray(list.map { it.toJson() }).toString()).apply()
+        prefs(ctx).edit { putString("rules", JSONArray(list.map { it.toJson() }).toString()) }
     }
 
     /** Apps that must never be blocked. */
@@ -143,9 +144,9 @@ object Focus {
         if (DeviceOwner.isOwner(ctx)) {
             (want - prev).forEach { DeviceOwner.suspend(ctx, it, true) }
             (prev - want).forEach { DeviceOwner.suspend(ctx, it, false) }
-            prefs(ctx).edit().putStringSet("suspended", want).apply()
+            prefs(ctx).edit { putStringSet("suspended", want) }
         } else if (prev.isNotEmpty()) {
-            prefs(ctx).edit().putStringSet("suspended", emptySet()).apply()
+            prefs(ctx).edit { putStringSet("suspended", emptySet()) }
         }
         scheduleNext(ctx)
     }

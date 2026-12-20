@@ -17,6 +17,7 @@ import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import com.myassistant.app.places.PlaceTracker
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -106,7 +107,7 @@ object Prayers {
 
     /** Saved places where the prayer lock works. Empty = everywhere (default). */
     fun lockPlaces(ctx: Context): Set<String> = prefs(ctx).getStringSet("lock_places", emptySet()).orEmpty()
-    fun setLockPlaces(ctx: Context, names: Set<String>) = prefs(ctx).edit().putStringSet("lock_places", names).apply()
+    fun setLockPlaces(ctx: Context, names: Set<String>) = prefs(ctx).edit { putStringSet("lock_places", names) }
 
     /** Whether the lock applies where the user is now: anywhere when no places are set, else only at those places. */
     fun lockHere(ctx: Context): Boolean {
@@ -199,7 +200,7 @@ object Prayers {
         }
         val interactive = ctx.getSystemService(PowerManager::class.java).isInteractive
         if (!interactive) {
-            prefs(ctx).edit().putString("pending", p.key).putLong("pAdhan", adhan).putLong("pEnd", end).apply()
+            prefs(ctx).edit { putString("pending", p.key).putLong("pAdhan", adhan).putLong("pEnd", end) }
             return
         }
         clearPending(ctx)
@@ -207,7 +208,7 @@ object Prayers {
         PrayerLockActivity.start(ctx, p, adhan, end, if (deferred) 0 else min, max)
     }
 
-    private fun clearPending(ctx: Context) = prefs(ctx).edit().remove("pending").apply()
+    private fun clearPending(ctx: Context) = prefs(ctx).edit { remove("pending") }
 
     /** The phone was just unlocked: show a waiting prayer lock, if any. */
     fun onUserPresent(ctx: Context) {

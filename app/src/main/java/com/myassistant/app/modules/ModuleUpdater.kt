@@ -1,6 +1,7 @@
 package com.myassistant.app.modules
 
 import android.content.Context
+import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -58,7 +59,7 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
                     val files = e.getJSONObject("files")
                     val installed = installedVersion(id)
                     // No more rolling back (the user asked): drop the skip mark an old rollback left.
-                    if (prefs.contains("bad_$id")) prefs.edit().remove("bad_$id").apply()
+                    if (prefs.contains("bad_$id")) prefs.edit { remove("bad_$id") }
                     if (installed == version) continue
                     if (installed != null && !ModuleManifest.newer(version, installed)) continue
                     install(id, files)
@@ -70,7 +71,7 @@ class ModuleUpdater(private val context: Context, private val host: ModuleHost) 
                 }
                 val removed = host.dir.listFiles()?.filter { it.isDirectory && it.name !in inIndex }?.map { it.name }.orEmpty()
                 removed.forEach { File(host.dir, it).deleteRecursively() }
-                prefs.edit().putLong("last_check", System.currentTimeMillis()).apply()
+                prefs.edit { putLong("last_check", System.currentTimeMillis()) }
                 if (updated.isNotEmpty() || removed.isNotEmpty()) host.reload()
                 Result(updated, removed, null)
             }.getOrElse { Result(emptyList(), emptyList(), it.message ?: "فشل") }
