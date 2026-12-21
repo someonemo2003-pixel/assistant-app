@@ -194,6 +194,23 @@ class SmartRouterTest {
         assertTrue(ProviderConfig.fromJson(groq.toJson().apply { remove("trusted") }).trusted)
     }
 
+    @Test fun newServicesStartUnapprovedAndOff() {
+        val groq = ProviderPresets.defaults.single { it.id == "groq" }
+        for (list in listOf(ProviderPresets.defaults, ProviderPresets.extend(listOf(groq)))) {
+            for (id in listOf("cloudflare", "mistral", "cohere", "modelscope")) {
+                val c = list.single { it.id == id }
+                assertFalse("$id must wait for approval", c.trusted)
+                assertFalse("$id must start off", c.enabled)
+                val reloaded = ProviderConfig.fromJson(c.toJson())
+                assertFalse(reloaded.trusted)
+                assertFalse(reloaded.enabled)
+            }
+            // Same service and key as the approved Groq.
+            assertTrue(list.single { it.id == "groq-20b" }.trusted)
+        }
+        assertTrue(ProviderPresets.original.all { it.trusted })
+    }
+
     @Test fun probeContainsOnlyExplicitPublicQuestion() = runBlocking {
         val provider = object : LlmProvider {
             override val name = "test"

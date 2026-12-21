@@ -58,6 +58,13 @@ object ProviderPresets {
     fun cloudflareUrl(account: String): String =
         if (account.matches(Regex("[a-fA-F0-9]{32}"))) "https://api.cloudflare.com/client/v4/accounts/$account/ai/v1" else ""
 
+    /**
+     * New services stay out of every real request (chat, memory, background jobs, tools) until the user
+     * approves them in settings: before that they only answer the general test question typed there.
+     * Groq 20B is the same service and key as the already-approved Groq, so it starts approved.
+     */
+    val needsApproval = setOf("cloudflare", "mistral", "cohere", "modelscope")
+
     private val additions = listOf(
         ProviderConfig("groq-20b", ProviderType.OPENAI_COMPATIBLE, "Groq 20B", "https://api.groq.com/openai/v1",
             "openai/gpt-oss-20b", builtIn = true, keyUrl = "https://console.groq.com/keys"),
@@ -69,7 +76,7 @@ object ProviderPresets {
             "command-a-plus-05-2026", builtIn = true, keyUrl = "https://dashboard.cohere.com/api-keys"),
         ProviderConfig("modelscope", ProviderType.OPENAI_COMPATIBLE, "ModelScope", "https://api-inference.modelscope.cn/v1",
             "Qwen/Qwen3-8B", builtIn = true, keyUrl = "https://www.modelscope.cn/my/myaccesstoken"),
-    )
+    ).map { if (it.id in needsApproval) it.copy(trusted = false, enabled = false) else it }
 
     internal fun extend(existing: List<ProviderConfig>) = existing + additions.mapNotNull { preset ->
         val same = existing.filter { it.baseUrl == preset.baseUrl && it.baseUrl.isNotBlank() }

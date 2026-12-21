@@ -168,7 +168,7 @@ internal fun ProviderDialog(
                                 selected = baseUrl == t.baseUrl,
                                 onClick = {
                                     if (baseUrl != t.baseUrl) key = ""
-                                    trusted = com.myassistant.app.ai.ProviderPresets.defaults.any { it.baseUrl == t.baseUrl }
+                                    trusted = com.myassistant.app.ai.ProviderPresets.defaults.any { it.trusted && it.baseUrl == t.baseUrl }
                                     name = t.name; type = t.type; baseUrl = t.baseUrl; model = t.model; keyUrl = t.keyUrl
                                     models = emptyList(); fetchError = null; testResult = null
                                 },
@@ -214,7 +214,7 @@ internal fun ProviderDialog(
                     }, label = { Text("رقم حساب Cloudflare · Account ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     if (!validUrl) Text("رقم الحساب ٣٢ حرف ورقم من لوحة Cloudflare.", style = Lunar.type.micro)
                 }
-                if (!initial.builtIn) {
+                if (!initial.builtIn || initial.id in com.myassistant.app.ai.ProviderPresets.needsApproval) {
                     LunarChip(selected = trusted, onClick = { trusted = !trusted }, label = { Text("أثق في المزوّد ده") })
                     Text(if (trusted) "ممكن يستقبل سياق المحادثة والملفات والأدوات."
                         else "للتجربة بس. هنرسل السؤال اللي تكتبه هنا من غير محادثات أو ذاكرة أو أدوات.", style = Lunar.type.bodySmall)
