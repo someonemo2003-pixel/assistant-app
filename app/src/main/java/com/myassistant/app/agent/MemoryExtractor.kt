@@ -42,7 +42,7 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
                 appendLine(known)
             }
         }
-        val reply = router.complete(system, listOf(ChatMessage(role = Role.USER, text = lines)), emptyList())
+        val reply = router.complete(system, listOf(ChatMessage(role = Role.USER, text = lines)), emptyList(), background = true)
         val catRegex = Regex("^\\[([a-zA-Z]+)]\\s*")
         val facts = reply.text.lines()
             .map { it.trim() }

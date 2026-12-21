@@ -671,17 +671,25 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun toggleProvider(config: ProviderConfig, enabled: Boolean) = providerStore.upsert(config.copy(enabled = enabled))
 
     /** Sends a tiny message to check the provider works; a short line for the user. */
-    suspend fun testProvider(config: ProviderConfig, typedKey: String?): String {
-        val key = typedKey?.takeIf { it.isNotBlank() } ?: providerStore.apiKey(config.id) ?: return "اكتب مفتاح الـ API الأول"
+    private fun savedKey(config: ProviderConfig): String? {
+        if (providerStore.configs.value.none { it.id == config.id && it.baseUrl == config.baseUrl }) return null
+        return providerStore.apiKey(config.id)
+    }
+
+    suspend fun testProvider(config: ProviderConfig, typedKey: String?, question: String = ""): String {
+        val key = typedKey?.takeIf { it.isNotBlank() } ?: savedKey(config) ?: return "اكتب مفتاح الـ API الأول"
         if (config.model.isBlank()) return "اختار موديل الأول"
         val start = System.currentTimeMillis()
         return try {
             val r = withContext(Dispatchers.IO) {
-                com.myassistant.app.ai.ProviderFactory.create(config, key.trim()).complete(
-                    "Answer in one short Arabic sentence.",
-                    listOf(com.myassistant.app.core.ChatMessage(role = com.myassistant.app.core.Role.USER, text = "قول أهلًا")),
-                    emptyList(),
-                )
+                // Draft endpoints, models and keys must not change the live provider's score or lock it out.
+                val saved = providerStore.configs.value.any {
+                    it.id == config.id && it.baseUrl == config.baseUrl && it.model == config.model && it.type == config.type
+                } && key.trim() == savedKey(config)
+                val health = if (saved) providerStore.health else com.myassistant.app.ai.ProviderHealth()
+                val provider = ProviderFactory.create(config, key.trim())
+                com.myassistant.app.ai.ProviderRouter(health = health) { listOf(config.id to provider) }
+                    .probe(question.ifBlank { "قولّي بالمصري إزاي أبدأ يومي بنشاط؟" })
             }
             val secs = (System.currentTimeMillis() - start) / 100 / 10.0
             "شغال ✓ في $secs ثانية: " + r.text.trim().take(80)
@@ -698,7 +706,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     suspend fun fetchModels(config: ProviderConfig, typedKey: String?): List<String> {
-        val key = typedKey?.takeIf { it.isNotBlank() } ?: providerStore.apiKey(config.id)
+        val key = typedKey?.takeIf { it.isNotBlank() } ?: savedKey(config)
             ?: throw IllegalStateException("اكتب مفتاح الـ API الأول")
         return ProviderFactory.create(config, key.trim()).listModels()
     }

@@ -84,6 +84,7 @@ internal fun ProviderCard(
                 Text(config.name.ifBlank { "بدون اسم" }, style = Lunar.type.heading)
                 Text(config.model.ifBlank { "—" }, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted,
                     maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (!config.trusted) Text("للتجربة بس", style = Lunar.type.label, color = Lunar.colors.accent)
                 if (roles.isNotEmpty()) Text(roles.joinToString(" · "), style = Lunar.type.label, color = Lunar.colors.accent)
             }
             LunarSwitch(checked = config.enabled, onCheckedChange = onToggle)
@@ -108,12 +109,16 @@ internal fun ProviderDialog(
     onSave: (ProviderConfig, String?) -> Unit,
     onDelete: (() -> Unit)?,
     fetchModels: suspend (ProviderConfig, String?) -> List<String>,
-    test: suspend (ProviderConfig, String?) -> String = { _, _ -> "" },
+    test: suspend (ProviderConfig, String?, String) -> String,
     onDuplicate: ((ProviderConfig) -> Unit)? = null,
 ) {
     var name by remember { mutableStateOf(initial.name) }
     var type by remember { mutableStateOf(initial.type) }
     var baseUrl by remember { mutableStateOf(initial.baseUrl) }
+    val cloudflare = initial.id == "cloudflare"
+    var account by remember { mutableStateOf(initial.baseUrl.substringAfter("/accounts/", "").substringBefore('/')) }
+    var trusted by remember { mutableStateOf(initial.trusted) }
+    var question by remember { mutableStateOf("") }
     var model by remember { mutableStateOf(initial.model) }
     var key by remember { mutableStateOf("") }
     var models by remember { mutableStateOf<List<String>>(emptyList()) }
@@ -126,7 +131,10 @@ internal fun ProviderDialog(
     val scope = rememberCoroutineScope()
     val uri = LocalUriHandler.current
 
-    fun current() = initial.copy(name = name.trim(), type = type, baseUrl = baseUrl.trim(), model = model.trim(), keyUrl = keyUrl)
+    val validUrl = baseUrl.trim().startsWith("https://") && baseUrl.trim().length > 8
+    val savedKey = hasKey && initial.baseUrl == baseUrl.trim()
+    fun current() = initial.copy(name = name.trim(), type = type, baseUrl = baseUrl.trim(), model = model.trim(),
+        keyUrl = keyUrl, trusted = trusted, enabled = trusted && (initial.enabled || !initial.trusted))
 
     fun loadModels() {
         loading = true
@@ -159,6 +167,8 @@ internal fun ProviderDialog(
                             LunarChip(
                                 selected = baseUrl == t.baseUrl,
                                 onClick = {
+                                    if (baseUrl != t.baseUrl) key = ""
+                                    trusted = com.myassistant.app.ai.ProviderPresets.defaults.any { it.baseUrl == t.baseUrl }
                                     name = t.name; type = t.type; baseUrl = t.baseUrl; model = t.model; keyUrl = t.keyUrl
                                     models = emptyList(); fetchError = null; testResult = null
                                 },
@@ -182,24 +192,48 @@ internal fun ProviderDialog(
                         )
                     }
                     LunarField(
-                        baseUrl, { baseUrl = it }, label = { Text("الرابط (Base URL)") }, singleLine = true,
+                        baseUrl, {
+                            baseUrl = it
+                            trusted = false
+                            key = ""
+                            keyUrl = null
+                            models = emptyList()
+                            testResult = null
+                        }, label = { Text("الرابط (Base URL)") }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                         modifier = Modifier.fillMaxWidth(),
                     )
+                }
+
+                if (cloudflare) {
+                    LunarField(account, {
+                        account = it.trim()
+                        baseUrl = com.myassistant.app.ai.ProviderPresets.cloudflareUrl(account)
+                        models = emptyList()
+                        testResult = null
+                    }, label = { Text("رقم حساب Cloudflare · Account ID") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    if (!validUrl) Text("رقم الحساب ٣٢ حرف ورقم من لوحة Cloudflare.", style = Lunar.type.micro)
+                }
+                if (!initial.builtIn) {
+                    LunarChip(selected = trusted, onClick = { trusted = !trusted }, label = { Text("أثق في المزوّد ده") })
+                    Text(if (trusted) "ممكن يستقبل سياق المحادثة والملفات والأدوات."
+                        else "للتجربة بس. هنرسل السؤال اللي تكتبه هنا من غير محادثات أو ذاكرة أو أدوات.", style = Lunar.type.bodySmall)
+                    if (!trusted) LunarField(question, { question = it }, label = { Text("سؤال عام للتجربة من غير معلومات شخصية") },
+                        modifier = Modifier.fillMaxWidth())
                 }
 
                 LunarField(
                     value = key,
                     onValueChange = { key = it },
                     label = { Text("مفتاح الـ API") },
-                    placeholder = { Text(if (hasKey) "محفوظ — اكتب جديد لتغييره" else "الصق المفتاح هنا") },
+                    placeholder = { Text(if (savedKey) "محفوظ — اكتب جديد لتغييره" else "الصق المفتاح هنا") },
                     singleLine = true,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 keyUrl?.let { url ->
                     Text(
-                        "هات مفتاح مجاني من هنا ",
+                        "هات مفتاح من هنا ",
                         color = Lunar.colors.accent,
                         textDecoration = TextDecoration.Underline,
                         style = Lunar.type.bodyMid,
@@ -217,7 +251,7 @@ internal fun ProviderDialog(
                         if (loading) {
                             LunarSpinner(Modifier.size(20.dp), strokeWidth = 2.dp)
                         } else {
-                            LunarIconButton(onClick = { if (models.isNotEmpty()) menuOpen = true else loadModels() }) {
+                            LunarIconButton(enabled = validUrl && !testing, onClick = { if (models.isNotEmpty()) menuOpen = true else loadModels() }) {
                                 Icon(NovaIcons.Search, "اختار موديل")
                             }
                         }
@@ -235,9 +269,9 @@ internal fun ProviderDialog(
                         onClick = {
                             testing = true
                             testResult = null
-                            scope.launch { testResult = runCatching { test(current(), key) }.getOrElse { it.message }; testing = false }
+                            scope.launch { testResult = runCatching { test(current(), key, if (trusted) "" else question) }.getOrElse { it.message }; testing = false }
                         },
-                        enabled = !testing && model.isNotBlank() && baseUrl.startsWith("http"),
+                        enabled = !testing && model.isNotBlank() && validUrl && (trusted || question.isNotBlank()),
                     ) { Text(if (testing) "بيجرّب…" else "جرّب") }
                     if (testing) {
                         Spacer(Modifier.size(10.dp))
@@ -250,7 +284,7 @@ internal fun ProviderDialog(
                         color = if (it.startsWith("شغال")) Lunar.colors.success else Lunar.colors.danger,
                     )
                 }
-                if (onDuplicate != null) {
+                if (onDuplicate != null && validUrl && baseUrl == initial.baseUrl) {
                     LunarButton(kind = ButtonKind.Ghost, onClick = { onDuplicate(current()) }) { Text("نسخة بموديل تاني (نفس المفتاح)") }
                 }
                 if (onDelete != null) {
@@ -261,7 +295,7 @@ internal fun ProviderDialog(
         confirmButton = {
             LunarButton(kind = ButtonKind.Ghost, 
                 onClick = { onSave(current(), key.takeIf { it.isNotBlank() }) },
-                enabled = name.isNotBlank() && model.isNotBlank() && baseUrl.startsWith("http"),
+                enabled = !testing && name.isNotBlank() && model.isNotBlank() && validUrl,
             ) { Text("حفظ") }
         },
         dismissButton = { LunarButton(kind = ButtonKind.Ghost, onClick = onDismiss) { Text("إلغاء") } },
@@ -340,7 +374,7 @@ internal val PROVIDER_TEMPLATES = listOf(
         keyUrl = "https://platform.deepseek.com/api_keys"),
     ProviderConfig("t-openai", ProviderType.OPENAI_COMPATIBLE, "OpenAI", "https://api.openai.com/v1", "",
         keyUrl = "https://platform.openai.com/api-keys"),
-    ProviderConfig("t-mistral", ProviderType.OPENAI_COMPATIBLE, "Mistral", "https://api.mistral.ai/v1", "mistral-small-latest",
+    ProviderConfig("t-mistral", ProviderType.OPENAI_COMPATIBLE, "Mistral", "https://api.mistral.ai/openai/v1", "mistral-small-latest",
         keyUrl = "https://console.mistral.ai/api-keys"),
     ProviderConfig("t-cerebras", ProviderType.OPENAI_COMPATIBLE, "Cerebras", "https://api.cerebras.ai/v1", "",
         keyUrl = "https://cloud.cerebras.ai"),

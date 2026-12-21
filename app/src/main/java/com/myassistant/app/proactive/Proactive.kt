@@ -113,7 +113,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
         val reply = runCatching {
             g.router.complete(
                 PROMPT, listOf(ChatMessage(role = Role.USER, text = data.take(12_000))), emptyList(),
-                preferred = g.settings.chatBrain.value.ifEmpty { null },
+                preferred = g.settings.chatBrain.value.ifEmpty { null }, background = true,
             )
         }.getOrNull() ?: return null
         val text = reply.text.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()

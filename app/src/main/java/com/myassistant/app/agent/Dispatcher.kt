@@ -7,6 +7,7 @@ import com.myassistant.app.semantic.MeaningModel
 import com.myassistant.app.semantic.Vectors
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.ai.ToolSpec
+import com.myassistant.app.ai.ProviderHealth
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -81,16 +82,20 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
      * Order of models to try. The user's chosen brains come first for their kind of work; a model that keeps
      * failing on this kind of request moves to the back.
      */
-    fun order(kind: Kind, chatBrain: String, actionBrain: String, available: List<String>): List<String> {
-        val base = preferred(kind, chatBrain, actionBrain, available) { prefs.getFloat("startup_$it", Float.MAX_VALUE) }
+    fun order(kind: Kind, chatBrain: String, actionBrain: String, available: List<String>,
+              health: ProviderHealth, attachment: Boolean, arabic: Boolean): List<String> {
+        val base = ranked(kind, chatBrain, actionBrain, available, health, attachment, arabic) { id ->
+            prefs.getFloat("startup_${kind.name}|$id", health[id].startupMs?.toFloat() ?: 2500f)
+        }
         val (good, bad) = base.partition { failureRate(kind, it) < 0.5f }
+        val pin = if (kind == Kind.PHONE || kind == Kind.WEB) actionBrain else chatBrain
         val order = good + bad
-        return if (kind == Kind.CHAT && chatBrain in available) listOf(chatBrain) + (order - chatBrain) else order
+        return if (pin in available) listOf(pin) + (order - pin) else order
     }
 
     fun record(kind: Kind, provider: String, ok: Boolean, firstTokenMs: Long? = null) {
         if (ok && firstTokenMs != null) {
-            val key = "startup_$provider"
+            val key = "startup_${kind.name}|$provider"
             val previous = prefs.getFloat(key, firstTokenMs.toFloat())
             prefs.edit { putFloat(key, previous * 0.75f + firstTokenMs * 0.25f) }
         }
@@ -155,11 +160,30 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
             }
         }
 
+        internal fun ranked(
+            kind: Kind, chat: String, action: String, available: List<String>, health: ProviderHealth,
+            attachment: Boolean, arabic: Boolean, latency: (String) -> Float,
+        ): List<String> {
+            val phone = kind == Kind.PHONE || kind == Kind.WEB
+            val ordered = preferred(kind, chat, action, available) { id ->
+                val s = health[id]
+                val toolPenalty = if (phone) 6000f * (s.tools - s.toolsOk) / (s.tools + 2) else 0f
+                val languageBonus = if (arabic && !phone) 1000f * s.egyptian else 0f
+                val low = if (s.remainingAt(health.now()) == 1L) 4000f else 0f
+                latency(id) + toolPenalty + low - languageBonus
+            }
+            val pin = if (phone) action else chat
+            return (listOf(pin) + (if (attachment) listOf("gemini") else emptyList()) + ordered)
+                .filter { it in available }.distinct()
+        }
+
         internal fun preferred(
             kind: Kind, chat: String, action: String, available: List<String>,
             latency: (String) -> Float = { Float.MAX_VALUE },
         ): List<String> {
-            val fast = listOf("groq", "gemini", "nvidia-nemotron").sortedBy(latency)
+            val groq = if (kind == Kind.CHAT) listOf("groq-20b", "groq") else listOf("groq", "groq-20b")
+            val fast = (groq + listOf("gemini", "mistral", "cloudflare", "nvidia-nemotron", "cohere", "modelscope"))
+                .filter { it in available }.sortedBy(latency)
             val first = when (kind) {
                 Kind.PHONE -> listOf(action) + fast + chat
                 Kind.WEB -> listOf(action, "gemini") + fast + chat

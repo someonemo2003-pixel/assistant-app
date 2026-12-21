@@ -147,7 +147,7 @@ class GeminiProvider(
                 }
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException || got) throw e
+            if (e is kotlinx.coroutines.CancellationException || e is RateLimited || got) throw e
             pump.reset()
             return Http.postJson("$base/models/$model:generateContent", headers, body)
         }
