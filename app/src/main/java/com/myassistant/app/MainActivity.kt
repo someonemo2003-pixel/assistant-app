@@ -39,6 +39,11 @@ class MainActivity : ComponentActivity() {
         handle(intent)
     }
 
+    override fun onStart() {
+        super.onStart()
+        (application as AssistantApp).graph.modules.onOpen()
+    }
+
     override fun onResume() {
         super.onResume()
         vm.foreground = true

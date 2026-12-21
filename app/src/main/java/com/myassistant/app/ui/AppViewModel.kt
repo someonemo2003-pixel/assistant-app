@@ -383,7 +383,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 messages += u
                 persist(convId, u)
                 val r = runCatching { withContext(Dispatchers.IO) { tool.execute(org.json.JSONObject(), graph.toolContext) } }
-                    .getOrElse { "Error: ${it.message}" }
+                    .getOrElse { "Error: " + (it.message?.takeIf(String::isNotBlank) ?: "جرّب تاني كمان شوية.") }
                 val text = if (r.startsWith("Error")) "مقدرتش: ${r.removePrefix("Error:").trim()}"
                     else r.removePrefix("Tell the user:").removePrefix("Tell the user (Arabic):").trim()
                 val m = ChatMessage(role = Role.ASSISTANT, text = text, providerName = "⚡ ${q.label}")

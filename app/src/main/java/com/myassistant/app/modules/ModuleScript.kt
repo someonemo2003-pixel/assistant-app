@@ -52,41 +52,102 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
         override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>): Any {
             val name = args.getOrNull(0)?.let { Context.toString(it) }.orEmpty()
             val json = args.getOrNull(1)?.let { Context.toString(it) } ?: "{}"
+            val deadline = cx.getThreadLocal(Deadline::class.java) as Deadline
+            deadline.enterBridge()
             return try {
                 bridge.call(moduleId, name, json)
             } catch (e: ScriptError) {
                 throw e
             } catch (e: Exception) {
                 "{\"error\":" + quote(e.message ?: e.javaClass.simpleName) + "}"
+            } finally {
+                deadline.leaveBridge()
             }
         }
     }
 
-    private class Deadline(val at: Long)
+    // Rhino may replace the original throw with a message-less IllegalStateException
+    // while unwinding doTopCall. Test the monotonic deadline again outside JS.
+    private class Stop : Error()
+    private class Deadline(timeoutMs: Long) {
+        private val end = System.nanoTime() + timeoutMs * 1_000_000
+        // An interruptible native wait must not consume the rest of a worker indefinitely.
+        // Serialize cleanup with the timer so a reused IO thread never receives a late interrupt.
+        private var owner: Thread? = null
+        private var interrupted = false
+        private var alarm: java.util.concurrent.ScheduledFuture<*>? = null
+
+        @Synchronized fun enterBridge() {
+            check()
+            owner = Thread.currentThread()
+            if (alarm == null) alarm = timers.schedule({
+                synchronized(this) {
+                    owner?.let {
+                        interrupted = true
+                        it.interrupt()
+                    }
+                }
+            }, remaining(), java.util.concurrent.TimeUnit.NANOSECONDS)
+        }
+
+        @Synchronized fun leaveBridge() {
+            owner = null
+            if (interrupted) Thread.interrupted()
+            check()
+        }
+
+        fun close() { alarm?.cancel(false) }
+        fun remaining() = end - System.nanoTime()
+        fun check() { if (remaining() <= 0) throw Stop() }
+    }
+
+    private fun timedOut() = ScriptError("Module $moduleId took too long and was stopped.")
 
     private fun <T> withContext(timeoutMs: Long = DEFAULT_TIMEOUT_MS, block: (Context) -> T): T {
         val cx = FACTORY.enterContext()
+        val deadline = Deadline(timeoutMs)
+        val previous = cx.getThreadLocal(Deadline::class.java)
         try {
             @Suppress("DEPRECATION")
             cx.optimizationLevel = -1 // interpreted: required on Android
             cx.languageVersion = Context.VERSION_ES6
             cx.instructionObserverThreshold = 10_000
-            cx.putThreadLocal(Deadline::class.java, Deadline(System.currentTimeMillis() + timeoutMs))
+            cx.putThreadLocal(Deadline::class.java, deadline)
             runCatching { cx.setClassShutter(ClassShutter { false }) } // already set on a reused context
             return try {
-                block(cx)
+                block(cx).also { deadline.check() }
+            } catch (e: Stop) {
+                throw timedOut()
+            } catch (e: IllegalStateException) {
+                if (deadline.remaining() <= 0) throw timedOut()
+                throw ScriptError("Module $moduleId: " + (e.message ?: "script execution failed"))
             } catch (e: ScriptError) {
                 throw e
             } catch (e: org.mozilla.javascript.RhinoException) {
-                throw ScriptError("Module $moduleId: ${e.details() ?: e.message}")
+                throw ScriptError("Module $moduleId: ${e.details()?.takeIf { it.isNotBlank() } ?: e.message ?: e.javaClass.simpleName}")
             }
         } finally {
+            deadline.close()
+            if (previous == null) cx.removeThreadLocal(Deadline::class.java)
+            else cx.putThreadLocal(Deadline::class.java, previous)
             Context.exit()
         }
     }
 
     companion object {
+        private val timers = java.util.concurrent.ScheduledThreadPoolExecutor(1) { task ->
+            Thread(task, "module-deadlines").apply { isDaemon = true }
+        }.apply { removeOnCancelPolicy = true }
+
         const val DEFAULT_TIMEOUT_MS = 20_000L
+        const val JOB_TIMEOUT_MS = 180_000L
+
+        /** Shared budget for blocking host operations as well as interpreted instructions. */
+        internal fun budget(cap: Long): Long {
+            val d = Context.getCurrentContext()?.getThreadLocal(Deadline::class.java) as? Deadline ?: return cap
+            d.check()
+            return minOf(cap, (d.remaining() / 1_000_000).coerceAtLeast(1))
+        }
 
         /** JSON string literal (no org.json, so this class runs in plain JVM tests). */
         fun quote(s: String): String = buildString {
@@ -105,7 +166,7 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
         private val FACTORY = object : ContextFactory() {
             override fun observeInstructionCount(cx: Context, instructionCount: Int) {
                 val d = cx.getThreadLocal(Deadline::class.java) as? Deadline ?: return
-                if (System.currentTimeMillis() > d.at) throw ScriptError("Module took too long and was stopped.")
+                d.check()
             }
         }
 
@@ -183,6 +244,7 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
               },
               notify: function (title, text, opts) { return __j('notify', { title: String(title), text: String(text || ''), opts: opts || null }); },
               log: function (m) { __call('log', JSON.stringify({ text: String(m) })); },
+              refresh: function () { return __j('refresh', {}); },
               now: function () { return Date.now(); },
               sleep: function (ms) { return __j('sleep', { ms: ms || 0 }); }
             };

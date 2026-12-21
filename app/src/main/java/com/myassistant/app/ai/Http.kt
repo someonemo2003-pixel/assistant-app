@@ -1,6 +1,10 @@
 package com.myassistant.app.ai
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Response
 import kotlinx.coroutines.withContext
 import okhttp3.Dns
 import okhttp3.MediaType.Companion.toMediaType
@@ -88,8 +92,30 @@ object Http {
             }
         }
 
-    private fun execute(c: OkHttpClient, request: Request): Pair<Int, String> =
-        c.newCall(request).execute().use { r -> r.code to r.body?.string().orEmpty() }
+    // Keep cancellation wired until the response body (including SSE) is consumed, not just headers.
+    internal suspend fun <T> exchange(call: Call, read: (Response) -> T): T = suspendCancellableCoroutine { cont ->
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) = cont.resumeWith(Result.failure(e))
+            override fun onResponse(call: Call, response: Response) {
+                cont.resumeWith(runCatching {
+                    response.use {
+                        cont.context[ModelAttempt]?.let { attempt ->
+                            if (attempt.firstByte == null && it.body?.source()?.request(1) == true) {
+                                attempt.firstByte = attempt.elapsed()
+                            }
+                        }
+                        read(it)
+                    }
+                })
+            }
+        })
+    }
+
+    private suspend fun execute(c: OkHttpClient, request: Request): Pair<Int, String> =
+        exchange(c.newCall(request)) { r ->
+            r.code to r.body?.string().orEmpty()
+        }
 
     private fun describe(e: IOException): String {
         val type = e.javaClass.simpleName

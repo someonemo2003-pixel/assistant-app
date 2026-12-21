@@ -26,9 +26,14 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     private data class LastAction(val text: String, val experienceId: Long?, val how: String, val at: Long)
     @Volatile private var last: LastAction? = null
 
-    suspend fun tryHandle(text: String): List<ChatMessage>? {
+    private suspend fun execute(tool: com.myassistant.app.tools.Tool, args: JSONObject): String {
+        val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
+        return trace?.tool(tool.name) { tool.execute(args, ctx) } ?: tool.execute(args, ctx)
+    }
+
+    suspend fun tryHandle(text: String, allowSemantic: Boolean = true): List<ChatMessage>? {
         if (BrainLog.isBlocked(ctx.app, text)) return null // the user said a fast answer to this was wrong
-        val out = handle(text)
+        val out = handle(text, allowSemantic)
         if (out != null) {
             val how = lastHow
             last = LastAction(text, lastExperienceId, how, System.currentTimeMillis())
@@ -64,11 +69,17 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     @Volatile private var lastExperienceId: Long? = null
     @Volatile private var lastHow = "rule"
 
-    private suspend fun handle(text: String): List<ChatMessage>? {
+    private suspend fun handle(text: String, allowSemantic: Boolean): List<ChatMessage>? {
         // Shortcuts the user taught come first, then built-in rules, then things learned from the AI.
         fromExperience(text, userOnly = true)?.let { return it }
+        if (text.trim().trimEnd('؟', '?') in setOf("التقرير", "تقرير الأدوات")) {
+            val tool = tools["tools_report"] ?: return null
+            val args = JSONObject()
+            val report = execute(tool, args)
+            return actionMessages(tool.name, args, report, "ده تقرير الأدوات وتوقيت آخر الطلبات.")
+        }
         val intent = FastParser.parse(text)
-            ?: return fromExperience(text, userOnly = false) ?: fromTemplate(text) ?: fromMeaning(text)
+            ?: return fromExperience(text, userOnly = false) ?: fromTemplate(text) ?: if (allowSemantic) fromMeaning(text) else null
         return when (intent) {
             is LocalIntent.OpenCodeTask -> openCodePlan(intent.task)
             is LocalIntent.OpenCodeGo -> openCodeGo()
@@ -100,13 +111,13 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             is LocalIntent.Places -> {
                 val tool = tools["places_visited"] ?: return null
                 val args = JSONObject().put("day", intent.day)
-                val r = tool.execute(args, ctx)
+                val r = execute(tool, args)
                 actionMessages("places_visited", args, r, if (r.startsWith("No places")) "مفيش أماكن متسجّلة لليوم ده." else r)
             }
             is LocalIntent.Prayed -> {
                 val tool = tools["prayed"] ?: return null
                 val args = JSONObject().apply { intent.prayer?.let { put("prayer", it) } }
-                val r = tool.execute(args, ctx)
+                val r = execute(tool, args)
                 if (r == "Which prayer?") return null
                 actionMessages("prayed", args, r, "تقبل الله ✓ (" + r + ")")
             }
@@ -114,14 +125,14 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             is LocalIntent.Habit -> {
                 val tool = tools["log_habit"] ?: return null
                 val args = JSONObject().put("habit", intent.habit).put("amount", intent.amount).put("unit", intent.unit)
-                val r = tool.execute(args, ctx)
+                val r = execute(tool, args)
                 actionMessages("log_habit", args, r, "سجلتها ✓")
             }
             is LocalIntent.SavePlace -> {
                 val tool = tools["save_place"] ?: return null
                 if (!ctx.has(tool.permissions)) return null
                 val args = JSONObject().put("name", intent.name)
-                val r = tool.execute(args, ctx)
+                val r = execute(tool, args)
                 actionMessages(
                     "save_place", args, r,
                     when {
@@ -138,7 +149,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             }
             is LocalIntent.CheckUpdate -> {
                 val tool = tools["check_update"] ?: return null
-                val r = tool.execute(JSONObject(), ctx)
+                val r = execute(tool, JSONObject())
                 actionMessages("check_update", JSONObject(), r, r)
             }
         }
@@ -150,7 +161,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         if (userOnly && exp.source != "user") return null
         val tool = tools[exp.tool]?.takeIf { it.learnable } ?: return null
         val args = runCatching { JSONObject(exp.args) }.getOrNull() ?: return null
-        val result = tool.execute(args, ctx)
+        val result = execute(tool, args)
         val failed = listOf("Error", "Missing", "Invalid", "No ", "Cannot", "App not found").any { result.startsWith(it) }
         if (failed) return null // let the big brain try instead
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
@@ -182,7 +193,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     private suspend fun replay(exp: Experience, argsJson: String, how: String, text: String): List<ChatMessage>? {
         val tool = tools[exp.tool]?.takeIf { it.learnable } ?: return null
         val args = runCatching { JSONObject(argsJson) }.getOrNull() ?: return null
-        val result = tool.execute(args, ctx)
+        val result = execute(tool, args)
         val failed = listOf("Error", "Missing", "Invalid", "No ", "Cannot", "App not found").any { result.startsWith(it) }
         if (failed) return null
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
@@ -223,7 +234,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         val tool = tools["open_app"] ?: return null
         for (name in names) {
             val args = JSONObject().put("app_name", name)
-            val result = tool.execute(args, ctx)
+            val result = execute(tool, args)
             if (result.startsWith("Opened")) {
                 return actionMessages("open_app", args, result, "فتحتلك ${result.removePrefix("Opened ").trim()} ✓")
             }
@@ -239,7 +250,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         failure: String,
     ): List<ChatMessage>? {
         val tool = tools[toolName] ?: return null
-        val result = tool.execute(args, ctx)
+        val result = execute(tool, args)
         return actionMessages(toolName, args, result, if (ok(result)) success else failure)
     }
 
@@ -251,7 +262,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     private suspend fun openCodePlan(task: String): List<ChatMessage>? {
         val tool = tools["opencode_plan"] ?: return null
         val args = JSONObject().put("task", task)
-        val r = tool.execute(args, ctx)
+        val r = execute(tool, args)
         val oc = com.myassistant.app.terminal.OpenCode
         val text = oc.clean(r)
         val failed = oc.lastPlanAt == 0L
@@ -272,7 +283,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         if (!oc.hasFreshPlan()) return null
         val tool = tools["opencode_do"] ?: return null
         val args = JSONObject().put("summary", "الخطة اللي OpenCode عملها")
-        val r = tool.execute(args, ctx)
+        val r = execute(tool, args)
         oc.lastPlanAt = 0L
         return actionMessages("opencode_do", args, r, oc.clean(r).takeLast(3000).ifBlank { "OpenCode خلّص." })
     }

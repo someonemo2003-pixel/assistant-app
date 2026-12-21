@@ -76,14 +76,14 @@ object ToolUsage {
 class ToolsReportTool : Tool {
     override val name = "tools_report"
     override val title = "تقرير الأدوات"
-    override val description = "Report of Nova's own tools: how often each one was used in chats (and when last), and which were never used — " +
+    override val description = "Report of request latency, provider failover and Nova's own tools: how often each one was used in chats (and when last), and which were never used — " +
         "as a file the user can open/share. Use when the user asks which tools are used / to clean up tools. Then offer tools_put_away."
     override val parameters = Schema.obj("days" to Schema.integer("Look back this many days (0 = all history, default)"))
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val (text, rows, never) = ToolUsage.report(ctx.app, args.int("days") ?: 0)
         val used = rows.filter { it.times > 0 }
-        val f = Attachments.writeReport(ctx.app, "تقرير-الأدوات.txt", text)
+        val f = Attachments.writeReport(ctx.app, "تقرير-الأدوات.txt", text + com.myassistant.app.control.TaskLog.timings(ctx.app))
         "Tools: ${rows.size}, used: ${used.size}, never used and removable: ${never.size} (e.g. ${never.take(8).joinToString { it.title }}). " +
             "Tell the user briefly in Arabic and offer to put the unused ones away (tools_put_away, reversible).\n$FILE_MARK${f.absolutePath}"
     }

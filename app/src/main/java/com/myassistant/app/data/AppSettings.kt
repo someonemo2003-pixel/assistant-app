@@ -35,14 +35,16 @@ class AppSettings(context: Context) {
     val handsFree: StateFlow<Boolean> = _handsFree.asStateFlow()
     fun setHandsFree(on: Boolean) { prefs.edit { putBoolean(HANDS_FREE, on) }; _handsFree.value = on }
 
-    private val _chatBrain = MutableStateFlow(prefs.getString(CHAT_BRAIN, "nvidia-kimi") ?: "")
+    private val _chatBrain = MutableStateFlow(prefs.getString(CHAT_BRAIN, "groq") ?: "")
     /** Provider id used first for conversation ("" = normal order). */
     val chatBrain: StateFlow<String> = _chatBrain.asStateFlow()
+    val explicitChat get() = sessionChat.value.isNotBlank() || (prefs.contains(CHAT_BRAIN) && _chatBrain.value.isNotBlank())
     fun setChatBrain(id: String) { prefs.edit { putString(CHAT_BRAIN, id) }; _chatBrain.value = id }
 
     private val _actionBrain = MutableStateFlow(prefs.getString(ACTION_BRAIN, "groq") ?: "")
     /** Provider id used first while operating the phone screen ("" = normal order). */
     val actionBrain: StateFlow<String> = _actionBrain.asStateFlow()
+    val explicitAction get() = sessionAction.value.isNotBlank() || (prefs.contains(ACTION_BRAIN) && _actionBrain.value.isNotBlank())
     fun setActionBrain(id: String) { prefs.edit { putString(ACTION_BRAIN, id) }; _actionBrain.value = id }
 
     /** Picked from the model menu for the current chat only (not saved; cleared on a new chat). Empty = use the default. */

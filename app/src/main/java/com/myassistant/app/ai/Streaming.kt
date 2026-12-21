@@ -26,6 +26,10 @@ object StreamNowKey : CoroutineContext.Key<StreamNow>
 
 suspend fun streamSink(): StreamSink? = currentCoroutineContext().let { c -> if (c[StreamNowKey] != null) c[StreamSink] else null }
 
+// Even when there is no UI sink, observe startup without leaking side calls into chat.
+internal suspend fun modelSink(): StreamSink? =
+    streamSink() ?: if (currentCoroutineContext()[ModelAttempt] != null) StreamSink { } else null
+
 /** Throttles updates so the screen isn't redrawn for every word. */
 class TextPump(private val sink: StreamSink) {
     private val sb = StringBuilder()
@@ -47,7 +51,8 @@ object Sse {
     suspend fun post(url: String, headers: Map<String, String>, body: JSONObject, onData: (String) -> Unit) = withContext(Dispatchers.IO) {
         val b = Request.Builder().url(url).post(body.toString().toRequestBody(json)).header("Accept", "text/event-stream")
         headers.forEach { (k, v) -> b.header(k, v) }
-        Http.client.newCall(b.build()).execute().use { r ->
+        val context = currentCoroutineContext()
+        Http.exchange(Http.client.newCall(b.build())) { r ->
             if (!r.isSuccessful) {
                 val t = r.body?.string().orEmpty()
                 val msg = runCatching {
@@ -57,7 +62,7 @@ object Sse {
             }
             val src = r.body?.source() ?: throw ProviderException("رد فارغ")
             while (true) {
-                currentCoroutineContext().ensureActive()
+                context.ensureActive()
                 val line = src.readUtf8Line() ?: break
                 if (!line.startsWith("data:")) continue
                 val d = line.substring(5).trim()
@@ -65,5 +70,23 @@ object Sse {
                 if (d.isNotEmpty()) onData(d)
             }
         }
+    }
+}
+
+/** Per-attempt monotonic clock. SSE headers and keep-alives are not tokens. */
+internal class ModelAttempt(private val trace: com.myassistant.app.agent.TaskTrace?) :
+    AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<ModelAttempt>
+    private val start = System.nanoTime()
+    val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+    @Volatile var firstByte: Long? = null
+    @Volatile var firstToken: Long? = null
+    fun elapsed() = (System.nanoTime() - start) / 1_000_000
+    fun token(visible: Boolean = false) {
+        if (firstToken == null) {
+            firstToken = elapsed()
+            started.complete(Unit)
+        }
+        if (visible && trace != null && trace.firstMs == null) trace.firstMs = trace.elapsed()
     }
 }

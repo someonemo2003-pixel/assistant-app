@@ -84,7 +84,7 @@ class OpenAiCompatibleProvider(
             body.put("tools", arr)
         }
 
-        val sink = streamSink()
+        val sink = modelSink()
         val res = try {
             if (sink != null) stream(body, sink) else Http.postJson("$base/chat/completions", headers, body)
         } catch (e: Exception) {
@@ -127,6 +127,7 @@ class OpenAiCompatibleProvider(
 
     /** The same reply as a normal call, but the words show as they come. Falls back to a normal call if streaming fails early. */
     private suspend fun stream(body: JSONObject, sink: StreamSink): JSONObject {
+        val attempt = kotlin.coroutines.coroutineContext[ModelAttempt]
         val pump = TextPump(sink).also { it.reset() }
         val text = StringBuilder()
         val thinking = StringBuilder()
@@ -139,11 +140,19 @@ class OpenAiCompatibleProvider(
                 o.optJSONObject("error")?.let { throw ProviderException(it.optString("message", "error")) }
                 val delta = o.optJSONArray("choices")?.optJSONObject(0)?.optJSONObject("delta") ?: return@post
                 got = true
-                if (!delta.isNull("content")) delta.optString("content").let { c -> text.append(c); if (calls.isEmpty()) pump.add(c) }
-                listOf("reasoning_content", "reasoning").forEach { k -> if (!delta.isNull(k)) thinking.append(delta.optString(k)) }
+                if (!delta.isNull("content")) delta.optString("content").let { c ->
+                    if (c.isNotBlank()) attempt?.token(calls.isEmpty())
+                    text.append(c)
+                    if (calls.isEmpty()) pump.add(c)
+                }
+                listOf("reasoning_content", "reasoning").forEach { k -> if (!delta.isNull(k) && delta.optString(k).isNotEmpty()) {
+                    attempt?.token()
+                    thinking.append(delta.optString(k))
+                } }
                 delta.optJSONArray("tool_calls")?.let { arr ->
                     for (i in 0 until arr.length()) {
                         val c = arr.getJSONObject(i)
+                        attempt?.token()
                         val acc = calls.getOrPut(c.optInt("index", i)) { JSONObject().put("type", "function").put("function", JSONObject().put("name", "").put("arguments", "")) }
                         c.optString("id").takeIf { it.isNotBlank() && it != "null" }?.let { acc.put("id", it) }
                         c.optJSONObject("function")?.let { f ->
@@ -159,6 +168,7 @@ class OpenAiCompatibleProvider(
             pump.reset()
             return Http.postJson("$base/chat/completions", headers, body)
         }
+        if (!got) return Http.postJson("$base/chat/completions", headers, body)
         pump.flush()
         val msg = JSONObject().put("role", "assistant").put("content", text.toString())
         if (thinking.isNotBlank()) msg.put("reasoning_content", thinking.toString())
