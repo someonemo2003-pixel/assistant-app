@@ -236,7 +236,8 @@ class Agent(
             emit(reply)
             if (reply.toolCalls.isEmpty()) {
                 val recipe = toolContext.recorder?.toList().orEmpty()
-                val recorded = usedScreen || recipe.isNotEmpty() || toolContext.recordFailed
+                // Only screen work counts: open_app also records a step, and a lone open_app is still learnable.
+                val recorded = usedScreen
                 toolContext.recorder = null
                 // A screen task the big brain finished: save its steps so the same request replays in ~2 seconds.
                 if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed && !withFiles && !teaching) {

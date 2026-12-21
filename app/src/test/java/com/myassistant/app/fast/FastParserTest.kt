@@ -29,6 +29,10 @@ class FastParserTest {
     }
 
     @Test fun egyptianNumberWords() {
+        assertEquals(Alarm(7, 0), p("صحيني الساعة سبعة"))
+        // the actions of the lessons in TeachPhraseTest resolve to one rule each
+        assertEquals(Alarm(7, 0), p("منبه 7 الصبح"))
+        assertEquals(OpenApp(listOf("YouTube", "يوتيوب")), p("افتح يوتيوب"))
         assertEquals(Alarm(7, 30), p("صحيني سبعة ونص"))
         assertEquals(Timer(300), p("تايمر خمس دقايق"))
         assertEquals(Timer(1500), p("خمسة وعشرين دقيقة"))
