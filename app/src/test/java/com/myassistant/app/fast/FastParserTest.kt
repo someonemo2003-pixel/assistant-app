@@ -28,6 +28,31 @@ class FastParserTest {
         assertEquals(Alarm(7, 0), p("صحيني الساعة السابعة"))
     }
 
+    @Test fun egyptianNumberWords() {
+        assertEquals(Alarm(7, 30), p("صحيني سبعة ونص"))
+        assertEquals(Timer(300), p("تايمر خمس دقايق"))
+        assertEquals(Timer(1500), p("خمسة وعشرين دقيقة"))
+        assertEquals(Timer(1500), p("تايمر خمسة و عشرين دقيقة"))
+        assertEquals(Timer(18), p("نبهني بعد تمنتاشر ثانية"))
+        assertEquals(LocalIntent.Habit("reading", 14.0, "pages"), p("قريت أربعتاشر صفحة"))
+        assertEquals(LocalIntent.Habit("water", 3.0, "cups"), p("شربت تلات كوبايات"))
+        assertEquals(listOf("8"), FastParser.numbers("صحيني تمانية"))
+        assertEquals(listOf("25"), FastParser.numbers("خمسة وعشرين دقيقة"))
+        assertEquals(FastParser.numbers("منبه ٢"), FastParser.numbers("منبه إتنين"))
+        assertTrue(FastParser.numbers("صحيني 7") != FastParser.numbers("صحيني تمانية"))
+    }
+
+    @Test fun ordinaryAndQuotedWordsStayIntact() {
+        assertNull(p("ست البيت"))
+        assertEquals("ست البيت", FastParser.numberWords("ست البيت"))
+        assertEquals("كل واحد ليه رأي", FastParser.numberWords("كل واحد ليه رأي"))
+        assertEquals("صحيني سبعه", FastParser.phraseKey("صحيني سبعة"))
+        assertEquals("قولي «صحيني سبعة» بعد 5 دقايق", FastParser.numberWords("قولي «صحيني سبعة» بعد خمس دقايق"))
+        assertEquals(emptyList<String>(), FastParser.numbers("اكتب \"تايمر خمس دقايق\""))
+        assertEquals(Remember("معادي بعد سبع ساعات"), p("افتكر إن معادي بعد سبع ساعات"))
+        assertNull(p("الفيلم مدته خمسة وعشرين دقيقة"))
+    }
+
     @Test fun timers() {
         assertEquals(Timer(600), p("تايمر 10 دقايق"))
         assertEquals(Timer(600), p("اعمل مؤقت عشر دقايق"))

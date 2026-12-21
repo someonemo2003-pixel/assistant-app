@@ -66,7 +66,9 @@ object FastParser {
         }
 
         // Habits
-        habit(t, words)?.let { return it }
+        val timed = numberWords(t)
+        val amounts = if (timed == t) words else timed.split(' ')
+        habit(timed, amounts)?.let { return it }
 
         // Phone basics
         if (hasAny(t, "البطاريه كام", "كام البطاريه", "الشحن كام", "كام الشحن", "البطاريه فيها كام", "battery")) return LocalIntent.Battery
@@ -99,11 +101,13 @@ object FastParser {
         // Two different commands in one message → let the big brain handle it.
         if (listOf(wantsAlarm, wantsTimer, mentionsOpen).count { it } > 1) return null
 
-        if (wantsTimer) return parseDuration(words)?.let { LocalIntent.Timer(it) }
+        // A bare duration, e.g. "خمسة وعشرين دقيقة", must occupy the entire request.
+        val durationOnly = amounts.size == 2 && amounts.first().toIntOrNull() != null && unitSeconds(amounts[1]) != null
+        if (wantsTimer || durationOnly) return parseDuration(amounts)?.let { LocalIntent.Timer(it) }
         if (wantsAlarm) {
             // "نبهني بعد 10 دقايق" is really a timer.
-            if ("بعد" in words) return parseDuration(words.dropWhile { it != "بعد" }.drop(1))?.let { LocalIntent.Timer(it) }
-            return parseClock(t, words)?.let { (h, m) -> LocalIntent.Alarm(h, m) }
+            if ("بعد" in words) return parseDuration(amounts.dropWhile { it != "بعد" }.drop(1))?.let { LocalIntent.Timer(it) }
+            return parseClock(timed, amounts)?.let { (h, m) -> LocalIntent.Alarm(h, m) }
         }
 
         if (wantsOpen) {
@@ -184,7 +188,7 @@ object FastParser {
             val (secs, explicit) = unit
             if (explicit) { total += secs; continue }
             val prev = words.getOrNull(i - 1)
-            val n = prev?.toIntOrNull() ?: prev?.let { numberWords[it] }
+            val n = prev?.toIntOrNull() ?: prev?.let { valuesByWord[it] }
             when {
                 n != null -> total += n * secs
                 prev == "نص" || prev == "ربع" -> Unit // handled above
@@ -218,9 +222,58 @@ object FastParser {
             .replace(" من ", " ").trim()
 
     /** All numbers in a phrase (used so "صحيني 7" never replays a learned "صحيني 8"). */
-    fun numbers(text: String): List<String> = Regex("\\d+").findAll(normalize(text)).map { it.value }.toList()
+    fun numbers(text: String): List<String> = Regex("\\d+").findAll(numberWords(normalize(text))).map { it.value }.toList()
+
+    private val beforeNumber = setOf("الساعه", "علي", "لحد", "بعد", "صحيني", "نبهني", "منبه", "تايمر", "مؤقت", "موقت")
+    private val afterNumber = setOf(
+        "دقيقه", "دقايق", "دقائق", "ساعه", "ساعات", "ثانيه", "ثواني", "صفحه", "صفحات", "كوبايه", "كوبايات", "مره", "مرات",
+    )
+    private val quoted = Regex("""«[^»]*»|"[^"]*"|'[^']*'|“[^”]*”|‘[^’]*’""")
+
+    /** Match normalized words only next to a time cue or unit. Preserve quoted spans verbatim. */
+    fun numberWords(text: String): String = buildString {
+        var start = 0
+        for (quote in quoted.findAll(text)) {
+            append(convertOutsideQuotes(text.substring(start, quote.range.first)))
+            append(quote.value)
+            start = quote.range.last + 1
+        }
+        append(convertOutsideQuotes(text.substring(start)))
+    }
+
+    private val token = Regex("""\S+""")
+
+    private fun convertOutsideQuotes(text: String): String {
+        val tokens = token.findAll(text).toList()
+        val words = tokens.map { normalize(it.value) }
+        var start = 0
+        return buildString {
+            for ((i, word) in words.withIndex()) {
+                val from = tokens[i].range.first
+                if (from < start || word == "ست") continue
+                var number = valuesByWord[word] ?: continue
+                var end = i
+                val next = words.getOrNull(i + 1)
+                if (number in 1..9 && next != null && next.startsWith("و")) {
+                    val j = if (next == "و") i + 2 else i + 1
+                    val tens = words.getOrNull(j)?.removePrefix("و")?.let { valuesByWord[it] }
+                    if (tens != null && tens >= 20) {
+                        number += tens
+                        end = j
+                    }
+                }
+                if (words.getOrNull(i - 1).orEmpty() !in beforeNumber && words.getOrNull(end + 1).orEmpty() !in afterNumber) continue
+                append(text, start, from)
+                append(number)
+                start = tokens[end].range.last + 1
+            }
+            append(text, start, text.length)
+        }
+    }
 
     // ---------- text helpers ----------
+
+    private val whitespace = Regex("""\s+""")
 
     fun normalize(s: String): String {
         val sb = StringBuilder()
@@ -236,7 +289,7 @@ object FastParser {
                 else -> sb.append(c)
             }
         }
-        return sb.toString().replace(Regex("\\s+"), " ").trim().trimEnd('.')
+        return sb.toString().replace(whitespace, " ").trim().trimEnd('.')
     }
 
     /** "خلّي OpenCode …" / "اطلب من OpenCode …" / "OpenCode: …" — group 2 is the task. */
@@ -267,7 +320,7 @@ object FastParser {
 
     private fun count(words: List<String>, i: Int): Double? {
         val prev = words.getOrNull(i - 1) ?: return null
-        return prev.toDoubleOrNull() ?: numberWords[prev]?.toDouble()
+        return prev.toDoubleOrNull() ?: valuesByWord[prev]?.toDouble()
     }
 
     /** "قريت 5 صفحات", "ذاكرت ساعتين", "شربت 3 كوبايات", "نمت 6 ساعات", "اتمرنت نص ساعة". */
@@ -331,11 +384,12 @@ object FastParser {
         "احنا يوم ايه", "احنا في يوم", "انهي يوم", "اليوم ايه", "what day", "today's date",
     )
 
-    private val numberWords = mapOf(
+    private val valuesByWord = mapOf(
         "واحد" to 1, "واحده" to 1, "اتنين" to 2, "اثنين" to 2, "تلاته" to 3, "ثلاثه" to 3, "تلات" to 3,
         "اربعه" to 4, "اربع" to 4, "خمسه" to 5, "خمس" to 5, "سته" to 6, "ست" to 6, "سبعه" to 7, "سبع" to 7,
         "تمانيه" to 8, "ثمانيه" to 8, "تمن" to 8, "تسعه" to 9, "تسع" to 9, "عشره" to 10, "عشر" to 10,
-        "حداشر" to 11, "اتناشر" to 12, "خمستاشر" to 15, "عشرين" to 20, "تلاتين" to 30, "اربعين" to 40,
+        "حداشر" to 11, "اتناشر" to 12, "تلتاشر" to 13, "اربعتاشر" to 14, "خمستاشر" to 15,
+        "ستاشر" to 16, "سبعتاشر" to 17, "تمنتاشر" to 18, "تسعتاشر" to 19, "عشرين" to 20, "تلاتين" to 30, "اربعين" to 40,
         "خمسين" to 50, "ستين" to 60,
     )
 
