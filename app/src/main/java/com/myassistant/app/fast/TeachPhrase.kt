@@ -25,8 +25,8 @@ object TeachPhrase {
         val raw = text.trim()
         val body = whenSaid.matchEntire(raw)?.groupValues?.get(1)
         if (body == null) {
-            val match = taught.matchEntire(raw) ?: means.matchEntire(raw) ?: return null
-            return lesson(match.groupValues[1], match.groupValues[2])
+            taught.matchEntire(raw)?.let { return lesson(it.groupValues[1], it.groupValues[2]) }
+            return meansLesson(raw)?.let { lesson(it.first, it.second) }
         }
         separator.find(body)?.let { return lesson(body.take(it.range.first), body.drop(it.range.last + 1)) }
 
@@ -52,7 +52,21 @@ object TeachPhrase {
 
     fun looksLikeLesson(text: String): Boolean {
         val raw = text.trim()
-        return whenSaid.matches(raw) || taught.matches(raw) || means.matches(raw)
+        return whenSaid.matches(raw) || taught.matches(raw) || meansLesson(raw) != null
+    }
+
+    /**
+     * "X يعني Y" is everyday Egyptian filler ("انا تعبان يعني مش هقدر"), so it is a lesson only when the whole
+     * message is short, X is at most 3 words and Y starts with a command verb ("استراحة يعني تايمر خمس دقايق").
+     */
+    private fun meansLesson(raw: String): Pair<String, String>? {
+        if (raw.length > 60) return null
+        val m = means.matchEntire(raw) ?: return null
+        val x = m.groupValues[1].trim()
+        val y = m.groupValues[2].trim()
+        if (x.split(boundary).size > 3) return null
+        if (FastParser.normalize(unquote(y)).substringBefore(' ') !in verbs) return null
+        return x to y
     }
 
     private fun unquote(s: String) = s.trim().removeSurrounding("«", "»").removeSurrounding("\"")

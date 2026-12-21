@@ -26,6 +26,10 @@ class TeachPhraseTest {
         assertNull(TeachPhrase.parse("لما أقول وضع النوم"))
         assertNull(TeachPhrase.parse("لما أقول " + "س".repeat(61) + " اعمل منبه ٧"))
         assertNull(TeachPhrase.parse("علّمتك: نام = "))
+        // everyday "يعني" is not a lesson
+        assertNull(TeachPhrase.parse("انا تعبان يعني مش هقدر"))
+        assertFalse(TeachPhrase.looksLikeLesson("ابعت لأحمد على الواتس قوله يعني هتأخر"))
+        assertFalse(TeachPhrase.looksLikeLesson("هو انت مش فاهم يعني صحيني 7"))
     }
 
     @Test fun onlyOneActionCanBecomeAShortcut() {

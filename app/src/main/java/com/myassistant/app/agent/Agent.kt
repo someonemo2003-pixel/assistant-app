@@ -235,8 +235,13 @@ class Agent(
             history += reply
             emit(reply)
             if (reply.toolCalls.isEmpty()) {
-                val recorded = usedScreen || !toolContext.recorder.isNullOrEmpty() || toolContext.recordFailed
+                val recipe = toolContext.recorder?.toList().orEmpty()
+                val recorded = usedScreen || recipe.isNotEmpty() || toolContext.recordFailed
                 toolContext.recorder = null
+                // A screen task the big brain finished: save its steps so the same request replays in ~2 seconds.
+                if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed && !withFiles && !teaching) {
+                    learnRecipe(lastUser, recipe, reply.text)
+                }
                 // Count all actions, including failed and non-learnable steps. A filtered log alone
                 // cannot distinguish a single action from a multi-step task.
                 val single = actions.singleOrNull()?.takeIf { (_, result) ->
@@ -321,6 +326,10 @@ class Agent(
                 history += msg
                 emit(msg)
                 if (tool?.learnable == true) actions += call to result
+                if (call.name == "open_app" && result.startsWith("Opened")) {
+                    runCatching { JSONObject(call.argsJson).optString("app_name") }.getOrNull()
+                        ?.takeIf { it.isNotBlank() }?.let { toolContext.record("open_app $it") }
+                }
             }
         }
 
@@ -380,6 +389,13 @@ class Agent(
             .put("screen", screen)
             .put("reply", reply.take(200))
         withContext(Dispatchers.IO) { com.myassistant.app.fast.BrainLog.add(toolContext.app, "ai", text, detail.toString()) }
+    }
+
+    /** A screen task the big brain finished: save its steps so the same request replays in ~2 seconds. */
+    private suspend fun learnRecipe(phrase: String, steps: List<String>, reply: String) {
+        if (!learnFromAi() || phrase.length > 80 || steps.size < 2 || reply.isBlank()) return
+        val args = JSONObject().put("steps", org.json.JSONArray(steps)).toString()
+        withContext(Dispatchers.IO) { toolContext.experience.learn(phrase, "run_recipe", args, reply.take(200), "ai") }
     }
 
     private fun succeeded(result: String): Boolean =

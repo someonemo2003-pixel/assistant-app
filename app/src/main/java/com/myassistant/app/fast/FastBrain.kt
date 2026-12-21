@@ -119,7 +119,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             recent = null
             return listOf(reply("حفظتها ✓ المرة الجاية هتبقى على طول"))
         }
-        if (TeachPhrase.looksLikeLesson(text)) return teachInChat(text)
+        if (TeachPhrase.looksLikeLesson(text)) teachInChat(text)?.let { return it }
         val intent = FastParser.parse(text)
             ?: return fromExperience(text, userOnly = false) ?: fromTemplate(text) ?: if (allowSemantic) fromMeaning(text) else null
         return when (intent) {
