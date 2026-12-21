@@ -79,6 +79,7 @@ internal class ModelAttempt(private val trace: com.myassistant.app.agent.TaskTra
     companion object Key : CoroutineContext.Key<ModelAttempt>
     private val start = System.nanoTime()
     val started = kotlinx.coroutines.CompletableDeferred<Unit>()
+    @Volatile var quota: Quota? = null
     @Volatile var firstByte: Long? = null
     @Volatile var firstToken: Long? = null
     fun elapsed() = (System.nanoTime() - start) / 1_000_000

@@ -27,10 +27,11 @@ data class ProviderConfig(
     val builtIn: Boolean = false,
     /** Where to get a (free) key — shown as a link in settings. */
     val keyUrl: String? = null,
+    val trusted: Boolean = builtIn,
 ) {
     fun toJson(): JSONObject = JSONObject()
         .put("id", id).put("type", type.name).put("name", name).put("baseUrl", baseUrl)
-        .put("model", model).put("enabled", enabled).put("builtIn", builtIn).put("keyUrl", keyUrl ?: "")
+        .put("trusted", trusted).put("model", model).put("enabled", enabled).put("builtIn", builtIn).put("keyUrl", keyUrl ?: "")
 
     companion object {
         fun fromJson(o: JSONObject) = ProviderConfig(
@@ -39,7 +40,8 @@ data class ProviderConfig(
             name = o.optString("name"),
             baseUrl = o.optString("baseUrl"),
             model = o.optString("model"),
-            enabled = o.optBoolean("enabled", true),
+            trusted = o.optBoolean("trusted", true),
+            enabled = o.optBoolean("enabled", true) && o.optBoolean("trusted", true),
             builtIn = o.optBoolean("builtIn", false),
             keyUrl = o.optString("keyUrl").ifBlank { null },
         )
@@ -53,8 +55,40 @@ object ProviderPresets {
     const val NEMOTRON_MODEL = "nvidia/nemotron-3-ultra-550b-a55b"
     const val GROQ_MODEL = "openai/gpt-oss-120b"
 
-    val defaults = listOf(
-        // Smartest free model: chat, the Gmail report, the nightly teacher.
+    fun cloudflareUrl(account: String): String =
+        if (account.matches(Regex("[a-fA-F0-9]{32}"))) "https://api.cloudflare.com/client/v4/accounts/$account/ai/v1" else ""
+
+    /**
+     * New services stay out of every real request (chat, memory, background jobs, tools) until the user
+     * approves them in settings: before that they only answer the general test question typed there.
+     * Groq 20B is the same service and key as the already-approved Groq, so it starts approved.
+     */
+    val needsApproval = setOf("cloudflare", "mistral", "cohere", "modelscope")
+
+    private val additions = listOf(
+        ProviderConfig("groq-20b", ProviderType.OPENAI_COMPATIBLE, "Groq 20B", "https://api.groq.com/openai/v1",
+            "openai/gpt-oss-20b", builtIn = true, keyUrl = "https://console.groq.com/keys"),
+        ProviderConfig("cloudflare", ProviderType.OPENAI_COMPATIBLE, "Cloudflare Workers AI", "",
+            "@cf/openai/gpt-oss-120b", builtIn = true, keyUrl = "https://dash.cloudflare.com/"),
+        ProviderConfig("mistral", ProviderType.OPENAI_COMPATIBLE, "Mistral", "https://api.mistral.ai/openai/v1",
+            "mistral-small-latest", builtIn = true, keyUrl = "https://console.mistral.ai/api-keys/"),
+        ProviderConfig("cohere", ProviderType.OPENAI_COMPATIBLE, "Cohere", "https://api.cohere.ai/compatibility/v1",
+            "command-a-plus-05-2026", builtIn = true, keyUrl = "https://dashboard.cohere.com/api-keys"),
+        ProviderConfig("modelscope", ProviderType.OPENAI_COMPATIBLE, "ModelScope", "https://api-inference.modelscope.cn/v1",
+            "Qwen/Qwen3-8B", builtIn = true, keyUrl = "https://www.modelscope.cn/my/myaccesstoken"),
+    ).map { if (it.id in needsApproval) it.copy(trusted = false, enabled = false) else it }
+
+    internal fun extend(existing: List<ProviderConfig>) = existing + additions.mapNotNull { preset ->
+        val same = existing.filter { it.baseUrl == preset.baseUrl && it.baseUrl.isNotBlank() }
+        when {
+            existing.any { it.id == preset.id } || same.any { it.model == preset.model } -> null
+            same.isNotEmpty() && same.none { it.enabled && it.trusted } -> preset.copy(enabled = false)
+            else -> preset
+        }
+    }
+
+    internal val original = listOf(
+        // Reasoning and longer foreground requests.
         ProviderConfig(
             id = "nvidia-kimi", type = ProviderType.OPENAI_COMPATIBLE, name = "NVIDIA Kimi",
             baseUrl = NVIDIA_URL, model = KIMI_MODEL, builtIn = true,
@@ -66,7 +100,7 @@ object ProviderPresets {
             baseUrl = NVIDIA_URL, model = NEMOTRON_MODEL, builtIn = true,
             keyUrl = "https://build.nvidia.com/settings/api-keys",
         ),
-        // Fastest: phone actions.
+        // Default for phone actions before learning from local measurements.
         ProviderConfig(
             id = "groq", type = ProviderType.OPENAI_COMPATIBLE, name = "Groq",
             baseUrl = "https://api.groq.com/openai/v1",
@@ -86,6 +120,7 @@ object ProviderPresets {
             keyUrl = "https://openrouter.ai/keys",
         ),
     )
+    val defaults = original + additions
 
     fun isNvidia(c: ProviderConfig) = "integrate.api.nvidia.com" in c.baseUrl
     fun isKimi(c: ProviderConfig) = isNvidia(c) && (c.model.startsWith("moonshotai/") || c.name.contains("kimi", true))
@@ -114,6 +149,7 @@ object ProviderFactory {
 class ProviderStore(context: Context, private val secrets: SecretStore) {
 
     private val prefs = context.getSharedPreferences("providers", Context.MODE_PRIVATE)
+    val health = ProviderHealth(context.getSharedPreferences("brain_stats", Context.MODE_PRIVATE))
     private val _configs = MutableStateFlow(load())
     val configs: StateFlow<List<ProviderConfig>> = _configs.asStateFlow()
 
@@ -121,25 +157,40 @@ class ProviderStore(context: Context, private val secrets: SecretStore) {
     private val _keysVersion = MutableStateFlow(0)
     val keysVersion: StateFlow<Int> = _keysVersion.asStateFlow()
 
+    init {
+        if (!prefs.getBoolean("extra_brains_v1", false)) {
+            save(ProviderPresets.extend(_configs.value))
+            prefs.edit { putBoolean("extra_brains_v1", true) }
+        }
+    }
+
     fun hasKey(id: String) = apiKey(id)?.isNotBlank() == true
 
     /** The provider's own key, or the key of another provider on the same service (e.g. one NVIDIA key for both). */
     fun apiKey(id: String): String? {
         secrets.get(keyName(id))?.takeIf { it.isNotBlank() }?.let { return it }
         val me = _configs.value.firstOrNull { it.id == id } ?: return null
-        return _configs.value.filter { it.id != id && it.baseUrl.trimEnd('/') == me.baseUrl.trimEnd('/') }
+        if (me.baseUrl.isBlank()) return null
+        return _configs.value.filter { it.id != id && it.trusted == me.trusted && it.baseUrl.trimEnd('/') == me.baseUrl.trimEnd('/') }
             .firstNotNullOfOrNull { secrets.get(keyName(it.id))?.takeIf { k -> k.isNotBlank() } }
     }
 
     fun setApiKey(id: String, key: String?) {
+        if (apiKey(id) != key?.trim()) health.clear(id)
         secrets.put(keyName(id), key?.trim())
         _keysVersion.value++
     }
 
-    fun upsert(config: ProviderConfig) {
+    fun upsert(input: ProviderConfig) {
+        val config = if (input.trusted) input else input.copy(enabled = false)
         val list = _configs.value.toMutableList()
         val i = list.indexOfFirst { it.id == config.id }
-        if (i >= 0) list[i] = config else list += config
+        if (i >= 0) {
+            val old = list[i]
+            if (old.baseUrl != config.baseUrl) setApiKey(config.id, null)
+            if (old.baseUrl != config.baseUrl || old.model != config.model || old.type != config.type) health.clear(config.id)
+            list[i] = config
+        } else list += config
         save(list)
     }
 
@@ -159,7 +210,7 @@ class ProviderStore(context: Context, private val secrets: SecretStore) {
 
     /** Enabled providers that have a key, in fallback order, with their ids. */
     fun activeProviders(): List<Pair<String, LlmProvider>> = _configs.value
-        .filter { it.enabled }
+        .filter { it.enabled && it.trusted && it.baseUrl.isNotBlank() }
         .mapNotNull { c -> apiKey(c.id)?.takeIf { it.isNotBlank() }?.let { c.id to ProviderFactory.create(c, it) } }
 
     private fun keyName(id: String) = "api_key_$id"
@@ -175,12 +226,12 @@ class ProviderStore(context: Context, private val secrets: SecretStore) {
                 ProviderPresets.isKimi(c) && !c.model.startsWith("moonshotai/kimi") -> c.copy(model = ProviderPresets.KIMI_MODEL)
                 ProviderPresets.isKimi(c) && c.model.endsWith("/") -> c.copy(model = ProviderPresets.KIMI_MODEL)
                 ProviderPresets.isNemotron(c) && (c.model.endsWith("/") || !c.model.contains("nemotron")) -> c.copy(model = ProviderPresets.NEMOTRON_MODEL)
-                ProviderPresets.isGroq(c) && c.builtIn -> c.copy(model = ProviderPresets.GROQ_MODEL)
+                c.id == "groq" && c.builtIn -> c.copy(model = ProviderPresets.GROQ_MODEL)
                 else -> c
             }
         }
         // add the built-ins that aren't there yet (an existing NVIDIA provider already covers Kimi/Nemotron)
-        for (p in ProviderPresets.defaults) {
+        for (p in ProviderPresets.original) {
             val covered = list.any { it.id == p.id } ||
                 (ProviderPresets.isKimi(p) && list.any { ProviderPresets.isKimi(it) }) ||
                 (ProviderPresets.isNemotron(p) && list.any { ProviderPresets.isNemotron(it) })
@@ -218,6 +269,7 @@ class AllProvidersFailedException(errors: List<String>) :
 /** Tries each provider in order; if one fails (limit reached, offline, error) moves to the next. */
 class ProviderRouter(
     private val firstTokenMs: Long = 8_000,
+    val health: ProviderHealth = ProviderHealth(),
     private val providers: () -> List<Pair<String, LlmProvider>>,
 ) {
 
@@ -232,11 +284,18 @@ class ProviderRouter(
     /** Ids of the brains that can be used now (enabled with a key). */
     fun ids(): List<String> = providers().map { it.first }
 
+    internal fun names(): Map<String, String> = providers().associate { (id, provider) -> id to provider.name }
+
     /** Display name of the brain with this id. */
     fun nameOf(id: String): String? = providers().firstOrNull { it.first == id }?.second?.name
 
     /** Id of the brain with this display name. */
     fun idOf(name: String): String? = providers().firstOrNull { it.second.name == name }?.first
+
+    internal suspend fun probe(question: String): ChatMessage = complete(
+        "Answer briefly in Egyptian Arabic.",
+        listOf(ChatMessage(role = com.myassistant.app.core.Role.USER, text = question.take(1000))), emptyList(),
+    )
 
     /** [preferred] = provider id to try first (e.g. the one chosen for chatting or for phone actions). */
     suspend fun complete(
@@ -245,22 +304,46 @@ class ProviderRouter(
         tools: List<ToolSpec>,
         preferred: String? = null,
         then: List<String> = emptyList(),
+        background: Boolean = false,
+        onResult: (id: String, success: Boolean, ms: Long?) -> Unit = { _, _, _ -> },
         onAttempt: (name: String, previousFailed: String?) -> Unit = { _, _ -> },
     ): ChatMessage {
         val all = providers()
         // preferred first, then the [then] ids in order, then everything else in the default order
         val order = (listOfNotNull(preferred) + then).distinct()
-        val list = (order.mapNotNull { id -> all.firstOrNull { it.first == id } } + all.filterNot { it.first in order }).map { it.second }
-        if (list.isEmpty()) throw NoProvidersException()
+        if (all.isEmpty()) throw NoProvidersException()
+        val ordered = order.mapNotNull { id -> all.firstOrNull { it.first == id } } + all.filterNot { it.first in order }
+        val ready = ordered.filter { health.available(it.first) }
+        if (ready.isEmpty()) {
+            val now = health.now()
+            val wait = all.minOf { health[it.first].waitSeconds(now) }
+            throw ProviderException("كل العقول في فترة انتظار. جرّب بعد $wait ثانية.")
+        }
+        val now = health.now()
+        val list = if (background) ready.sortedBy { (id, _) ->
+            // Preserve the foreground model and, where possible, its shared service quota.
+            when {
+                id == preferred -> 4
+                id in setOf("groq", "groq-20b") && preferred in setOf("groq", "groq-20b") -> 3
+                id.startsWith("nvidia-") && preferred?.startsWith("nvidia-") == true -> 3
+                health[id].remainingAt(now) == 1L -> 2
+                id in listOf("cloudflare", "mistral", "nvidia-nemotron", "cohere", "modelscope") -> 0
+                else -> 1
+            }
+        } else ready
         val errors = mutableListOf<String>()
         var failed: String? = null
         val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
         trace?.nextStep()
-        for ((index, p) in list.withIndex()) {
+        for ((index, entry) in list.withIndex()) {
+            val (id, p) = entry
+            if (!health.available(id)) continue
             // The last provider has nobody to hand over to: let it finish under the normal call limits.
-            val deadline = if (index < list.lastIndex) firstTokenMs else Long.MAX_VALUE
+            val hasBackup = (index + 1..list.lastIndex).any { health.available(list[it].first) }
+            val deadline = if (hasBackup) firstTokenMs else Long.MAX_VALUE
             val attempt = ModelAttempt(if (kotlin.coroutines.coroutineContext[StreamNowKey] != null) trace else null)
             var failure: String? = null
+            health.running(id, true)
             try {
                 onAttempt(p.name, failed)
                 // One deadline spans streaming and any compatibility retry. Once the model
@@ -294,6 +377,11 @@ class ProviderRouter(
                 errors += "• ${p.name}: ${e.message ?: e.javaClass.simpleName}"
                 failed = p.name
             } finally {
+                health.running(id, false)
+                if (failure != "cancelled") {
+                    health.record(id, attempt.firstToken, failure, attempt.quota)
+                    onResult(id, failure == null, attempt.firstToken)
+                }
                 trace?.attempt(p.name, system.length, tools.size, attempt.firstByte, attempt.firstToken, attempt.elapsed(), failure)
             }
         }

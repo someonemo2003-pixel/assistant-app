@@ -70,8 +70,20 @@ class Agent(
         toolContext.recallBefore = history.getOrNull(windowStart(history))?.createdAt
         // With files attached, the message carries their text: the quick paths only see what the user typed, and stay off.
         // A reply to an earlier message too: its meaning depends on the quoted message, which the quick paths don't read.
-        val withFiles = lastMsg?.raw?.let { it.containsKey(com.myassistant.app.core.FILES_KEY) || it.containsKey(com.myassistant.app.core.REPLY_KEY) } == true
+        val attachment = lastMsg?.raw?.let { com.myassistant.app.core.FILES_KEY in it || com.myassistant.app.core.IMAGES_KEY in it } == true
+        val withFiles = attachment || lastMsg?.raw?.containsKey(com.myassistant.app.core.REPLY_KEY) == true
         val lastUser = lastMsg?.let { it.raw[com.myassistant.app.core.SHOWN_KEY] ?: it.text }.orEmpty()
+
+        if (mode != ChatMode.CODE && !withFiles && history.lastOrNull()?.role == Role.USER) {
+            BrainQuestions.answer(lastUser, router, { toolContext.settings.sessionChat.value = it }) {
+                com.myassistant.app.control.TaskLog.recent(toolContext.app, 1).optJSONObject(0)
+            }?.let { answer ->
+                val msg = ChatMessage(role = Role.ASSISTANT, text = answer)
+                history += msg
+                emit(msg)
+                return
+            }
+        }
 
         // OpenCode mode: the message goes straight to OpenCode ("نفّذ" carries out its last plan).
         if (mode == ChatMode.CODE && history.lastOrNull()?.role == Role.USER) {
@@ -219,18 +231,22 @@ class Agent(
             val order = dispatcher?.order(
                 stepKind, chatBrain.takeIf { settings.explicitChat }.orEmpty(),
                 actionBrain.takeIf { settings.explicitAction }.orEmpty(), router.ids(),
+                router.health, attachment, lastUser.any { it in '\u0600'..'\u06ff' },
             ) ?: run {
                 val fast = stepKind == Dispatcher.Kind.PHONE || stepKind == Dispatcher.Kind.WEB
                 listOfNotNull((if (fast) actionBrain else chatBrain).ifEmpty { null }) + if (fast) listOf("gemini") else emptyList()
             }
             // The answer the user sees streams in as it's written (when the chat asked for it).
+            var selectedId: String? = null
             val reply = kotlinx.coroutines.withContext(com.myassistant.app.ai.StreamNow) {
-                router.complete(system, trimmed(history), specs, order.firstOrNull(), order.drop(1)) { name, failedBefore ->
+                router.complete(system, trimmed(history), specs, order.firstOrNull(), order.drop(1),
+                    onResult = { id, ok, ms ->
+                        if (ok) selectedId = id
+                        dispatcher?.record(stepKind, id, ok, ms)
+                    }) { name, failedBefore ->
                     AgentStatus.set(if (failedBefore != null) "$failedBefore مردش، بجرّب $name…" else "بيفكّر ($name)…")
-                    if (failedBefore != null) router.idOf(failedBefore)?.let { dispatcher?.record(stepKind, it, ok = false) }
                 }
             }
-            reply.providerName?.let { n -> router.idOf(n)?.let { dispatcher?.record(stepKind, it, ok = true, firstTokenMs = trace.lastTokenMs) } }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])
             history += reply
             emit(reply)
@@ -317,6 +333,9 @@ class Agent(
                     }
                 }
                 val failed = failurePrefixes.any { result.startsWith(it) }
+                if (!result.startsWith("The user declined") && !result.startsWith("Permission not granted")) {
+                    selectedId?.let { router.health.tool(it, !failed) }
+                }
                 val key = call.name + "|" + call.argsJson.trim()
                 val hint = if (failed && tool != null) {
                     val n = (failures[key] ?: 0) + 1

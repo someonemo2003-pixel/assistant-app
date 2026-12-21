@@ -511,6 +511,7 @@ class ModuleHost(
             router.complete(
                 opts?.optString("system").orEmpty().ifBlank { "You are Nova, a helpful assistant. Answer briefly." },
                 listOf(ChatMessage(role = Role.USER, text = prompt.take(20_000))), emptyList(), preferred, then,
+                background = chosen == null && inJob.get() == true,
             ).text.trim()
         }
     }

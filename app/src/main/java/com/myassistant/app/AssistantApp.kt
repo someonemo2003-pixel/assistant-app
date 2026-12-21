@@ -144,7 +144,7 @@ class AppGraph(context: Context) {
     ).also { it.hidden = com.myassistant.app.tools.ToolUsage.hidden(context.applicationContext) }
 
     val toolContext = ToolContext(context.applicationContext, memory, experience, recall, settings).also { it.mail = mail }
-    val router = ProviderRouter { providers.activeProviders() }
+    val router = ProviderRouter(health = providers.health) { providers.activeProviders() }
 
     /** Modules ("قطع"): small signed add-ons that update without a new APK. */
     val modules = com.myassistant.app.modules.ModuleHost(context.applicationContext, tools, toolContext, router, settings)

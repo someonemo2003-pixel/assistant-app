@@ -101,6 +101,8 @@ object Http {
                 cont.resumeWith(runCatching {
                     response.use {
                         cont.context[ModelAttempt]?.let { attempt ->
+                            attempt.quota = Quota.read(it.headers, it.code, System.currentTimeMillis())
+                            if (it.code == 429) throw RateLimited()
                             if (attempt.firstByte == null && it.body?.source()?.request(1) == true) {
                                 attempt.firstByte = attempt.elapsed()
                             }

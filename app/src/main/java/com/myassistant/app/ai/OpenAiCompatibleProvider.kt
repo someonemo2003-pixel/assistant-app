@@ -88,7 +88,7 @@ class OpenAiCompatibleProvider(
         val res = try {
             if (sink != null) stream(body, sink) else Http.postJson("$base/chat/completions", headers, body)
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException || imagesAt < 0) throw e
+            if (e is kotlinx.coroutines.CancellationException || e is RateLimited || imagesAt < 0) throw e
             // This model can't see pictures: send the words only, and say so.
             val m = messages.getJSONObject(imagesAt)
             val words = m.getJSONArray("content").getJSONObject(0).optString("text")
@@ -164,7 +164,7 @@ class OpenAiCompatibleProvider(
                 }
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException || got) throw e
+            if (e is kotlinx.coroutines.CancellationException || e is RateLimited || got) throw e
             pump.reset()
             return Http.postJson("$base/chat/completions", headers, body)
         }

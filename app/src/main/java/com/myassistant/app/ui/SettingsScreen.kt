@@ -35,6 +35,12 @@ fun SettingsScreen(vm: AppViewModel) {
     val actionBrain by vm.settings.actionBrain.collectAsState()
     var editing by remember { mutableStateOf<ProviderConfig?>(null) }
 
+    var showHealth by remember { mutableStateOf(false) }
+    if (showHealth) {
+        BrainStatusScreen(vm) { showHealth = false }
+        return
+    }
+
     LunarPage(
         topBar = {
             LunarTopBar(
@@ -66,6 +72,9 @@ fun SettingsScreen(vm: AppViewModel) {
             item {
                 val ready = remember(configs, keysVersion) { configs.count { it.enabled && vm.providerStore.hasKey(it.id) } }
                 HorizonCount(ready.toString(), "المزوّدين الجاهزين", "لو مزوّد ما ردّش، نوفا بتجرّب اللي بعده بالترتيب.")
+                LunarButton(onClick = { showHealth = true }, modifier = Modifier.fillMaxWidth(), kind = ButtonKind.Quiet) {
+                    Text("حالة العقول")
+                }
                 SectionHeading("مين يعمل إيه؟", Modifier.padding(top = 12.dp))
             }
             item {
@@ -102,7 +111,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     hasKey = hasKey,
                     canUp = index > 0,
                     canDown = index < configs.lastIndex,
-                    onToggle = { vm.toggleProvider(c, it) },
+                    onToggle = { if (c.trusted) vm.toggleProvider(c, it) else editing = c },
                     onUp = { vm.moveProvider(c.id, -1) },
                     onDown = { vm.moveProvider(c.id, 1) },
                     onEdit = { editing = c },
@@ -118,7 +127,7 @@ fun SettingsScreen(vm: AppViewModel) {
                     onClick = {
                         editing = ProviderConfig(
                             id = "custom-" + newId(), type = ProviderType.OPENAI_COMPATIBLE,
-                            name = "", baseUrl = "https://", model = "",
+                            name = "", baseUrl = "https://", model = "", trusted = false,
                         )
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -143,7 +152,7 @@ fun SettingsScreen(vm: AppViewModel) {
             onSave = { c, key -> vm.saveProvider(c, key); editing = null },
             onDelete = if (!cfg.builtIn && !isNew) ({ vm.deleteProvider(cfg.id); editing = null }) else null,
             fetchModels = { c, key -> vm.fetchModels(c, key) },
-            test = { c, key -> vm.testProvider(c, key) },
+            test = { c, key, question -> vm.testProvider(c, key, question) },
             onDuplicate = if (!isNew) ({ c: ProviderConfig -> editing = vm.duplicateProvider(c) }) else null,
         ) }
     }

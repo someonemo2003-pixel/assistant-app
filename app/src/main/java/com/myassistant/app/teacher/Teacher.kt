@@ -121,7 +121,7 @@ Reply with ONLY a JSON object:
         val reply = try {
             g.router.complete(
                 PROMPT, listOf(ChatMessage(role = Role.USER, text = data.take(60_000))), emptyList(),
-                preferred = g.settings.chatBrain.value.ifEmpty { null },
+                preferred = g.settings.chatBrain.value.ifEmpty { null }, background = true,
             )
         } catch (e: Exception) {
             finish("المدرّب مقدرش يكمّل", advance = false)

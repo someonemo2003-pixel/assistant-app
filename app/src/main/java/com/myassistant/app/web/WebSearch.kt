@@ -21,7 +21,10 @@ object WebSearch {
 
     private suspend fun gemini(ctx: Context, query: String): String? {
         val graph = (ctx.applicationContext as? AssistantApp)?.graph ?: return null
-        val cfg = graph.providers.configs.value.firstOrNull { it.type == ProviderType.GEMINI && it.enabled && graph.providers.hasKey(it.id) }
+        val health = graph.providers.health
+        val cfg = graph.providers.configs.value.firstOrNull {
+            it.type == ProviderType.GEMINI && it.enabled && it.trusted && health.available(it.id) && graph.providers.hasKey(it.id)
+        }
             ?: return null
         val key = graph.providers.apiKey(cfg.id) ?: return null
         val model = cfg.model.removePrefix("models/").ifBlank { "gemini-flash-latest" }
@@ -30,7 +33,9 @@ object WebSearch {
                 "Search the web and answer briefly with the facts found (dates, numbers, names). Query: $query")))))
             .put("tools", JSONArray().put(JSONObject().put("google_search", JSONObject())))
         return runCatching {
-            val o = Http.postJson("${cfg.baseUrl.trimEnd('/')}/models/$model:generateContent", mapOf("x-goog-api-key" to key), body)
+            val o = health.direct(cfg.id) {
+                Http.postJson("${cfg.baseUrl.trimEnd('/')}/models/$model:generateContent", mapOf("x-goog-api-key" to key), body)
+            } ?: return null
             val cand = o.getJSONArray("candidates").getJSONObject(0)
             val parts = cand.getJSONObject("content").getJSONArray("parts")
             val text = (0 until parts.length()).joinToString("") { parts.getJSONObject(it).optString("text") }.trim()
