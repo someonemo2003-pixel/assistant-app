@@ -264,7 +264,7 @@ class ProviderStore(context: Context, private val secrets: SecretStore) {
 class NoProvidersException : Exception("مفيش مزوّد شغال. افتح الإعدادات وحط مفتاح API واحد على الأقل.")
 
 class AllProvidersFailedException(errors: List<String>) :
-    Exception("كل المزوّدين فشلوا:\n" + errors.joinToString("\n"))
+    Exception("مقدرتش أرد دلوقتي، كل العقول مردتش:\n" + errors.joinToString("\n"))
 
 /** Tries each provider in order; if one fails (limit reached, offline, error) moves to the next. */
 class ProviderRouter(
@@ -335,54 +335,83 @@ class ProviderRouter(
         var failed: String? = null
         val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
         trace?.nextStep()
+        // Every provider gets complete call/result pairs; strict ones reject the request otherwise.
+        val clean = RequestShape.paired(history)
+        val fullSize = RequestShape.size(system, clean, tools)
         for ((index, entry) in list.withIndex()) {
             val (id, p) = entry
             if (!health.available(id)) continue
             // The last provider has nobody to hand over to: let it finish under the normal call limits.
             val hasBackup = (index + 1..list.lastIndex).any { health.available(list[it].first) }
             val deadline = if (hasBackup) firstTokenMs else Long.MAX_VALUE
-            val attempt = ModelAttempt(if (kotlin.coroutines.coroutineContext[StreamNowKey] != null) trace else null)
-            var failure: String? = null
-            health.running(id, true)
-            try {
-                onAttempt(p.name, failed)
-                // One deadline spans streaming and any compatibility retry. Once the model
-                // starts producing content, the existing whole-call limit allows a long answer.
-                val reply = coroutineScope {
-                    val response = async(Dispatchers.IO + attempt) {
-                        p.complete(system, history, tools).also {
-                            if (it.text.isBlank() && it.toolCalls.isEmpty()) throw ProviderException("رد فارغ")
-                            attempt.token()
+            // A provider that refused a request this big before gets the compact form straight away.
+            val fit = health[id].fitChars
+            var request = if (fit in 1 until fullSize) RequestShape.compact(system, clean, tools, fit)
+                else RequestShape.Compact(clean, tools)
+            var compacted = fit in 1 until fullSize
+            while (true) {
+                val attempt = ModelAttempt(if (kotlin.coroutines.coroutineContext[StreamNowKey] != null) trace else null)
+                var failure: String? = null
+                var retry = false
+                health.running(id, true)
+                try {
+                    onAttempt(p.name, failed)
+                    // One deadline spans streaming and any compatibility retry. Once the model
+                    // starts producing content, the existing whole-call limit allows a long answer.
+                    val reply = coroutineScope {
+                        val response = async(Dispatchers.IO + attempt) {
+                            p.complete(system, request.history, request.tools).also {
+                                if (it.text.isBlank() && it.toolCalls.isEmpty()) throw ProviderException("رد فارغ")
+                                attempt.token()
+                            }
+                        }
+                        if (withTimeoutOrNull(deadline) { attempt.started.await() } == null) {
+                            failure = "first_token_timeout"
+                            response.cancel()
+                            throw ProviderException("المزوّد اتأخر في بداية الرد")
+                        }
+                        response.await()
+                    }
+                    // Some free models break down and write fake tool tags or other languages: try the next one.
+                    if (reply.toolCalls.isEmpty() && looksBroken(reply.text)) throw ProviderException("رد مكسور")
+                    return reply.copy(providerName = p.name)
+                } catch (e: CancellationException) {
+                    failure = "cancelled"
+                    throw e
+                } catch (e: Exception) {
+                    val sent = RequestShape.size(system, request.history, request.tools)
+                    if (failure == null && e !is RateLimited && RequestShape.tooLarge(e.message)) {
+                        // Too big for this provider: remember what fits and try once more in the compact form.
+                        val target = RequestShape.limits(e.message)?.let { (limit, requested) ->
+                            (sent.toLong() * limit * 85 / (requested.toLong() * 100)).toInt()
+                        } ?: (sent / 2)
+                        health.fit(id, target)
+                        failure = "too_large"
+                        if (!compacted) {
+                            compacted = true
+                            retry = true
+                            request = RequestShape.compact(system, clean, tools, target.coerceAtLeast(2_000))
                         }
                     }
-                    if (withTimeoutOrNull(deadline) { attempt.started.await() } == null) {
-                        failure = "first_token_timeout"
-                        response.cancel()
-                        throw ProviderException("المزوّد اتأخر في بداية الرد")
+                    if (failure == null) failure = Regex("HTTP [0-9]{3}").find(e.message.orEmpty())?.value ?: when {
+                        e.message == "رد مكسور" -> "broken_reply"
+                        e.message?.contains("فارغ") == true -> "empty_reply"
+                        else -> e.javaClass.simpleName
                     }
-                    response.await()
+                    if (!retry) {
+                        errors += "• ${p.name}: ${RequestShape.reason(failure)}"
+                        failed = p.name
+                    }
+                } finally {
+                    health.running(id, false)
+                    // A request that only needed shrinking is not held against the provider.
+                    if (failure != "cancelled" && !retry) {
+                        health.record(id, attempt.firstToken, failure, attempt.quota)
+                        onResult(id, failure == null, attempt.firstToken)
+                    }
+                    trace?.attempt(p.name, system.length, request.tools.size, attempt.firstByte, attempt.firstToken, attempt.elapsed(), failure)
                 }
-                // Some free models break down and write fake tool tags or other languages: try the next one.
-                if (reply.toolCalls.isEmpty() && looksBroken(reply.text)) throw ProviderException("رد مكسور")
-                return reply.copy(providerName = p.name)
-            } catch (e: CancellationException) {
-                failure = "cancelled"
-                throw e
-            } catch (e: Exception) {
-                if (failure == null) failure = Regex("HTTP [0-9]{3}").find(e.message.orEmpty())?.value ?: when {
-                    e.message == "رد مكسور" -> "broken_reply"
-                    e.message?.contains("فارغ") == true -> "empty_reply"
-                    else -> e.javaClass.simpleName
-                }
-                errors += "• ${p.name}: ${e.message ?: e.javaClass.simpleName}"
-                failed = p.name
-            } finally {
-                health.running(id, false)
-                if (failure != "cancelled") {
-                    health.record(id, attempt.firstToken, failure, attempt.quota)
-                    onResult(id, failure == null, attempt.firstToken)
-                }
-                trace?.attempt(p.name, system.length, tools.size, attempt.firstByte, attempt.firstToken, attempt.elapsed(), failure)
+                if (!retry) break
             }
         }
         throw AllProvidersFailedException(errors)

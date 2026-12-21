@@ -65,6 +65,8 @@ data class BrainStats(
     val retryAt: Long = 0, val remaining: Long? = null, val expires: Long = 0,
     val tools: Int = 0, val toolsOk: Int = 0, val egyptian: Int = 0,
     val lastFailure: String = "",
+    /** Largest request (in [RequestShape.size] characters) this provider is expected to accept; 0 = unknown. */
+    val fitChars: Int = 0,
 ) {
     fun remainingAt(now: Long) = remaining?.takeIf { now < expires }
     fun waitSeconds(now: Long) = ((retryAt - now).coerceAtLeast(0) + 999) / 1000
@@ -75,12 +77,12 @@ data class BrainStats(
 
     internal fun json() = JSONObject().put("attempts", attempts).put("ok", successes).put("ms", startupMs)
         .put("retry", retryAt).put("left", remaining).put("expires", expires).put("tools", tools)
-        .put("toolsOk", toolsOk).put("egyptian", egyptian).put("failure", lastFailure)
+        .put("toolsOk", toolsOk).put("egyptian", egyptian).put("failure", lastFailure).put("fit", fitChars)
 
     internal companion object {
         fun decode(o: JSONObject) = BrainStats(o.optInt("attempts"), o.optInt("ok"), o.optLong("ms", -1).takeIf { it >= 0 },
             o.optLong("retry"), o.optLong("left", -1).takeIf { it >= 0 }, o.optLong("expires"), o.optInt("tools"),
-            o.optInt("toolsOk"), o.optInt("egyptian"), o.optString("failure"))
+            o.optInt("toolsOk"), o.optInt("egyptian"), o.optString("failure"), o.optInt("fit"))
     }
 }
 
@@ -109,6 +111,7 @@ class ProviderHealth(private val prefs: SharedPreferences? = null, internal val 
 
     fun clear(id: String) = change(id) { null }
     fun rateEgyptian(id: String, vote: Int) = change(id) { it.copy(egyptian = vote.coerceIn(-1, 1)) }
+    internal fun fit(id: String, chars: Int) = change(id) { it.copy(fitChars = chars.coerceAtLeast(2_000)) }
     fun tool(id: String, ok: Boolean) = change(id) { it.copy(tools = it.tools + 1, toolsOk = it.toolsOk + if (ok) 1 else 0) }
 
     internal fun record(id: String, token: Long?, failure: String?, quota: Quota?) = change(id) { s ->
