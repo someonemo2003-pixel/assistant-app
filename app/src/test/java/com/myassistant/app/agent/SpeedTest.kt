@@ -51,6 +51,12 @@ class SpeedTest {
         assertEquals("stream", router.complete("", emptyList(), emptyList()).providerName)
     }
 
+    @Test fun lastProviderIsNotCutAtStartupBudget() = runBlocking {
+        val slow = model("slow") { delay(350); "تمام" }
+        val router = ProviderRouter(200) { listOf(slow) }
+        assertEquals("slow", router.complete("", emptyList(), emptyList()).providerName)
+    }
+
     @Test fun userCancellationDoesNotTryAnotherProvider() = runBlocking {
         val started = CompletableDeferred<Unit>()
         val first = model("stall") { started.complete(Unit); awaitCancellation() }

@@ -256,7 +256,9 @@ class ProviderRouter(
         var failed: String? = null
         val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
         trace?.nextStep()
-        for (p in list) {
+        for ((index, p) in list.withIndex()) {
+            // The last provider has nobody to hand over to: let it finish under the normal call limits.
+            val deadline = if (index < list.lastIndex) firstTokenMs else Long.MAX_VALUE
             val attempt = ModelAttempt(if (kotlin.coroutines.coroutineContext[StreamNowKey] != null) trace else null)
             var failure: String? = null
             try {
@@ -270,7 +272,7 @@ class ProviderRouter(
                             attempt.token()
                         }
                     }
-                    if (withTimeoutOrNull(firstTokenMs) { attempt.started.await() } == null) {
+                    if (withTimeoutOrNull(deadline) { attempt.started.await() } == null) {
                         failure = "first_token_timeout"
                         response.cancel()
                         throw ProviderException("المزوّد اتأخر في بداية الرد")
