@@ -4,6 +4,7 @@ import com.myassistant.app.ai.ProviderRouter
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
 import com.myassistant.app.fast.FastBrain
+import com.myassistant.app.fast.TeachPhrase
 import com.myassistant.app.memory.MemoryStore
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
@@ -112,6 +113,7 @@ class Agent(
         } else null
 
         // 0) "لا مش ده" right after an instant answer → forget that link; the big brain redoes the request.
+        val teaching = !withFiles && (TeachPhrase.looksLikeLesson(lastUser) || TeachPhrase.saveLast(lastUser))
         val corrected = routine != null || ((history.lastOrNull()?.role == Role.USER && !withFiles) && fastBrain.onCorrection(lastUser))
 
         // 1) Instant local brain for simple commands (no internet, no quota). Not in "just talk" mode.
@@ -123,7 +125,7 @@ class Agent(
             }
 
             // A matched command owns the answer. Never ask a model to repeat a failed action.
-            if (hit != null) {
+            if (hit != null && !teaching) {
                 AgentStatus.set(hit.tool.title + "…")
                 val result = trace.stage("modules.run") {
                     trace.tool(hit.tool.name) { checkNotNull(modules).run(hit) }
@@ -141,13 +143,14 @@ class Agent(
 
         // 1c) "كلم أحمد على الواتس وقوله إني هتأخر": the fast brain knows the steps (open the chat, paste, Send);
         //     the big brain only writes the words — one short call instead of a whole screen-driving task.
-        if (!corrected && mode != ChatMode.TALK && mode != ChatMode.CODE && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
+        if (!corrected && !teaching && mode != ChatMode.TALK && mode != ChatMode.CODE && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
             trace.stage("MessageIntent") { com.myassistant.app.fast.MessageIntent.parse(lastUser) }?.let { req ->
                 if (messageFast(req, lastUser, history, emit, confirm)) return
             }
         }
 
         // 2) Cloud AI for everything else. The manager picks the kind of request, the model and the tools.
+        val correction = fastBrain.beginAi()
         val kind = when {
             routine != null -> Dispatcher.Kind.PHONE
             mode == ChatMode.TALK -> Dispatcher.Kind.CHAT
@@ -181,7 +184,10 @@ class Agent(
         val picked = if (mode == ChatMode.AUTO && routine == null) {
             trace.stage("pickTools") {
                 if (selected != null) tools.specs().filter { it.name in selected }
-                else runCatching { dispatcher?.pickTools(lastUser, kind, tools.all, usedBefore + sheet.tools) }.getOrNull()
+                else runCatching {
+                    val required = usedBefore + sheet.tools
+                    dispatcher?.pickTools(lastUser, kind, tools.all, if (teaching) required + "teach_shortcut" else required)
+                }.getOrNull()
             }
         } else null
         var specs = when (mode) {
@@ -191,6 +197,7 @@ class Agent(
         }
 
         val actions = mutableListOf<Pair<com.myassistant.app.core.ToolCall, String>>()
+        var callCount = 0
         val startedAt = System.currentTimeMillis()
         val approvedGroups = mutableSetOf<String>()
         val settings = toolContext.settings
@@ -228,16 +235,29 @@ class Agent(
             history += reply
             emit(reply)
             if (reply.toolCalls.isEmpty()) {
-                logAi(lastUser, actions, reply.text, startedAt, usedScreen)
                 val recipe = toolContext.recorder?.toList().orEmpty()
+                // Only screen work counts: open_app also records a step, and a lone open_app is still learnable.
+                val recorded = usedScreen
                 toolContext.recorder = null
-                if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed) {
+                // A screen task the big brain finished: save its steps so the same request replays in ~2 seconds.
+                if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed && !withFiles && !teaching) {
                     learnRecipe(lastUser, recipe, reply.text)
-                } else {
-                    learn(lastUser, actions, reply.text)
+                }
+                // Count all actions, including failed and non-learnable steps. A filtered log alone
+                // cannot distinguish a single action from a multi-step task.
+                val single = actions.singleOrNull()?.takeIf { (_, result) ->
+                    !withFiles && !recorded && !teaching && callCount == 1 && succeeded(result)
+                }
+                val automatic = learnFromAi()
+                logAi(lastUser, actions, reply.text, startedAt, recorded, automatic && single != null && correction == null)
+                if (single != null) {
+                    val call = single.first
+                    fastBrain.rememberAction(lastUser, call.name, call.argsJson, reply.text, correction, automatic)
                 }
                 return
             }
+            // Looking up the available tool names does not perform an action.
+            callCount += reply.toolCalls.count { it.name != FIND_TOOLS.name }
             if (reply.toolCalls.any { tools[it.name]?.group == "screen" }) usedScreen = true
             // Browser work goes through Edge now (edge_*); web_search alone isn't browsing.
             if (reply.toolCalls.any { (it.name.startsWith("web_") || it.name.startsWith("edge_")) && it.name != "web_search" }) usedWeb = true
@@ -267,6 +287,8 @@ class Agent(
                 val result = trace.tool(call.name) {
                     if (tool == null) {
                         "Unknown tool: ${call.name}"
+                    } else if (call.name == "teach_shortcut" && (withFiles || usedScreen || callCount != 1)) {
+                        "Error: اطلب تعليم الاختصار لوحده من غير ملفات."
                     } else {
                         try {
                             val args = runCatching { JSONObject(call.argsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
@@ -357,26 +379,17 @@ class Agent(
     }
 
     /** Notes how the big brain handled a request (for the nightly teacher). */
-    private suspend fun logAi(text: String, actions: List<Pair<com.myassistant.app.core.ToolCall, String>>, reply: String, startedAt: Long, screen: Boolean) {
+    private suspend fun logAi(
+        text: String, actions: List<Pair<com.myassistant.app.core.ToolCall, String>>, reply: String,
+        startedAt: Long, screen: Boolean, eligible: Boolean = false,
+    ) {
         val detail = JSONObject()
-            .put("tools", org.json.JSONArray(actions.map { (c, r) -> JSONObject().put("tool", c.name).put("args", c.argsJson.take(300)).put("ok", failurePrefixes.none { r.startsWith(it) }) }))
+            .put("eligible", eligible)
+            .put("tools", org.json.JSONArray(actions.map { (c, r) -> JSONObject().put("tool", c.name).put("args", c.argsJson.take(300)).put("ok", succeeded(r)) }))
             .put("seconds", (System.currentTimeMillis() - startedAt) / 1000)
             .put("screen", screen)
             .put("reply", reply.take(200))
         withContext(Dispatchers.IO) { com.myassistant.app.fast.BrainLog.add(toolContext.app, "ai", text, detail.toString()) }
-    }
-
-    /**
-     * If the big brain handled a short request with exactly one successful action, the fast brain
-     * remembers it so the same phrase runs instantly next time.
-     */
-    private suspend fun learn(phrase: String, actions: List<Pair<com.myassistant.app.core.ToolCall, String>>, reply: String) {
-        if (!learnFromAi() || actions.size != 1 || phrase.length > 60 || reply.isBlank()) return
-        val (call, result) = actions.single()
-        if (failurePrefixes.any { result.startsWith(it) }) return
-        withContext(Dispatchers.IO) {
-            toolContext.experience.learn(phrase, call.name, call.argsJson, reply.take(200), "ai")
-        }
     }
 
     /** A screen task the big brain finished: save its steps so the same request replays in ~2 seconds. */
@@ -385,6 +398,12 @@ class Agent(
         val args = JSONObject().put("steps", org.json.JSONArray(steps)).toString()
         withContext(Dispatchers.IO) { toolContext.experience.learn(phrase, "run_recipe", args, reply.take(200), "ai") }
     }
+
+    private fun succeeded(result: String): Boolean =
+        result.isNotBlank() && result != "null" && failurePrefixes.none { result.startsWith(it) } &&
+            !result.startsWith("Permission not granted") && !result.startsWith("Which ") &&
+            !result.startsWith("None of ") && !result.startsWith("Nothing to mark") &&
+            !result.startsWith("Gmail ") && !result.startsWith("Email error:")
 
     private suspend fun systemPrompt(userText: String, history: List<ChatMessage>, trace: TaskTrace, narrow: Boolean): String {
         // Short follow-ups ("وهو عامل إيه؟") mean little alone: recall with the previous user turn too.

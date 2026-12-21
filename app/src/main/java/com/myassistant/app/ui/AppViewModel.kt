@@ -12,7 +12,9 @@ import com.myassistant.app.ai.ProviderConfig
 import com.myassistant.app.ai.ProviderFactory
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
+import com.myassistant.app.fast.BrainLog
 import com.myassistant.app.fast.Experience
+import com.myassistant.app.teacher.Teacher
 import com.myassistant.app.memory.MemoryItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -581,11 +583,56 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     // ---- What the fast brain learned ----
 
+    var fastWeek by mutableStateOf(BrainLog.Week(0, 0))
+        private set
+    var teacherReport by mutableStateOf("")
+        private set
+    var teachingNow by mutableStateOf(false)
+        private set
+    var blockedPhrases by mutableStateOf(emptyList<String>())
+        private set
+
     fun loadExperiences() {
+        viewModelScope.launch { refreshExperiences() }
+    }
+
+    private suspend fun refreshExperiences() {
+        val app = getApplication<Application>()
+        val (list, week, blocked) = withContext(Dispatchers.IO) {
+            Triple(graph.experience.all(), BrainLog.week(app), BrainLog.blockedList(app))
+        }
+        teacherReport = withContext(Dispatchers.IO) { Teacher.lastReport(app) }
+        fastWeek = week
+        blockedPhrases = blocked
+        experiences.clear()
+        experiences.addAll(list)
+    }
+
+    fun teachNow() {
+        if (teachingNow) return
+        teachingNow = true
         viewModelScope.launch {
-            val list = withContext(Dispatchers.IO) { graph.experience.all() }
-            experiences.clear()
-            experiences.addAll(list)
+            try {
+                Teacher.run(getApplication<Application>())
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Local cleanup still has a report when the model is offline.
+                notice = "المدرّب مقدرش يكمّل دلوقتي."
+            } finally {
+                teachingNow = false
+            }
+            refreshExperiences()
+        }
+    }
+
+    fun unblockPhrase(phrase: String) {
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            blockedPhrases = withContext(Dispatchers.IO) {
+                BrainLog.unblock(app, phrase)
+                BrainLog.blockedList(app)
+            }
         }
     }
 

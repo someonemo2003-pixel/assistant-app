@@ -1,5 +1,7 @@
 package com.myassistant.app.tools
 
+import com.myassistant.app.fast.BrainLog
+import com.myassistant.app.fast.FastParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -27,11 +29,20 @@ class TeachShortcutTool(private val actions: Map<String, String>) : Tool {
         val phrase = args.str("phrase")
         val action = args.str("action")
         if (phrase.isEmpty()) return "Missing phrase"
+        if (phrase.length > 60) return "خلّي الاختصار ٦٠ حرف بالكتير."
+        if (FastParser.parse(phrase) != null) return "«$phrase» شغّالة عندي أصلًا ✓"
         if (action !in actions) return "Unknown action. Use one of: ${actions.keys.joinToString()}"
         val actionArgs = runCatching { JSONObject(args.str("args_json").ifEmpty { "{}" }) }.getOrNull()
             ?: return "args_json is not valid JSON"
         val reply = args.str("reply").ifEmpty { "تم ✓" }
-        val ok = withContext(Dispatchers.IO) { ctx.experience.learn(phrase, action, actionArgs.toString(), reply, "user") }
+        val ok = withContext(Dispatchers.IO) {
+            val saved = ctx.experience.learn(phrase, action, actionArgs.toString(), reply, "user")
+            if (saved) {
+                BrainLog.unblock(ctx.app, phrase)
+                BrainLog.add(ctx.app, "taught", phrase, action)
+            }
+            saved
+        }
         return if (ok) "Shortcut saved: \"$phrase\" → $action" else "Could not save the shortcut"
     }
 }

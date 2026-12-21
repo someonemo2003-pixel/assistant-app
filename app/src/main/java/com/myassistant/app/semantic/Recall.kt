@@ -57,7 +57,7 @@ class Recall(
         val q = model.embed(text, EmbedKind.SIMILARITY) ?: return null
         val nums = FastParser.numbers(text).sorted()
         val ranked = withContext(Dispatchers.IO) { experience.withVectors() }
-            .map { (e, v) -> Vectors.dot(q, Vectors.fromBytes(v)) to e }
+            .map { (e, v) -> Vectors.dot(q, v) to e }
             .sortedByDescending { it.first }
         val (bestScore, best) = ranked.firstOrNull() ?: return null
         if (bestScore < EXPERIENCE_MIN) return null

@@ -12,13 +12,17 @@ import androidx.work.WorkerParameters
 import com.myassistant.app.AssistantApp
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
+import com.myassistant.app.fast.ActionKey
 import com.myassistant.app.fast.BrainLog
 import com.myassistant.app.fast.FastParser
 import com.myassistant.app.fast.Templates
+import com.myassistant.app.fast.actionKey
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,17 +72,44 @@ Your job: make the fast brain handle more of the user's real, repeated requests,
 Reply with ONLY a JSON object:
 {"add":[{"phrase":"...","tool":"...","args":{...},"reply":"short Egyptian Arabic confirmation"}],"remove":[notebook ids],"summary":"one or two short Arabic sentences for the user about what you taught"}"""
 
-    /** One teaching session. Returns the report shown to the user. */
-    suspend fun run(ctx: Context): String {
-        val g = (ctx.applicationContext as AssistantApp).graph
-        val since = prefs(ctx).getLong("last", System.currentTimeMillis() - 86_400_000L)
-        val log = withContext(Dispatchers.IO) { BrainLog.get(ctx).since(since) }
-        if (log.none { it.kind == "ai" || it.kind == "corrected" }) {
-            prefs(ctx).edit { putLong("last", System.currentTimeMillis()) }
-            return lastReport(ctx)
+    private val session = Mutex()
+
+    /** Manual and scheduled sessions share one notebook and one log cursor. */
+    suspend fun run(ctx: Context): String = withContext(Dispatchers.IO) {
+        session.withLock { teach(ctx.applicationContext) }
+    }
+
+    private suspend fun teach(ctx: Context): String {
+        val g = (ctx as AssistantApp).graph
+        val now = System.currentTimeMillis()
+        val cleaned = g.experience.clean(now - 45 * 86_400_000L, g.meaning.isReady)
+        fun finish(message: String, advance: Boolean = true): String {
+            val report = "$message، وشال $cleaned مش بيستخدموا."
+            prefs(ctx).edit {
+                if (advance) putLong("last", now)
+                putString("report", report)
+            }
+            return report
         }
-        val allowed = g.tools.all.filter { it.learnable }.map { it.name }.toSet()
-        val notebook = withContext(Dispatchers.IO) { g.experience.all() }.filter { it.source != "user" }.take(200)
+
+        if (!g.settings.learnFromAi.value) return finish("التعلّم التلقائي مقفول")
+        val since = prefs(ctx).getLong("last", now - 86_400_000L)
+        // Older logs only counted learnable calls. Require an explicit single-action signal.
+        val examples = mutableSetOf<ActionKey>()
+        val log = BrainLog.get(ctx).since(since).filter { e ->
+            if (e.kind != "ai") return@filter true
+            val detail = runCatching { JSONObject(e.detail.orEmpty()) }.getOrNull() ?: return@filter false
+            if (!detail.optBoolean("eligible") || detail.optBoolean("screen")) return@filter false
+            val calls = detail.optJSONArray("tools") ?: return@filter false
+            val call = calls.optJSONObject(0) ?: return@filter false
+            if (calls.length() != 1 || !call.optBoolean("ok")) return@filter false
+            val args = runCatching { JSONObject(call.optString("args")) }.getOrNull() ?: return@filter false
+            examples += actionKey(call.optString("tool"), args)
+            true
+        }
+        if (log.none { it.kind == "ai" || it.kind == "corrected" }) return finish("المدرّب ملقاش جديد")
+        val allowed = g.tools.all.filter { it.learnable && it.name != "run_recipe" }.map { it.name }.toSet()
+        val notebook = g.experience.all().filter { it.source != "user" }.take(200)
 
         val data = buildString {
             appendLine("ALLOWED TOOLS: " + allowed.joinToString(", "))
@@ -87,14 +118,20 @@ Reply with ONLY a JSON object:
             appendLine("\nNOTEBOOK (id | phrase | tool | args):")
             notebook.forEach { appendLine("${it.id} | ${it.phrase} | ${it.tool} | ${it.args.take(200)}") }
         }
-        val reply = g.router.complete(
-            PROMPT, listOf(ChatMessage(role = Role.USER, text = data.take(60_000))), emptyList(),
-            preferred = g.settings.chatBrain.value.ifEmpty { null },
-        )
+        val reply = try {
+            g.router.complete(
+                PROMPT, listOf(ChatMessage(role = Role.USER, text = data.take(60_000))), emptyList(),
+                preferred = g.settings.chatBrain.value.ifEmpty { null },
+            )
+        } catch (e: Exception) {
+            finish("المدرّب مقدرش يكمّل", advance = false)
+            throw e
+        }
         val json = runCatching {
             val t = reply.text
             JSONObject(t.substring(t.indexOf('{'), t.lastIndexOf('}') + 1))
-        }.getOrElse { return "المدرّب: الرد مكانش مفهوم، هيحاول بكرة." }
+        }.getOrElse { return finish("المدرّب مفهمش الرد", advance = false) }
+        if (!g.settings.learnFromAi.value) return finish("التعلّم التلقائي مقفول")
 
         // ---- test & apply ----
         var added = 0; var removed = 0; var rejected = 0
@@ -104,8 +141,10 @@ Reply with ONLY a JSON object:
                 val a = adds.optJSONObject(i) ?: continue
                 val phrase = a.optString("phrase").trim()
                 val tool = a.optString("tool")
-                val args = a.optJSONObject("args")?.toString() ?: continue
+                val params = a.optJSONObject("args") ?: continue
+                val args = params.toString()
                 if (phrase.isEmpty() || phrase.length > 60 || tool !in allowed) { rejected++; continue }
+                if (actionKey(tool, params) !in examples || BrainLog.isBlocked(ctx, phrase)) { rejected++; continue }
                 if (FastParser.parse(phrase) != null) { rejected++; continue } // a built-in rule already handles it
                 // must not hijack anything the user corrected, or a request the big brain solved with a different tool
                 val conflict = log.any { e ->
@@ -125,13 +164,11 @@ Reply with ONLY a JSON object:
         }
         runCatching { g.recall.backfill() }
         val summary = json.optString("summary").trim()
-        val report = buildString {
-            append("المدرّب الليلي: ضاف $added، وشال $removed")
-            if (rejected > 0) append("، ورفض $rejected بعد الاختبار")
-            append(".")
-            if (summary.isNotEmpty()) append(" ").append(summary)
-        }
-        prefs(ctx).edit { putLong("last", System.currentTimeMillis()).putString("report", report) }
+        val report = finish(buildString {
+            if (summary.isNotEmpty()) append(summary).append(" ")
+            append("المدرّب ضاف $added، وشال $removed")
+            if (rejected > 0) append("، ورفض $rejected")
+        })
         BrainLog.add(ctx, "taught", "teacher", report)
         return report
     }

@@ -1,5 +1,6 @@
 package com.myassistant.app.fast
 
+import android.os.SystemClock
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
 import com.myassistant.app.core.ToolCall
@@ -26,18 +27,51 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     private data class LastAction(val text: String, val experienceId: Long?, val how: String, val at: Long)
     @Volatile private var last: LastAction? = null
 
+    private data class Action(val tool: String, val args: JSONObject, val reply: String)
+    private data class Recent(val phrase: String, val action: Action, val at: Long)
+    internal data class Correction(val phrase: String, val at: Long)
+
+    @Volatile private var recent: Recent? = null
+    @Volatile private var waiting: Correction? = null
+
+    // Consume the correction on the next run, even if it fails or is cancelled.
+    internal fun beginAi(): Correction? {
+        last = null
+        recent = null
+        return waiting.also { waiting = null }
+    }
+
+    /** Called only for a successful single action with no attachments or screen control. */
+    internal suspend fun rememberAction(
+        request: String, name: String, args: String, reply: String, correction: Correction?, automatic: Boolean,
+    ) = withContext(Dispatchers.IO) {
+        if (tools[name]?.learnable != true || name == "run_recipe") return@withContext
+        val now = SystemClock.elapsedRealtime()
+        if (correction != null && now - correction.at > FIVE_MINUTES) return@withContext
+        val phrase = correction?.phrase ?: request
+        if (phrase.isBlank() || TeachPhrase.saveLast(phrase) || TeachPhrase.looksLikeLesson(phrase)) return@withContext
+        val json = runCatching { JSONObject(args.ifBlank { "{}" }) }.getOrNull() ?: return@withContext
+        val action = Action(name, json, reply.take(200).ifBlank { "تمام ✓" })
+        recent = Recent(phrase, action, now)
+        if (!automatic || !ctx.settings.learnFromAi.value || reply.isBlank() || (correction == null && phrase.length > 60)) return@withContext
+        if (ctx.experience.learn(phrase, name, json.toString(), action.reply, "ai") && correction != null) {
+            BrainLog.unblock(ctx.app, phrase)
+            BrainLog.add(ctx.app, "corrected_relearned", phrase, name)
+        }
+    }
+
     private suspend fun execute(tool: com.myassistant.app.tools.Tool, args: JSONObject): String {
         val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
         return trace?.tool(tool.name) { tool.execute(args, ctx) } ?: tool.execute(args, ctx)
     }
 
     suspend fun tryHandle(text: String, allowSemantic: Boolean = true): List<ChatMessage>? {
-        if (BrainLog.isBlocked(ctx.app, text)) return null // the user said a fast answer to this was wrong
+        if (withContext(Dispatchers.IO) { BrainLog.isBlocked(ctx.app, text) }) return null // the user said a fast answer to this was wrong
         val out = handle(text, allowSemantic)
         if (out != null) {
             val how = lastHow
-            last = LastAction(text, lastExperienceId, how, System.currentTimeMillis())
-            BrainLog.add(ctx.app, "fast", text, how)
+            last = if (how == "taught") null else LastAction(text, lastExperienceId, how, SystemClock.elapsedRealtime())
+            withContext(Dispatchers.IO) { BrainLog.add(ctx.app, "fast", text, how) }
         }
         lastExperienceId = null; lastHow = "rule"
         return out
@@ -49,8 +83,9 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
      */
     suspend fun onCorrection(userText: String): Boolean {
         val l = last ?: return false
-        if (System.currentTimeMillis() - l.at > 3 * 60_000L || !isCorrection(userText)) return false
+        if (SystemClock.elapsedRealtime() - l.at > 3 * 60_000L || !isCorrection(userText)) return false
         last = null
+        waiting = Correction(l.text, SystemClock.elapsedRealtime())
         withContext(Dispatchers.IO) {
             // exact phrase learned wrongly → delete it; matched by meaning/template → just block this phrase
             if (l.how == "exact" && l.experienceId != null) ctx.experience.delete(l.experienceId)
@@ -61,7 +96,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     }
 
     private fun isCorrection(t: String): Boolean {
-        val n = FastParser.normalize(t)
+        val n = FastParser.normalize(t).split(Regex("""\s+(?:قصدي|اقصد|كنت عايز)\b"""), limit = 2).first()
         if (n.length > 30) return false
         return listOf("لا مش ده", "مش ده", "لا مش كده", "مش كده", "غلط", "لا غلط", "مش ده اللي", "انا مقولتش", "لا لا").any { n.startsWith(it) } || n == "لا"
     }
@@ -78,6 +113,13 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             val report = execute(tool, args)
             return actionMessages(tool.name, args, report, "ده تقرير الأدوات وتوقيت آخر الطلبات.")
         }
+        if (TeachPhrase.saveLast(text)) {
+            val saved = recent?.takeIf { SystemClock.elapsedRealtime() - it.at <= FIVE_MINUTES } ?: return null
+            if (!teach(saved.phrase, saved.action)) return null
+            recent = null
+            return listOf(reply("حفظتها ✓ المرة الجاية هتبقى على طول"))
+        }
+        if (TeachPhrase.looksLikeLesson(text)) teachInChat(text)?.let { return it }
         val intent = FastParser.parse(text)
             ?: return fromExperience(text, userOnly = false) ?: fromTemplate(text) ?: if (allowSemantic) fromMeaning(text) else null
         return when (intent) {
@@ -89,45 +131,21 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             }
             is LocalIntent.AskTime -> listOf(reply("الساعة دلوقتي ${clock(nowHour(), nowMinute())}"))
             is LocalIntent.AskDate -> listOf(reply("النهارده ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.forLanguageTag("ar-EG")).format(Date())}"))
-            is LocalIntent.Alarm -> run(
-                "set_alarm", JSONObject().put("hour", intent.hour).put("minute", intent.minute),
-                ok = { it.startsWith("Alarm set") },
-                success = "تمام، ضبطتلك منبه ${clock(intent.hour, intent.minute)} ",
-                failure = "معرفتش أضبط المنبه، تطبيق الساعة مستجابش.",
-            )
-            is LocalIntent.Timer -> run(
-                "set_timer", JSONObject().put("seconds", intent.seconds),
-                ok = { it.startsWith("Timer started") },
-                success = "اشتغل مؤقت ${duration(intent.seconds)} ",
-                failure = "معرفتش أشغّل المؤقت.",
-            )
+            is LocalIntent.Alarm, is LocalIntent.Timer, is LocalIntent.OpenApp,
+            is LocalIntent.Prayed, is LocalIntent.Habit -> perform(intent)
             is LocalIntent.Remember -> run(
                 "remember", JSONObject().put("fact", intent.fact),
                 ok = { it == "Saved" },
                 success = "حفظتها ✓",
                 failure = "معرفتش أحفظها.",
             )
-            is LocalIntent.OpenApp -> openApp(intent.names)
             is LocalIntent.Places -> {
                 val tool = tools["places_visited"] ?: return null
                 val args = JSONObject().put("day", intent.day)
                 val r = execute(tool, args)
                 actionMessages("places_visited", args, r, if (r.startsWith("No places")) "مفيش أماكن متسجّلة لليوم ده." else r)
             }
-            is LocalIntent.Prayed -> {
-                val tool = tools["prayed"] ?: return null
-                val args = JSONObject().apply { intent.prayer?.let { put("prayer", it) } }
-                val r = execute(tool, args)
-                if (r == "Which prayer?") return null
-                actionMessages("prayed", args, r, "تقبل الله ✓ (" + r + ")")
-            }
             is LocalIntent.PrayerTime -> listOf(reply(prayerTimeText(intent)))
-            is LocalIntent.Habit -> {
-                val tool = tools["log_habit"] ?: return null
-                val args = JSONObject().put("habit", intent.habit).put("amount", intent.amount).put("unit", intent.unit)
-                val r = execute(tool, args)
-                actionMessages("log_habit", args, r, "سجلتها ✓")
-            }
             is LocalIntent.SavePlace -> {
                 val tool = tools["save_place"] ?: return null
                 if (!ctx.has(tool.permissions)) return null
@@ -230,16 +248,77 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         }
     }
 
-    private suspend fun openApp(names: List<String>): List<ChatMessage>? {
-        val tool = tools["open_app"] ?: return null
-        for (name in names) {
-            val args = JSONObject().put("app_name", name)
-            val result = execute(tool, args)
-            if (result.startsWith("Opened")) {
-                return actionMessages("open_app", args, result, "فتحتلك ${result.removePrefix("Opened ").trim()} ✓")
+    /** Pure planning. Teaching uses the very same arguments without running the tool. */
+    private fun actionFor(intent: LocalIntent): Action? = when (intent) {
+        is LocalIntent.Alarm -> Action(
+            "set_alarm", JSONObject().put("hour", intent.hour).put("minute", intent.minute),
+            "تمام، ضبطتلك منبه ${clock(intent.hour, intent.minute)} ",
+        )
+        is LocalIntent.Timer -> Action(
+            "set_timer", JSONObject().put("seconds", intent.seconds), "اشتغل مؤقت ${duration(intent.seconds)} ",
+        )
+        is LocalIntent.OpenApp -> Action(
+            "open_app", JSONObject().put("app_name", intent.names.first()), "فتحتلك ${intent.names.first()} ✓",
+        )
+        is LocalIntent.Habit -> Action(
+            "log_habit", JSONObject().put("habit", intent.habit).put("amount", intent.amount).put("unit", intent.unit),
+            "سجلتها ✓",
+        )
+        is LocalIntent.Prayed -> Action(
+            "prayed", JSONObject().apply { intent.prayer?.let { put("prayer", it) } }, "تقبل الله ✓",
+        )
+        else -> null
+    }
+
+    private suspend fun perform(intent: LocalIntent): List<ChatMessage>? {
+        val action = actionFor(intent) ?: return null
+        val tool = tools[action.tool] ?: return null
+        val args = action.args
+        var result = execute(tool, args)
+        val answer = when (intent) {
+            is LocalIntent.OpenApp -> {
+                for (name in intent.names.drop(1)) {
+                    if (result.startsWith("Opened")) break
+                    args.put("app_name", name)
+                    result = execute(tool, args)
+                }
+                if (!result.startsWith("Opened")) return null
+                "فتحتلك ${result.removePrefix("Opened ").trim()} ✓"
             }
+            is LocalIntent.Alarm -> if (result.startsWith("Alarm set")) action.reply else "معرفتش أضبط المنبه، تطبيق الساعة مستجابش."
+            is LocalIntent.Timer -> if (result.startsWith("Timer started")) action.reply else "معرفتش أشغّل المؤقت."
+            is LocalIntent.Prayed -> if (result == "Which prayer?") return null else "${action.reply} ($result)"
+            else -> action.reply
         }
-        return null // not sure which app → let the AI figure it out
+        return actionMessages(action.tool, args, result, answer)
+    }
+
+    private suspend fun teachInChat(text: String): List<ChatMessage>? = withContext(Dispatchers.IO) {
+        val lesson = TeachPhrase.parse(text) { ctx.experience.find(it) != null } ?: return@withContext null
+        val phrase = lesson.phrase
+        if (FastParser.parse(phrase) != null) {
+            return@withContext listOf(reply("«$phrase» شغّالة عندي أصلًا ✓"))
+        }
+        if (TeachPhrase.multipleActions(lesson.action)) return@withContext null
+        val intent = FastParser.parse(lesson.action)
+        val action = if (intent != null) {
+            actionFor(intent) ?: return@withContext null
+        } else {
+            val known = ctx.experience.find(lesson.action) ?: return@withContext null
+            val args = runCatching { JSONObject(known.args) }.getOrNull() ?: return@withContext null
+            Action(known.tool, args, known.reply)
+        }
+        if (!teach(phrase, action)) return@withContext null
+        listOf(reply("تمام، لما تقول \"$phrase\" هعمل كده على طول ✓"))
+    }
+
+    private suspend fun teach(phrase: String, action: Action): Boolean = withContext(Dispatchers.IO) {
+        if (tools[action.tool]?.learnable != true || action.tool == "run_recipe") return@withContext false
+        if (!ctx.experience.learn(phrase, action.tool, action.args.toString(), action.reply, "user")) return@withContext false
+        BrainLog.unblock(ctx.app, phrase)
+        BrainLog.add(ctx.app, "taught", phrase, action.tool)
+        lastHow = "taught"
+        true
     }
 
     private suspend fun run(
@@ -321,6 +400,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     private fun nowMinute() = Calendar.getInstance().get(Calendar.MINUTE)
 
     companion object {
+        private const val FIVE_MINUTES = 5 * 60_000L
         const val NAME = "سريع"
 
         fun clock(hour: Int, minute: Int): String {
