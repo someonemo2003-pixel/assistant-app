@@ -40,6 +40,30 @@ class Agent(
         confirm: suspend (String) -> Boolean,
         mode: ChatMode = ChatMode.AUTO,
     ) {
+        val trace = TaskTrace()
+        val request = history.lastOrNull { it.role == Role.USER }?.let { it.raw[com.myassistant.app.core.SHOWN_KEY] ?: it.text }.orEmpty()
+        try {
+            withContext(trace) {
+                runTraced(history, { msg ->
+                    if (msg.role == Role.ASSISTANT && msg.text.isNotBlank()) {
+                        if (trace.firstMs == null) trace.firstMs = trace.elapsed()
+                        trace.reply = msg.text
+                    }
+                    emit(msg)
+                }, confirm, mode, trace)
+            }
+        } catch (e: Throwable) {
+            trace.end = if (e is CancellationException) "cancelled" else "error"
+            throw e
+        } finally {
+            trace.save(toolContext.app, request)
+        }
+    }
+
+    private suspend fun runTraced(
+        history: MutableList<ChatMessage>, emit: suspend (ChatMessage) -> Unit,
+        confirm: suspend (String) -> Boolean, mode: ChatMode, trace: TaskTrace,
+    ) {
         val lastMsg = history.lastOrNull { it.role == Role.USER }
         // One long chat: "search past chats" looks only at what's older than the part the model sees.
         toolContext.recallBefore = history.getOrNull(windowStart(history))?.createdAt
@@ -59,13 +83,20 @@ class Agent(
 
         // The interpreter reads the chat first: "التاني", "قوله", "زي امبارح" → a direct action, or notes for the model.
         val sheet = if (history.lastOrNull()?.role == Role.USER && !withFiles && mode != ChatMode.TALK && mode != ChatMode.CODE) {
-            runCatching { Interpreter.read(toolContext.app, lastUser, history) }.getOrNull() ?: Interpreter.Sheet()
+            runCatching { trace.stage("Interpreter.read") { Interpreter.read(toolContext.app, lastUser, history) } }.getOrNull() ?: Interpreter.Sheet()
         } else Interpreter.Sheet()
         if (sheet.shown.isNotBlank()) AgentStatus.set("فهمت: ${sheet.shown}")
         sheet.direct?.let { (name, args) ->
             val tool = tools[name]
             if (tool != null && !tool.requiresConfirmation && !tool.needsConfirmation(args, toolContext)) {
-                val result = runCatching { tool.execute(args, toolContext) }.getOrElse { "Error: ${it.message}" }
+                val result = runCatching { trace.tool(name) { tool.execute(args, toolContext) } }.getOrElse { "Error: ${it.message ?: it.javaClass.simpleName}" }
+                if (name.startsWith("watch_") && result.startsWith("Error")) {
+                    trace.end = "module_error"
+                    val msg = ChatMessage(role = Role.ASSISTANT, text = "مش لاقي الاختيار ده. قولّي اتفرج على إيه.")
+                    history += msg
+                    emit(msg)
+                    return
+                }
                 if (!result.startsWith("Error")) {
                     val msg = ChatMessage(role = Role.ASSISTANT, text = result, providerName = "⚡ فهمت: ${sheet.shown}")
                     history += msg
@@ -77,7 +108,7 @@ class Agent(
 
         // A one-word routine ("أنا نايم") → the big brain does all its steps.
         val routine = if ((history.lastOrNull()?.role == Role.USER && !withFiles) && mode != ChatMode.TALK && mode != ChatMode.CODE) {
-            runCatching { com.myassistant.app.control.Routines.match(toolContext.app, lastUser) }.getOrNull()
+            runCatching { trace.stage("Routines.match") { com.myassistant.app.control.Routines.match(toolContext.app, lastUser) } }.getOrNull()
         } else null
 
         // 0) "لا مش ده" right after an instant answer → forget that link; the big brain redoes the request.
@@ -85,30 +116,33 @@ class Agent(
 
         // 1) Instant local brain for simple commands (no internet, no quota). Not in "just talk" mode.
         if (!corrected && mode != ChatMode.TALK && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
-            fastBrain.tryHandle(lastUser)?.let { msgs ->
+            val hit = trace.stage("modules.matchCommand") { modules?.matchCommand(lastUser) }
+            trace.stage("fastBrain.tryHandle") { fastBrain.tryHandle(lastUser, allowSemantic = hit == null) }?.let { msgs ->
                 msgs.forEach { history += it; emit(it) }
                 return
             }
-        }
 
-        // 1b) A module's ready-made command (e.g. "سعر الدولار") → run it directly, no AI.
-        if (!corrected && mode != ChatMode.TALK && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
-            modules?.matchCommand(lastUser)?.let { hit ->
+            // A matched command owns the answer. Never ask a model to repeat a failed action.
+            if (hit != null) {
                 AgentStatus.set(hit.tool.title + "…")
-                val result = modules.run(hit)
-                if (!result.startsWith("Error")) {
-                    val msg = ChatMessage(role = Role.ASSISTANT, text = result, providerName = "⚡ ${hit.module.manifest.name}")
-                    history += msg
-                    emit(msg)
-                    return
+                val result = trace.stage("modules.run") {
+                    trace.tool(hit.tool.name) { checkNotNull(modules).run(hit) }
                 }
+                val answer = if (result.isBlank() || result == "null" || result.startsWith("Error")) {
+                    trace.end = "module_error"
+                    "مقدرتش أجيب النتيجة دلوقتي، جرّب تاني كمان شوية."
+                } else result
+                val msg = ChatMessage(role = Role.ASSISTANT, text = answer, providerName = "⚡ ${hit.module.manifest.name}")
+                history += msg
+                emit(msg)
+                return
             }
         }
 
         // 1c) "كلم أحمد على الواتس وقوله إني هتأخر": the fast brain knows the steps (open the chat, paste, Send);
         //     the big brain only writes the words — one short call instead of a whole screen-driving task.
         if (!corrected && mode != ChatMode.TALK && mode != ChatMode.CODE && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
-            com.myassistant.app.fast.MessageIntent.parse(lastUser)?.let { req ->
+            trace.stage("MessageIntent") { com.myassistant.app.fast.MessageIntent.parse(lastUser) }?.let { req ->
                 if (messageFast(req, lastUser, history, emit, confirm)) return
             }
         }
@@ -118,29 +152,37 @@ class Agent(
             routine != null -> Dispatcher.Kind.PHONE
             mode == ChatMode.TALK -> Dispatcher.Kind.CHAT
             mode == ChatMode.PHONE -> Dispatcher.Kind.PHONE
-            else -> dispatcher?.classify(lastUser) ?: Dispatcher.Kind.CHAT
+            else -> trace.stage("classify") { dispatcher?.classify(lastUser) } ?: Dispatcher.Kind.CHAT
         }
+        trace.kind = kind.name
         val routineLine = routine?.let {
             "\n- ROUTINE: the user said their routine phrase «${it.phrases.first()}». Do ALL of these now, in order, without asking " +
                 "(except anything that needs confirmation anyway), then confirm in one short line what was done: ${it.steps}"
         }.orEmpty()
         // A screen task that worked before for a similar request: a ready path (adapt it if the screen differs).
-        val pastWay = runCatching { similarRecipe(lastUser) }.getOrNull()?.let { (phrase, steps) ->
+        val pastWay = runCatching { trace.stage("similarRecipe") { similarRecipe(lastUser) } }.getOrNull()?.let { (phrase, steps) ->
             "\n- A way that worked before for a similar request («$phrase»), step by step: $steps. Reuse it if it fits; adapt if the screen differs."
         }.orEmpty()
-        val moduleLines = modules?.promptLines().orEmpty()
+        val narrow = if (mode == ChatMode.AUTO && !withFiles && routine == null && !corrected && sheet.notes.isEmpty()) {
+            Dispatcher.simpleTools(lastUser)
+        } else null
+        val usedBefore = history.filter { it.role == Role.TOOL }.mapNotNull { it.toolName }.toSet()
+        val selected = narrow?.plus(usedBefore)?.plus(sheet.tools)
+        val moduleLines = modules?.promptLines(selected).orEmpty()
         val understood = if (sheet.notes.isNotEmpty()) "\n- UNDERSTOOD FROM THE CHAT (use it; if it doesn't fit, ask): " + sheet.notes.joinToString(" ") else ""
-        val system = systemPrompt(lastUser, history) + recap(history) + Smarts.guidance(lastUser) + routineLine + pastWay + understood +
+        val system = trace.stage("systemPrompt") { systemPrompt(lastUser, history, trace, narrow != null) } + recap(history) + Smarts.guidance(lastUser) + routineLine + pastWay + understood +
             (if (moduleLines.isNotBlank()) "\nFROM YOUR MODULES:\n$moduleLines\n" else "") + when (mode) {
             ChatMode.TALK -> "\n- MODE: the user chose \"just talk\". Only converse and answer; do not operate the phone, apps, the terminal or OpenCode. You may only remember or look up memories and past chats."
             ChatMode.PHONE -> "\n- MODE: the user chose \"phone\": carry out the request on the phone with your tools (not OpenCode)."
             else -> ""
-        } + (if (kind == Dispatcher.Kind.PHONE) withContext(Dispatchers.IO) {
+        } + (if (kind == Dispatcher.Kind.PHONE && narrow == null) withContext(Dispatchers.IO) {
             runCatching { "\n- Apps installed on this phone: " + com.myassistant.app.control.PhoneState.apps(toolContext.app) }.getOrDefault("")
         } else "")
-        val usedBefore = history.filter { it.role == Role.TOOL }.mapNotNull { it.toolName }.toSet()
         val picked = if (mode == ChatMode.AUTO && routine == null) {
-            runCatching { dispatcher?.pickTools(lastUser, kind, tools.all, usedBefore + sheet.tools) }.getOrNull()
+            trace.stage("pickTools") {
+                if (selected != null) tools.specs().filter { it.name in selected }
+                else runCatching { dispatcher?.pickTools(lastUser, kind, tools.all, usedBefore + sheet.tools) }.getOrNull()
+            }
         } else null
         var specs = when (mode) {
             ChatMode.TALK -> tools.specs().filter { it.name in TALK_TOOLS }
@@ -158,8 +200,6 @@ class Agent(
         // Browser work needs speed, not long thinking: the action brain from the first step, Gemini as backup.
         var usedWeb = Smarts.isWebRequest(lastUser)
         val failures = mutableMapOf<String, Int>()
-        val brainsUsed = linkedSetOf<String>()
-        val toolLog = org.json.JSONArray()
         repeat(MAX_STEPS) {
             // The kind can change mid-task: once it operates the screen or a site, the fast brains take over.
             val stepKind = when {
@@ -169,7 +209,10 @@ class Agent(
             }
             val chatBrain = settings.effectiveChat()
             val actionBrain = settings.effectiveAction()
-            val order = dispatcher?.order(stepKind, chatBrain, actionBrain, router.ids()) ?: run {
+            val order = dispatcher?.order(
+                stepKind, chatBrain.takeIf { settings.explicitChat }.orEmpty(),
+                actionBrain.takeIf { settings.explicitAction }.orEmpty(), router.ids(),
+            ) ?: run {
                 val fast = stepKind == Dispatcher.Kind.PHONE || stepKind == Dispatcher.Kind.WEB
                 listOfNotNull((if (fast) actionBrain else chatBrain).ifEmpty { null }) + if (fast) listOf("gemini") else emptyList()
             }
@@ -180,13 +223,12 @@ class Agent(
                     if (failedBefore != null) router.idOf(failedBefore)?.let { dispatcher?.record(stepKind, it, ok = false) }
                 }
             }
-            reply.providerName?.let { n -> brainsUsed += n; router.idOf(n)?.let { dispatcher?.record(stepKind, it, ok = true) } }
+            reply.providerName?.let { n -> router.idOf(n)?.let { dispatcher?.record(stepKind, it, ok = true, firstTokenMs = trace.lastTokenMs) } }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])
             history += reply
             emit(reply)
             if (reply.toolCalls.isEmpty()) {
                 logAi(lastUser, actions, reply.text, startedAt, usedScreen)
-                logTask(lastUser, kind, brainsUsed, toolLog, startedAt, "done", reply.text)
                 val recipe = toolContext.recorder?.toList().orEmpty()
                 toolContext.recorder = null
                 if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed) {
@@ -203,7 +245,9 @@ class Agent(
             for (call in reply.toolCalls) {
                 if (call.name == FIND_TOOLS.name) {
                     val q = runCatching { JSONObject(call.argsJson).optString("need") }.getOrDefault("")
-                    val found = findTools(q).filter { f -> specs.none { it.name == f.name } }
+                    val found = trace.tool(call.name) {
+                        findTools(q).filter { f -> specs.none { it.name == f.name } }
+                    }
                     specs = specs + found
                     val msg = ChatMessage(
                         role = Role.TOOL, toolCallId = call.id, toolName = call.name,
@@ -220,38 +264,37 @@ class Agent(
                     val what = runCatching { t.describe(JSONObject(call.argsJson.ifBlank { "{}" })) }.getOrNull()?.takeIf { it.isNotBlank() }
                     AgentStatus.set(t.title + (what?.let { ": " + it.take(60) } ?: "") + "…")
                 }
-                val toolStart = System.currentTimeMillis()
-                val result = if (tool == null) {
-                    "Unknown tool: ${call.name}"
-                } else {
-                    try {
-                        val args = runCatching { JSONObject(call.argsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
-                        val missing = tool.permissions.filterNot { toolContext.has(listOf(it)) }
-                        if (missing.isNotEmpty()) {
-                            "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +
-                                "Tell the user to enable it: → الصلاحيات."
-                        } else {
-                            // The "ask before sending" switch covers messages only; deletes, locks and module actions
-                            // marked confirm are always asked about (Tool.askFirst).
-                            val needsOk = Tool.askFirst(
-                                perCall = tool.needsConfirmation(args, toolContext), isSend = tool.isSend,
-                                confirmSends = settings.confirmSends.value, groupApproved = tool.group in approvedGroups,
-                            )
-                            val ok = !needsOk || confirm(
-                                if (tool.group == "screen") "التحكم في الشاشة لتنفيذ طلبك (أول خطوة: ${tool.describe(args)})" else tool.describe(args),
-                            )
-                            if (needsOk && ok && tool.group.isNotEmpty()) approvedGroups += tool.group
-                            if (ok) tool.execute(args, toolContext) else "The user declined this action"
+                val result = trace.tool(call.name) {
+                    if (tool == null) {
+                        "Unknown tool: ${call.name}"
+                    } else {
+                        try {
+                            val args = runCatching { JSONObject(call.argsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+                            val missing = tool.permissions.filterNot { toolContext.has(listOf(it)) }
+                            if (missing.isNotEmpty()) {
+                                "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +
+                                    "Tell the user to enable it: → الصلاحيات."
+                            } else {
+                                // The "ask before sending" switch covers messages only; deletes, locks and module actions
+                                // marked confirm are always asked about (Tool.askFirst).
+                                val needsOk = Tool.askFirst(
+                                    perCall = tool.needsConfirmation(args, toolContext), isSend = tool.isSend,
+                                    confirmSends = settings.confirmSends.value, groupApproved = tool.group in approvedGroups,
+                                )
+                                val ok = !needsOk || confirm(
+                                    if (tool.group == "screen") "التحكم في الشاشة لتنفيذ طلبك (أول خطوة: ${tool.describe(args)})" else tool.describe(args),
+                                )
+                                if (needsOk && ok && tool.group.isNotEmpty()) approvedGroups += tool.group
+                                if (ok) tool.execute(args, toolContext) else "The user declined this action"
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            "Error: ${e.message ?: e.javaClass.simpleName}"
                         }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        "Error: ${e.message}"
                     }
                 }
                 val failed = failurePrefixes.any { result.startsWith(it) }
-                toolLog.put(JSONObject().put("tool", call.name).put("ms", System.currentTimeMillis() - toolStart).put("ok", !failed)
-                    .apply { if (failed) put("error", result.take(160)) })
                 val key = call.name + "|" + call.argsJson.trim()
                 val hint = if (failed && tool != null) {
                     val n = (failures[key] ?: 0) + 1
@@ -273,23 +316,18 @@ class Agent(
         toolContext.recorder = null
         AgentStatus.set("بلخّص اللي حصل…")
         val wrap = runCatching {
-            router.complete(
-                system + "\n- You have used all your steps for this request. Do NOT call any tool now. In 2-4 short lines tell the user what was done, what is left, and ask if they want you to continue.",
-                trimmed(history), specs, settings.effectiveChat().ifEmpty { null },
-            )
+            withContext(com.myassistant.app.ai.StreamNow) {
+                router.complete(
+                    system + "\n- You have used all your steps for this request. Do NOT call any tool now. In 2-4 short lines tell the user what was done, what is left, and ask if they want you to continue.",
+                    trimmed(history), specs, settings.effectiveChat().ifEmpty { null },
+                )
+            }
         }.getOrNull()?.takeIf { it.toolCalls.isEmpty() && it.text.isNotBlank() }
             ?: ChatMessage(role = Role.ASSISTANT, text = "المهمة طوّلت ووقفت بعد $MAX_STEPS خطوة. قولّي \"كمّل\" وأنا أكمّل من مكان ما وقفت.")
         history += wrap
         emit(wrap)
         logAi(lastUser, actions, wrap.text, startedAt, usedScreen)
-        logTask(lastUser, kind, brainsUsed, toolLog, startedAt, "out_of_steps", wrap.text)
-    }
-
-    private fun logTask(text: String, kind: Dispatcher.Kind, brains: Set<String>, tools: org.json.JSONArray, startedAt: Long, end: String, reply: String) {
-        com.myassistant.app.control.TaskLog.add(toolContext.app, JSONObject()
-            .put("request", text.take(200)).put("kind", kind.name).put("brains", org.json.JSONArray(brains.toList()))
-            .put("tools", tools).put("seconds", (System.currentTimeMillis() - startedAt) / 1000).put("end", end)
-            .put("reply", reply.take(200)))
+        trace.end = "out_of_steps"
     }
 
     /** The closest saved screen recipe to [text] (similar words, not the same phrase — that one replays instantly). */
@@ -348,24 +386,20 @@ class Agent(
         withContext(Dispatchers.IO) { toolContext.experience.learn(phrase, "run_recipe", args, reply.take(200), "ai") }
     }
 
-    private val failurePrefixes = listOf(
-        "Error", "Unknown", "Missing", "Invalid", "No ", "Cannot", "App not found", "The user declined", "Could not",
-    )
-
-    private suspend fun systemPrompt(userText: String, history: List<ChatMessage>): String {
+    private suspend fun systemPrompt(userText: String, history: List<ChatMessage>, trace: TaskTrace, narrow: Boolean): String {
         // Short follow-ups ("وهو عامل إيه؟") mean little alone: recall with the previous user turn too.
         val query = Smarts.recallQuery(userText, history)
-        val memories = if (withContext(Dispatchers.IO) { memory.count() } <= ALWAYS_INCLUDE) {
-            withContext(Dispatchers.IO) { memory.recent(ALWAYS_INCLUDE) }
+        val memories = if (trace.stage("memoryCount") { withContext(Dispatchers.IO) { memory.count() } } <= ALWAYS_INCLUDE) {
+            trace.stage("memories") { withContext(Dispatchers.IO) { memory.recent(ALWAYS_INCLUDE) } }
         } else {
             // Who the user is (name, people, tastes) always matters; the rest only when related.
-            val core = withContext(Dispatchers.IO) { memory.recent(300) }
+            val core = trace.stage("memories") { withContext(Dispatchers.IO) { memory.recent(300) } }
                 .filter { it.category in CORE_CATEGORIES }.take(CORE_LIMIT)
-            (core + toolContext.recall.memories(query, 10)).distinctBy { it.id }
+            (core + trace.stage("recall") { toolContext.recall.memories(query, 10) }).distinctBy { it.id }
         }
         // The user points at an earlier chat ("فاكر لما قلتلك…") → bring the closest bits in without being asked.
         val pastChats = if (Smarts.refersToPast(userText)) {
-            runCatching { toolContext.recall.chats(query, 4, null, toolContext.recallBefore) }.getOrDefault(emptyList())
+            runCatching { trace.stage("pastChats") { toolContext.recall.chats(query, 4, null, toolContext.recallBefore) } }.getOrDefault(emptyList())
         } else emptyList()
         val now = SimpleDateFormat("EEEE yyyy-MM-dd HH:mm", Locale.US).format(Date())
         return buildString {
@@ -395,24 +429,26 @@ class Agent(
             appendLine("- The user lets you send messages/emails and call directly when they ask. Just do it and confirm briefly. If the app asks them and they decline, stop.")
             appendLine("- Current time: $now (${TimeZone.getDefault().id}).")
             appendLine("- You run ON this phone and control it: open and operate any app (open_app, read_screen, do_steps), WhatsApp, reading notifications, email, your own browser, alarms/timers/reminders, calendar, contacts, files, settings, the terminal. You only see the tools for this request; if you need another, call find_tools — never say you can't before checking.")
-            withContext(Dispatchers.IO) { runCatching { com.myassistant.app.control.PhoneState.contextLine(toolContext.app) }.getOrNull() }
-                ?.let { appendLine("- Phone right now: $it") }
-            runCatching { com.myassistant.app.control.SleepDetector.describe(toolContext.app) }.getOrNull()
-                ?.let { appendLine("- Sleep: $it") }
-            withContext(Dispatchers.IO) { runCatching { com.myassistant.app.control.PhoneState.missing(toolContext.app) }.getOrNull() }
-                ?.takeIf { it.isNotEmpty() }
-                ?.let { appendLine("- Switched OFF (don't try these; if the request needs one, tell the user briefly and offer open_setup): " + it.joinToString("; ")) }
-            withContext(Dispatchers.IO) { runCatching { com.myassistant.app.places.PlaceTracker.contextLine(toolContext.app) }.getOrNull() }
-                ?.let { appendLine("- Places: $it") }
-            withContext(Dispatchers.IO) { runCatching { com.myassistant.app.prayer.Prayers.contextLine(toolContext.app) }.getOrNull() }
-                ?.let { appendLine("- Prayers today: $it") }
-            withContext(Dispatchers.IO) { runCatching { com.myassistant.app.reading.Reading.contextLine(toolContext.app) }.getOrNull() }
-                ?.let { appendLine("- Reading habit (replacing bad habits — support it warmly, never preach): $it. Reading is counted automatically; use reading_report for history.") }
-            appendLine("- Habits: when the user says they prayed use prayed; when they mention reading Quran, studying, sleeping, drinking water or exercising, record it with log_habit (no need to ask). Answer habit questions with habit_report / prayer_report. Don't lecture; be encouraging and brief.")
+            if (!narrow) {
+                withContext(Dispatchers.IO) { runCatching { com.myassistant.app.control.PhoneState.contextLine(toolContext.app) }.getOrNull() }
+                    ?.let { appendLine("- Phone right now: $it") }
+                runCatching { com.myassistant.app.control.SleepDetector.describe(toolContext.app) }.getOrNull()
+                    ?.let { appendLine("- Sleep: $it") }
+                withContext(Dispatchers.IO) { runCatching { com.myassistant.app.control.PhoneState.missing(toolContext.app) }.getOrNull() }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { appendLine("- Switched OFF (don't try these; if the request needs one, tell the user briefly and offer open_setup): " + it.joinToString("; ")) }
+                withContext(Dispatchers.IO) { runCatching { com.myassistant.app.places.PlaceTracker.contextLine(toolContext.app) }.getOrNull() }
+                    ?.let { appendLine("- Places: $it") }
+                withContext(Dispatchers.IO) { runCatching { com.myassistant.app.prayer.Prayers.contextLine(toolContext.app) }.getOrNull() }
+                    ?.let { appendLine("- Prayers today: $it") }
+                withContext(Dispatchers.IO) { runCatching { com.myassistant.app.reading.Reading.contextLine(toolContext.app) }.getOrNull() }
+                    ?.let { appendLine("- Reading habit (replacing bad habits — support it warmly, never preach): $it. Reading is counted automatically; use reading_report for history.") }
+                appendLine("- Habits: when the user says they prayed use prayed; when they mention reading Quran, studying, sleeping, drinking water or exercising, record it with log_habit (no need to ask). Answer habit questions with habit_report / prayer_report. Don't lecture; be encouraging and brief.")
+            }
             if (memories.isNotEmpty()) {
                 appendLine()
                 appendLine("Things you know about the user (from memory). Use them to tailor answers and resolve who/what they mean; don't recite them:")
-                memories.forEach { appendLine("- [${it.category}] ${it.text}") }
+                (if (narrow) memories.take(CORE_LIMIT) else memories).forEach { appendLine("- [${it.category}] ${it.text}") }
             }
             if (pastChats.isNotEmpty()) {
                 val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -467,7 +503,7 @@ class Agent(
             return true
         }
         AgentStatus.set("ببعت لـ $to على الواتساب…")
-        val result = runCatching { com.myassistant.app.control.WhatsAppSender.send(toolContext, to, text) }.getOrElse { "Error: ${it.message}" }
+        val result = runCatching { com.myassistant.app.control.WhatsAppSender.send(toolContext, to, text) }.getOrElse { "Error: ${it.message ?: it.javaClass.simpleName}" }
         val answer = when {
             result.startsWith("Sent") -> "بعتّ لـ $to: «$text»"
             result.startsWith("Several contacts") ->

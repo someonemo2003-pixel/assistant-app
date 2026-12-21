@@ -20,6 +20,14 @@ import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.ToolRegistry
+import com.myassistant.app.agent.TaskTrace
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -58,6 +66,7 @@ class ModuleHost(
     private val http = OkHttpClient.Builder().connectTimeout(15, TimeUnit.SECONDS).readTimeout(25, TimeUnit.SECONDS).build()
 
     class Loaded(val manifest: ModuleManifest, val source: String) {
+        val commands by lazy { manifest.commands.map { c -> c to c.phrases.map(::normalize).filter(String::isNotBlank) } }
         @Volatile private var compiled: ModuleScript? = null
         fun script(bridge: ModuleScript.Bridge): ModuleScript =
             compiled ?: synchronized(this) { compiled ?: ModuleScript(manifest.id, source, bridge).also { compiled = it } }
@@ -85,6 +94,7 @@ class ModuleHost(
     /** Reads every installed module from disk and (re)registers the enabled ones' tools. */
     @Synchronized
     fun reload() {
+        val previous = loaded.mapValues { it.value.manifest.version }
         loaded.clear(); errors.clear()
         val infos = mutableListOf<Info>()
         dir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.forEach { d ->
@@ -109,10 +119,12 @@ class ModuleHost(
         tools.setExtra(
             loaded.values.flatMap { l -> l.manifest.tools.filter { it.name !in core }.map { ModuleTool(l, it) } }.distinctBy { it.name },
         )
+        loaded.values.filter { previous[it.manifest.id] != it.manifest.version }.forEach { refresh(it.manifest.id) }
     }
 
     /** Extra lines for Nova's instructions from enabled modules. */
-    fun promptLines(): String = loaded.values.mapNotNull { l ->
+    fun promptLines(selected: Set<String>? = null): String = loaded.values.mapNotNull { l ->
+        if (selected != null && l.manifest.tools.none { it.name in selected }) return@mapNotNull null
         l.manifest.prompt.takeIf { it.isNotBlank() }?.let { "- [${l.manifest.name}] $it" }
     }.joinToString("\n")
 
@@ -124,8 +136,8 @@ class ModuleHost(
     fun matchCommand(text: String): CommandHit? {
         val t = normalize(text)
         if (t.isBlank()) return null
-        for (l in loaded.values) for (c in l.manifest.commands) {
-            if (c.phrases.any { p -> val n = normalize(p); n.isNotBlank() && (t == n || (t.contains(n) && t.length <= n.length + 10)) }) {
+        for (l in loaded.values) for ((c, phrases) in l.commands) {
+            if (phrases.any { n -> t == n || (t.contains(n) && t.length <= n.length + 10) }) {
                 val def = l.manifest.tools.firstOrNull { it.name == c.tool } ?: continue
                 if (def.confirm) continue // anything that needs an OK goes through the big brain
                 return CommandHit(l, def, c.args)
@@ -159,10 +171,24 @@ class ModuleHost(
         runCatching { l.script(bridge).invoke(fn) }.getOrNull()?.takeIf { it.isNotBlank() && !it.startsWith("Error") }
     }
 
-    suspend fun runTool(l: Loaded, def: ModuleManifest.ToolDef, args: JSONObject): String = withContext(Dispatchers.IO) {
-        runCatching { l.script(bridge).invoke(def.function, args.toString()) }
-            .getOrElse { "Error: ${it.message}" }
-            .ifBlank { "Done." }
+    private val trace = ThreadLocal<TaskTrace?>()
+    private val takingPicks = Mutex()
+
+    suspend fun runTool(l: Loaded, def: ModuleManifest.ToolDef, args: JSONObject): String = withContext(
+        Dispatchers.IO + trace.asContextElement(kotlin.coroutines.coroutineContext[TaskTrace]),
+    ) {
+        fun invoke() = l.script(bridge).invoke(def.function, args.toString())
+        val result = runCatching {
+            if (def.name == "watch_suggestions") takingPicks.withLock { invoke() } else invoke()
+        }
+            .getOrElse {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                "Error: ${it.message ?: it.javaClass.simpleName}"
+            }
+        if (def.name == "watch_suggestions" && (result.isBlank() || result == "null" || result.startsWith("Error"))) {
+            refresh(l.manifest.id)
+            "لسه بجهّزلك اختيارات، اسألني تاني كمان شوية."
+        } else result.ifBlank { "Done." }
     }
 
     inner class ModuleTool(private val l: Loaded, private val def: ModuleManifest.ToolDef) : Tool {
@@ -202,6 +228,7 @@ class ModuleHost(
             BINDINGS[b]?.second?.invoke(context, json); return
         }
         modulePrefs(id).edit { putString("setting:$key", json) }
+        refresh(id)
     }
 
     // ---------- events ----------
@@ -226,8 +253,40 @@ class ModuleHost(
 
     // ---------- scheduled jobs ----------
 
-    /** Runs the jobs that are due (called every ~15 minutes in the background). */
-    suspend fun tick() {
+    // A refresh may queue one follow-up when taste changes during an in-flight search.
+    // Never lock the foreground reader behind the scheduled/network writer.
+    private val jobs = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val jobLocks = ConcurrentHashMap<String, Mutex>()
+    private val queued = ConcurrentHashMap.newKeySet<String>()
+    private val inJob = ThreadLocal<Boolean>()
+
+    fun onOpen() = loaded.keys.forEach { refresh(it) }
+
+    private fun refresh(id: String) {
+        if (loaded[id]?.manifest?.refresh == null || inJob.get() == true || !queued.add(id)) return
+        jobs.launch {
+            jobLocks.computeIfAbsent(id) { Mutex() }.withLock {
+                queued.remove(id)
+                val l = loaded[id] ?: return@withLock
+                runJob(l, l.manifest.refresh ?: return@withLock)
+            }
+        }
+    }
+
+    private fun runJob(l: Loaded, function: String) {
+        if (loaded[l.manifest.id] !== l) return
+        inJob.set(true)
+        try {
+            runCatching { l.script(bridge).invoke(function, timeoutMs = ModuleScript.JOB_TIMEOUT_MS) }
+                .onFailure { Log.w("Modules", "${l.manifest.id}.$function: ${it.javaClass.simpleName}") }
+                .reportTo(context, "قطعة ${l.manifest.id}: $function فشلت")
+        } finally {
+            inJob.remove()
+        }
+    }
+
+    /** Different modules can make progress independently. A module's jobs and refreshes share a lock. */
+    suspend fun tick() = coroutineScope {
         val now = System.currentTimeMillis()
         for (l in loaded.values) for (s in l.manifest.schedules) {
             val key = "last_${l.manifest.id}_${s.function}"
@@ -245,10 +304,13 @@ class ModuleHost(
                 else -> false
             }
             if (!due) continue
-            prefs.edit { putLong(key, now) }
-            withContext(Dispatchers.IO) { runCatching { l.script(bridge).invoke(s.function) } }
-                .onFailure { Log.w("Modules", "${l.manifest.id}.${s.function}: ${it.message}") }
-                .reportTo(context, "قطعة ${l.manifest.id}: ${s.function} فشلت")
+            launch(Dispatchers.IO) {
+                jobLocks.computeIfAbsent(l.manifest.id) { Mutex() }.withLock {
+                    if (prefs.getLong(key, 0) != last || loaded[l.manifest.id] !== l) return@withLock
+                    prefs.edit { putLong(key, now) }
+                    runJob(l, s.function)
+                }
+            }
         }
     }
 
@@ -261,8 +323,9 @@ class ModuleHost(
     private fun answer(id: String, name: String, a: JSONObject): String {
         val m = loaded[id]?.manifest ?: return "{\"error\":\"module not loaded\"}"
         return when (name) {
+            "refresh" -> { refresh(id); "true" }
             "log" -> { Log.d("Module/$id", a.optString("text").take(500)); "{}" }
-            "http" -> if (!m.may("net")) deny("the internet") else httpCall(a)
+            "http" -> if (!m.may("net")) deny("the internet") else httpCall(id, a)
             "ai" -> if (!m.may("ai")) deny("the AI") else ModuleScript.quote(ask(a.optString("prompt"), a.optJSONObject("opts")))
             "tool" -> {
                 val tool = a.optString("name")
@@ -274,7 +337,12 @@ class ModuleHost(
                         deny("$tool here (it needs the user's OK; ask Nova to do it instead)")
                     t.permissions.any { ContextCompat.checkSelfPermission(context, it) != PackageManager.PERMISSION_GRANTED } ->
                         "{\"error\":" + ModuleScript.quote("Nova doesn't have the Android permission for $tool yet.") + "}"
-                    else -> ModuleScript.quote(runBlocking { withTimeout(30_000) { t.execute(a.optJSONObject("args") ?: JSONObject(), toolContext) } })
+                    else -> ModuleScript.quote(runBlocking(trace.get() ?: kotlin.coroutines.EmptyCoroutineContext) {
+                        withTimeout(ModuleScript.budget(30_000)) {
+                            val args = a.optJSONObject("args") ?: JSONObject()
+                            trace.get()?.tool(tool) { t.execute(args, toolContext) } ?: t.execute(args, toolContext)
+                        }
+                    })
                 }
             }
             "storage.get" -> if (!m.may("storage")) deny("storage")
@@ -286,7 +354,7 @@ class ModuleHost(
                 p.apply(); "true"
             }
             "memory" -> if (!m.may("memory")) deny("memory") else {
-                val items = runBlocking { withTimeoutOrNull(15_000) { toolContext.recall.memories(a.optString("query"), a.optInt("limit", 8).coerceIn(1, 20)) } }.orEmpty()
+                val items = runBlocking { withTimeoutOrNull(ModuleScript.budget(15_000)) { toolContext.recall.memories(a.optString("query"), a.optInt("limit", 8).coerceIn(1, 20)) } }.orEmpty()
                 JSONArray(items.map { it.text }).toString()
             }
             "notify" -> if (!m.may("notify")) deny("notifications") else { notify(m, a.optString("title"), a.optString("text"), a.optJSONObject("opts")); "true" }
@@ -299,7 +367,7 @@ class ModuleHost(
                 com.myassistant.app.control.AutoReply.send(
                     context, a.optString("chat"), a.optString("text"), a.optBoolean("group"), a.optString("app", "whatsapp"),
                     a.optString("key").ifBlank { null },
-                    inApp = { chat, msg -> runBlocking { withTimeout(40_000) { com.myassistant.app.control.WhatsAppSender.send(toolContext, chat, msg) } } },
+                    inApp = { chat, msg -> runBlocking { withTimeout(ModuleScript.budget(40_000)) { com.myassistant.app.control.WhatsAppSender.send(toolContext, chat, msg) } } },
                     delaySeconds = a.optInt("delay", 0),
                 ),
             )
@@ -336,7 +404,7 @@ class ModuleHost(
             "block.sites" -> if (!m.may("block")) deny("the block list") else
                 JSONArray(com.myassistant.app.admin.DeviceOwner.blockedSites(context)).toString()
             // Modules run on background threads, but one long wait holds one of the 4 event threads: longer waits go in steps.
-            "sleep" -> { Thread.sleep(a.optLong("ms", 0).coerceIn(0, MAX_SLEEP_MS)); "true" }
+            "sleep" -> { Thread.sleep(ModuleScript.budget(a.optLong("ms", 0).coerceIn(0, MAX_SLEEP_MS))); "true" }
             "reply.answered" -> if (!m.may("reply")) deny("replying") else {
                 // Did the user answer this chat themselves since [since]? (a message from them, or they opened the chat)
                 val chat = com.myassistant.app.control.AutoReply.norm(a.optString("chat"))
@@ -353,7 +421,7 @@ class ModuleHost(
                 com.myassistant.app.control.BrowserBridge.tabsJson(a.optString("profile").ifBlank { null }).toString()
             "browser.run" -> if (!m.may("browser")) deny("the browser") else com.myassistant.app.control.BrowserBridge.command(
                 a.optString("profile").ifBlank { null }, a.optString("cmd"), a.optJSONObject("args") ?: JSONObject(),
-                a.optLong("timeout", 20_000).coerceIn(2_000, 45_000),
+                ModuleScript.budget(a.optLong("timeout", 20_000).coerceIn(2_000, 45_000)),
             ).toString()
             "browser.visits" -> if (!m.may("browser")) deny("the browser") else com.myassistant.app.control.BrowserBridge
                 .visitsJson(a.optString("query").ifBlank { null }, a.optInt("hours", 24), a.optInt("limit", 50)).toString()
@@ -401,7 +469,7 @@ class ModuleHost(
         }
     }
 
-    private fun httpCall(a: JSONObject): String {
+    private fun httpCall(id: String, a: JSONObject): String {
         val url = a.optString("url")
         if (!url.startsWith("https://")) return "{\"error\":\"only https addresses\"}"
         val b = Request.Builder().url(url)
@@ -409,7 +477,14 @@ class ModuleHost(
         if (a.optString("method") == "POST") {
             b.post(a.optString("body").toRequestBody((a.optJSONObject("headers")?.optString("Content-Type") ?: "application/json").toMediaTypeOrNull()))
         }
-        http.newCall(b.build()).execute().use { r ->
+        val call = http.newCall(b.build())
+        val cap = when {
+            id == "watch" && inJob.get() == true -> 7_000L
+            id == "rates" -> 7_000L
+            else -> 30_000L
+        }
+        call.timeout().timeout(ModuleScript.budget(cap), TimeUnit.MILLISECONDS)
+        call.execute().use { r ->
             val body = r.body?.byteStream()?.use { s -> s.readNBytesCompat(1_000_000) }?.toString(Charsets.UTF_8).orEmpty()
             return JSONObject().put("status", r.code).put("body", body).toString()
         }
@@ -426,13 +501,13 @@ class ModuleHost(
         return out.toByteArray()
     }
 
-    private fun ask(prompt: String, opts: JSONObject?): String = runBlocking {
+    private fun ask(prompt: String, opts: JSONObject?): String = runBlocking(trace.get() ?: kotlin.coroutines.EmptyCoroutineContext) {
         val fast = opts?.optBoolean("fast") == true
         // A module may name the model to use (e.g. its settings page lets the user pick one); unknown → normal choice.
         val chosen = opts?.optString("model").orEmpty().takeIf { it.isNotBlank() && it != "auto" && it in router.ids() }
         val preferred = chosen ?: (if (fast) settings.effectiveAction() else settings.effectiveChat()).ifEmpty { null }
         val then = listOfNotNull(settings.effectiveAction().ifEmpty { null }, "groq", "gemini").filter { it != preferred }
-        withTimeout(60_000) {
+        withTimeout(ModuleScript.budget(opts?.optLong("timeoutMs", 60_000)?.coerceIn(1_000, 60_000) ?: 60_000)) {
             router.complete(
                 opts?.optString("system").orEmpty().ifBlank { "You are Nova, a helpful assistant. Answer briefly." },
                 listOf(ChatMessage(role = Role.USER, text = prompt.take(20_000))), emptyList(), preferred, then,

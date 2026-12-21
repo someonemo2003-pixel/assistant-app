@@ -82,10 +82,9 @@ class AppGraph(context: Context) {
     val providers = ProviderStore(context, secrets)
 
     init {
-        // New recommended defaults (Kimi for chat, Groq for phone actions) — applied once on existing installs.
+        // Migrate the provider catalog without overwriting a saved chat choice.
         runCatching {
-            providers.applyDefaultsOnce()?.let { (chat, action) ->
-                chat?.let { settings.setChatBrain(it) }
+            providers.applyDefaultsOnce()?.let { (_, action) ->
                 action?.let { settings.setActionBrain(it) }
             }
         }
@@ -203,12 +202,18 @@ class AppGraph(context: Context) {
         if (phoneJobs) runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
         runCatching { modules.reload() }
         runCatching { com.myassistant.app.modules.ModuleUpdater.schedule(appContext) }
-        appScope.launch { runCatching { moduleUpdater.check() } }
+        appScope.launch {
+            runCatching { moduleUpdater.check() }
+            dispatcher.warm(tools.everything)
+        }
         if (phoneJobs) runCatching { com.myassistant.app.proactive.Proactive.schedule(appContext) }
         runCatching { com.myassistant.app.update.Updater.schedule(appContext) }
         if (phoneJobs) runCatching { com.myassistant.app.health.Health.schedule(appContext) }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.myassistant.app.reminders.ReminderScheduler.rescheduleAll(appContext) }
+        }
+        appScope.launch {
+            meaning.state.collect { if (meaning.isReady) dispatcher.warm(tools.everything) }
         }
         appScope.launch {
             meaning.warmUp()

@@ -5,6 +5,10 @@ import androidx.core.content.edit
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.security.SecretStore
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -212,7 +216,10 @@ class AllProvidersFailedException(errors: List<String>) :
     Exception("كل المزوّدين فشلوا:\n" + errors.joinToString("\n"))
 
 /** Tries each provider in order; if one fails (limit reached, offline, error) moves to the next. */
-class ProviderRouter(private val providers: () -> List<Pair<String, LlmProvider>>) {
+class ProviderRouter(
+    private val firstTokenMs: Long = 8_000,
+    private val providers: () -> List<Pair<String, LlmProvider>>,
+) {
 
     /** A reply that is gibberish: fake [[tool]] tags written as text, or Chinese/Japanese mixed in. */
     internal fun looksBroken(text: String): Boolean {
@@ -247,18 +254,45 @@ class ProviderRouter(private val providers: () -> List<Pair<String, LlmProvider>
         if (list.isEmpty()) throw NoProvidersException()
         val errors = mutableListOf<String>()
         var failed: String? = null
+        val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
+        trace?.nextStep()
         for (p in list) {
+            val attempt = ModelAttempt(if (kotlin.coroutines.coroutineContext[StreamNowKey] != null) trace else null)
+            var failure: String? = null
             try {
                 onAttempt(p.name, failed)
-                val reply = p.complete(system, history, tools)
+                // One deadline spans streaming and any compatibility retry. Once the model
+                // starts producing content, the existing whole-call limit allows a long answer.
+                val reply = coroutineScope {
+                    val response = async(Dispatchers.IO + attempt) {
+                        p.complete(system, history, tools).also {
+                            if (it.text.isBlank() && it.toolCalls.isEmpty()) throw ProviderException("رد فارغ")
+                            attempt.token()
+                        }
+                    }
+                    if (withTimeoutOrNull(firstTokenMs) { attempt.started.await() } == null) {
+                        failure = "first_token_timeout"
+                        response.cancel()
+                        throw ProviderException("المزوّد اتأخر في بداية الرد")
+                    }
+                    response.await()
+                }
                 // Some free models break down and write fake tool tags or other languages: try the next one.
                 if (reply.toolCalls.isEmpty() && looksBroken(reply.text)) throw ProviderException("رد مكسور")
                 return reply.copy(providerName = p.name)
             } catch (e: CancellationException) {
+                failure = "cancelled"
                 throw e
             } catch (e: Exception) {
-                errors += "• ${p.name}: ${e.message}"
+                if (failure == null) failure = Regex("HTTP [0-9]{3}").find(e.message.orEmpty())?.value ?: when {
+                    e.message == "رد مكسور" -> "broken_reply"
+                    e.message?.contains("فارغ") == true -> "empty_reply"
+                    else -> e.javaClass.simpleName
+                }
+                errors += "• ${p.name}: ${e.message ?: e.javaClass.simpleName}"
                 failed = p.name
+            } finally {
+                trace?.attempt(p.name, system.length, tools.size, attempt.firstByte, attempt.firstToken, attempt.elapsed(), failure)
             }
         }
         throw AllProvidersFailedException(errors)

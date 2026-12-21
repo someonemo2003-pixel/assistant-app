@@ -7,6 +7,8 @@ import com.myassistant.app.semantic.MeaningModel
 import com.myassistant.app.semantic.Vectors
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.ai.ToolSpec
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -40,33 +42,34 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
         ),
         Kind.CHAT to listOf("صباح الخير", "عامل ايه", "شكرا", "احكيلي نكتة", "أنا زهقان", "تمام كده"),
     )
-    private var exampleVectors: Map<Kind, List<FloatArray>>? = null
-    private val vecLock = Mutex()
+    private val vectors = DispatchVectors(java.io.File(context.cacheDir, "dispatcher-gemma-v1"))
+    private val warming = Mutex()
 
-    suspend fun classify(text: String): Kind {
-        meaningKind(text)?.let { return it }
-        return when {
-            Smarts.isWebRequest(text) -> Kind.WEB
-            Smarts.isHardQuestion(text) -> Kind.HARD
-            phoneWords.containsMatchIn(text) -> Kind.PHONE
-            text.trim().length < 25 -> Kind.CHAT
-            else -> Kind.HARD
+    private fun toolKey(tool: Tool) = DispatchVectors.key(tool.name, "${tool.title}. ${tool.description}", EmbedKind.DOCUMENT)
+    private fun exampleKey(text: String) = DispatchVectors.key("example", text, EmbedKind.SIMILARITY)
+
+    suspend fun warm(all: List<Tool>) = withContext(Dispatchers.IO) {
+        val m = meaning?.takeIf { it.isReady } ?: return@withContext
+        warming.withLock {
+            for (text in examples.values.flatten()) {
+                vectors.warm(exampleKey(text)) { m.embed(text, EmbedKind.SIMILARITY) }
+            }
+            for (tool in all) {
+                vectors.warm(toolKey(tool)) { m.embed("${tool.title}. ${tool.description}", EmbedKind.DOCUMENT) }
+            }
         }
     }
 
-    private val phoneWords = Regex(
-        "افتح|شغل|شغّل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|فكّرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رسالة|رسايل|اشعار|إشعار|" +
-            "open|call|send|alarm|remind|wifi|volume",
-        RegexOption.IGNORE_CASE,
-    )
+    suspend fun classify(text: String): Kind {
+        val rules = byWords(text)
+        if (rules != Kind.CHAT || simpleTools(text) != null) return rules
+        return meaningKind(text)?.takeUnless { it == Kind.HARD } ?: rules
+    }
 
     private suspend fun meaningKind(text: String): Kind? {
         val m = meaning?.takeIf { it.isReady } ?: return null
+        val ex = examples.mapValues { (_, list) -> list.map { vectors.get(exampleKey(it)) ?: return null } }
         val q = m.embed(text, EmbedKind.SIMILARITY) ?: return null
-        val ex = vecLock.withLock {
-            exampleVectors ?: examples.mapValues { (_, list) -> list.mapNotNull { m.embed(it, EmbedKind.SIMILARITY) } }
-                .also { exampleVectors = it }
-        }
         val scored = ex.mapValues { (_, vs) -> vs.maxOfOrNull { Vectors.dot(q, it) } ?: 0f }
         val best = scored.maxByOrNull { it.value } ?: return null
         return if (best.value >= 0.45f) best.key else null
@@ -79,17 +82,18 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
      * failing on this kind of request moves to the back.
      */
     fun order(kind: Kind, chatBrain: String, actionBrain: String, available: List<String>): List<String> {
-        val base = when (kind) {
-            Kind.PHONE -> listOf(actionBrain, "groq", "gemini", chatBrain)
-            Kind.WEB -> listOf(actionBrain, "gemini", "groq", chatBrain)
-            Kind.HARD -> listOf("nvidia-kimi", chatBrain, "gemini", "nvidia-nemotron")
-            Kind.CHAT -> listOf(chatBrain, "groq", "gemini")
-        }.filter { it.isNotBlank() && it in available }.distinct()
-        val (good, bad) = (base + available.filterNot { it in base }).partition { failureRate(kind, it) < 0.5f }
-        return good + bad
+        val base = preferred(kind, chatBrain, actionBrain, available) { prefs.getFloat("startup_$it", Float.MAX_VALUE) }
+        val (good, bad) = base.partition { failureRate(kind, it) < 0.5f }
+        val order = good + bad
+        return if (kind == Kind.CHAT && chatBrain in available) listOf(chatBrain) + (order - chatBrain) else order
     }
 
-    fun record(kind: Kind, provider: String, ok: Boolean) {
+    fun record(kind: Kind, provider: String, ok: Boolean, firstTokenMs: Long? = null) {
+        if (ok && firstTokenMs != null) {
+            val key = "startup_$provider"
+            val previous = prefs.getFloat(key, firstTokenMs.toFloat())
+            prefs.edit { putFloat(key, previous * 0.75f + firstTokenMs * 0.25f) }
+        }
         val k = "${kind.name}|$provider"
         // Recent results count more: scores decay so a model can win its place back.
         val tries = prefs.getFloat("t_$k", 0f) * 0.9f + 1f
@@ -105,8 +109,6 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
 
     // ---------- 3) which tools ----------
 
-    private val toolVectors = HashMap<String, FloatArray>()
-
     /**
      * Only the tools related to this request (plus a core set and any used earlier in the chat); null = send all
      * (when the meaning model isn't ready). The model can always ask for more with find_tools.
@@ -114,19 +116,59 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
     suspend fun pickTools(text: String, kind: Kind, all: List<Tool>, alwaysInclude: Set<String>): List<ToolSpec>? {
         val m = meaning?.takeIf { it.isReady } ?: return null
         if (all.size <= MAX_TOOLS) return null
+        // During cold warm-up keep all capabilities available instead of embedding the corpus inline.
+        val candidates = all.map { it to (vectors.get(toolKey(it)) ?: return null) }
         val q = m.embed(text, EmbedKind.QUERY) ?: return null
-        val scored = all.map { t ->
-            val key = t.name + "|" + t.description.hashCode()
-            val v = vecLock.withLock { toolVectors[key] } ?: m.embed("${t.title}. ${t.description}", EmbedKind.DOCUMENT)
-                ?.also { vecLock.withLock { toolVectors[key] = it } }
-            t to (v?.let { Vectors.dot(q, it) } ?: 0f)
-        }
+        val scored = candidates.map { (tool, v) -> tool to Vectors.dot(q, v) }
         val wanted = CORE + alwaysInclude + KIND_TOOLS[kind].orEmpty()
         val top = scored.sortedByDescending { it.second }.take(MAX_TOOLS).map { it.first.name }.toSet()
         return all.filter { it.name in top || it.name in wanted }.map { ToolSpec(it.name, it.description, it.parameters) }
     }
 
     companion object {
+        private val phoneWords = Regex(
+            "افتح|شغل|شغّل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|فكّرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رسالة|رسايل|اشعار|إشعار|" +
+                "open|call|send|alarm|remind|wifi|volume",
+            RegexOption.IGNORE_CASE,
+        )
+
+        internal fun byWords(text: String): Kind = when {
+            Smarts.isWebRequest(text) -> Kind.WEB
+            Smarts.isHardQuestion(text) -> Kind.HARD
+            phoneWords.containsMatchIn(text) -> Kind.PHONE
+            else -> Kind.CHAT
+        }
+
+        // Only narrow self-contained requests. Follow-ups, attachments and routines keep full context.
+        private val smallTalk = Regex(
+            "(?:ممكن )?(?:يا نوفا )?(?:تقولي )?(?:صباح الخير|مساء الخير|عامل[ةه]? ايه|ازيك|شكرا|احكيلي نكت[ةه]|اهلا|سلام|hi|hello|thanks)(?: يا نوفا| النهارده)?",
+        )
+        private val reminder = Regex("""فكّ?رني (?:بكره|بكرة|النهارده|غدا|بعد بكره) (?:الساع[ةه] )?[\p{N}:]+(?: الصبح| بالليل| مساء| صباحا)?""")
+
+        internal fun simpleTools(text: String): Set<String>? {
+            val clean = text.trim().trimEnd('؟', '?', '!', '.', '،').trim().lowercase()
+                .replace('أ', 'ا').replace('إ', 'ا')
+            return when {
+                smallTalk.matches(clean) -> setOf("remember", "search_memory", "search_chats")
+                reminder.matches(clean) -> setOf("add_reminder", "list_reminders", "search_memory")
+                else -> null
+            }
+        }
+
+        internal fun preferred(
+            kind: Kind, chat: String, action: String, available: List<String>,
+            latency: (String) -> Float = { Float.MAX_VALUE },
+        ): List<String> {
+            val fast = listOf("groq", "gemini", "nvidia-nemotron").sortedBy(latency)
+            val first = when (kind) {
+                Kind.PHONE -> listOf(action) + fast + chat
+                Kind.WEB -> listOf(action, "gemini") + fast + chat
+                Kind.HARD -> listOf("nvidia-kimi", chat) + fast
+                Kind.CHAT -> listOf(chat) + fast
+            }
+            return (first + available).filter { it in available }.distinct()
+        }
+
         const val MAX_TOOLS = 22
         val CORE = setOf("remember", "search_memory", "search_chats", "web_search", "open_app", "change_setting", "app_settings", "make_file", "read_attachment", "tools_report", "tools_put_away")
         val KIND_TOOLS = mapOf(

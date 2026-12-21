@@ -36,7 +36,7 @@ object NovaFiles {
 }
 
 /**
- * Every task the big brain did: what was asked, which brains answered, the tools it used (and which failed), how long
+ * Every request handled by the agent: what was asked, which brains answered, the tools it used (and which failed), how long
  * it took, and how it ended. Kept on the phone (newest 500), for the diagnosis file.
  */
 object TaskLog {
@@ -51,10 +51,38 @@ object TaskLog {
         }
     }
 
+    /** Share timings without including chat text, arguments or response bodies. */
+    fun timings(ctx: Context): String = buildString {
+        appendLine("\nتوقيت آخر الطلبات بالمللي ثانية، الأحدث الأول")
+        val tasks = recent(ctx, 10)
+        for (i in tasks.length() - 1 downTo 0) {
+            val task = tasks.optJSONObject(i) ?: continue
+            val stages = task.optJSONObject("stages") ?: continue
+            val time = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(java.util.Date(task.optLong("at")))
+            appendLine("$time ${task.optString("kind")} ${task.optString("end")} total=${task.optLong("ms")} first=${task.optString("firstMs", "-")}")
+            appendLine(stages.keys().asSequence().joinToString(" ") { "$it=${stages.optLong(it)}" })
+            val models = task.optJSONArray("models") ?: JSONArray()
+            for (j in 0 until models.length()) {
+                val m = models.getJSONObject(j)
+                fun timeOf(key: String) = if (m.isNull(key)) "-" else m.getLong(key).toString()
+                appendLine("#${m.optInt("step")} ${m.optString("provider")} byte=${timeOf("firstByteMs")} token=${timeOf("firstTokenMs")}" +
+                    " total=${m.optLong("ms")} chars=${m.optInt("systemChars")} specs=${m.optInt("specs")} ${m.optString("failure", "ok")}")
+            }
+            val tools = task.optJSONArray("tools") ?: continue
+            for (j in 0 until tools.length()) {
+                val t = tools.getJSONObject(j)
+                appendLine("${t.optString("tool")}=${t.optLong("ms")} ${if (t.optBoolean("ok")) "ok" else "failed"}")
+            }
+        }
+    }
+
     fun recent(ctx: Context, n: Int): JSONArray {
         val f = file(ctx)
         if (!f.exists()) return JSONArray()
-        return JSONArray(f.readLines().takeLast(n).mapNotNull { runCatching { JSONObject(it) }.getOrNull() })
+        // A process interrupted mid-write can leave a partial row. Still return the last n valid entries.
+        val rows = f.readLines().asReversed().asSequence()
+            .mapNotNull { runCatching { JSONObject(it) }.getOrNull() }.take(n).toList()
+        return JSONArray(rows.asReversed())
     }
 }
 

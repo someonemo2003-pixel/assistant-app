@@ -78,7 +78,7 @@ class GeminiProvider(
             body.put("tools", JSONArray().put(JSONObject().put("functionDeclarations", decls)))
         }
 
-        val sink = streamSink()
+        val sink = modelSink()
         val res = if (sink != null) stream(body, sink) else Http.postJson("$base/models/$model:generateContent", headers, body)
         val candidates = res.optJSONArray("candidates")
         if (candidates == null || candidates.length() == 0) {
@@ -103,7 +103,7 @@ class GeminiProvider(
                     argsJson = (fc.optJSONObject("args") ?: JSONObject()).toString(),
                 )
             }
-            if (p.has("text")) text.append(p.optString("text"))
+            if (!p.isNull("text")) text.append(p.optString("text"))
         }
         return ChatMessage(
             role = Role.ASSISTANT,
@@ -115,6 +115,7 @@ class GeminiProvider(
 
     /** Same reply as generateContent, built from the streamed pieces (signatures kept), with the words shown as they come. */
     private suspend fun stream(body: JSONObject, sink: StreamSink): JSONObject {
+        val attempt = kotlin.coroutines.coroutineContext[ModelAttempt]
         val pump = TextPump(sink).also { it.reset() }
         val parts = mutableListOf<JSONObject>()
         var finish = ""
@@ -132,15 +133,17 @@ class GeminiProvider(
                 val ps = c.optJSONObject("content")?.optJSONArray("parts") ?: return@post
                 for (i in 0 until ps.length()) {
                     val p = ps.optJSONObject(i) ?: continue
-                    if (p.has("functionCall")) sawCall = true
+                    if (p.has("functionCall")) { sawCall = true; attempt?.token() }
+                    if (!p.isNull("text") && p.optString("text").isNotBlank())
+                        attempt?.token(!p.optBoolean("thought") && !sawCall)
                     val prev = parts.lastOrNull()
-                    val mergeable = p.has("text") && !p.has("functionCall") && prev != null && prev.has("text") && !prev.has("functionCall") &&
+                    val mergeable = !p.isNull("text") && !p.has("functionCall") && prev != null && prev.has("text") && !prev.has("functionCall") &&
                         prev.optBoolean("thought") == p.optBoolean("thought")
                     if (mergeable) {
                         prev.put("text", prev.optString("text") + p.optString("text"))
                         p.optString("thoughtSignature").takeIf { it.isNotBlank() }?.let { prev.put("thoughtSignature", it) }
                     } else parts += JSONObject(p.toString())
-                    if (p.has("text") && !p.optBoolean("thought") && !sawCall) pump.add(p.optString("text"))
+                    if (!p.isNull("text") && !p.optBoolean("thought") && !sawCall) pump.add(p.optString("text"))
                 }
             }
         } catch (e: Exception) {
@@ -148,6 +151,7 @@ class GeminiProvider(
             pump.reset()
             return Http.postJson("$base/models/$model:generateContent", headers, body)
         }
+        if (!got && feedback == null) return Http.postJson("$base/models/$model:generateContent", headers, body)
         pump.flush()
         if (parts.isEmpty()) return JSONObject().apply { feedback?.let { put("promptFeedback", it) } }
         val content = JSONObject().put("role", "model").put("parts", JSONArray().apply { parts.forEach { put(it) } })
