@@ -73,6 +73,11 @@ class SpeedTest {
         assertEquals(Kind.CHAT, Dispatcher.byWords(greeting))
         assertEquals(Kind.PHONE, Dispatcher.byWords("فكرني بكرة الساعة 5"))
         assertEquals(Kind.HARD, Dispatcher.byWords("اشرحلي النسبية ببساطة"))
+        for (t in listOf("رد عليه وقوله تمام", "رد على أحمد وقوله جاي", "انهي المكالمة", "إتصل بماما", "امسح التذكير بتاع بكرة", "الغي المنبه", "صحّيني بدري",
+            "ابعت إيميل لـ sara@example.com وقولها الاجتماع اتأجل"))
+            assertEquals(t, Kind.PHONE, Dispatcher.byWords(t))
+        for (t in listOf("رد عليا يا نوفا", "رد على سؤالي", "شكل الغيوم حلو"))
+            assertEquals(t, Kind.CHAT, Dispatcher.byWords(t))
         assertTrue("add_reminder" in Dispatcher.simpleTools("فكرني بكرة الساعة 5").orEmpty())
         assertNull(Dispatcher.simpleTools("فكرني بكرة الساعة 5 وافتح واتساب"))
         val ids = listOf("nvidia-kimi", "groq", "gemini")

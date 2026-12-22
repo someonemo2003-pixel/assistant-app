@@ -8,6 +8,7 @@ import com.myassistant.app.semantic.Vectors
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.ai.ToolSpec
 import com.myassistant.app.ai.ProviderHealth
+import com.myassistant.app.memory.ArabicText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -131,8 +132,11 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
     }
 
     companion object {
+        // Matched on ArabicText.fold: أ/إ → ا, ى → ي, ة → ه, no diacritics.
         private val phoneWords = Regex(
-            "افتح|شغل|شغّل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|فكّرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رسالة|رسايل|اشعار|إشعار|" +
+            "افتح|شغل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رساله|رسايل|اشعار|صحيني|امسح|" +
+                // "الغي" but not "الغيوم"; "رد عليه / على أحمد" but not "رد عليا" or "رد على سؤالي"
+                "الغي(?:ه|ها|هم|لي)?(?!\\p{L})|انهي ال|(?<!\\p{L})رد علي(?:ه|ها|هم| (?!(?:ال)?(?:سؤال|اسئل))\\p{L}+)(?!\\p{L})|" +
                 "open|call|send|alarm|remind|wifi|volume",
             RegexOption.IGNORE_CASE,
         )
@@ -140,7 +144,7 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
         internal fun byWords(text: String): Kind = when {
             Smarts.isWebRequest(text) -> Kind.WEB
             Smarts.isHardQuestion(text) -> Kind.HARD
-            phoneWords.containsMatchIn(text) -> Kind.PHONE
+            phoneWords.containsMatchIn(ArabicText.fold(text)) -> Kind.PHONE
             else -> Kind.CHAT
         }
 
