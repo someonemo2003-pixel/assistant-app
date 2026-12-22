@@ -84,6 +84,7 @@ object Focus {
 
     fun remove(ctx: Context, nameOrId: String): String {
         val q = nameOrId.trim()
+        if (q.isEmpty()) return "Error: قولّي اسم قاعدة التركيز اللي عايز تلغيها."
         val before = rules(ctx)
         val after = before.filterNot { it.name.contains(q, true) || it.id.toString() == q || it.labels.any { l -> l.equals(q, true) } }
         if (after.size == before.size) return "مش لاقي قاعدة اسمها \"$q\""

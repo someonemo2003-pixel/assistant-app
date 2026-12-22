@@ -76,6 +76,7 @@ object DeviceOwner {
     fun findInstalled(ctx: Context, query: String): Pair<String, String>? {
         val pm = ctx.packageManager
         val q = query.trim()
+        if (q.isEmpty()) return null
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }.distinctBy { it.second }
         return apps.firstOrNull { it.second.equals(q, true) }
@@ -275,6 +276,7 @@ object DeviceOwner {
 
     /** Adds an app to the block list and removes it now if it's installed. Returns what happened. */
     fun block(ctx: Context, nameOrPkg: String, pkgHint: String? = null): String {
+        if (nameOrPkg.isBlank()) return "Error: قولّي اسم البرنامج اللي عايز تمنعه."
         val found = findInstalled(ctx, pkgHint ?: nameOrPkg) ?: knownPkg(nameOrPkg)?.let { findInstalled(ctx, it) }
         val pkg = pkgHint?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
         if (pkg == ctx.packageName) return "مينفعش أمنع نفسي "

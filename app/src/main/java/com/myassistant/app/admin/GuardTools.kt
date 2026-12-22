@@ -9,6 +9,7 @@ import org.json.JSONObject
 class BlockAppTool : Tool {
     override val name = "block_app"
     override val title = "منع برنامج"
+    override val requiresConfirmation = true
     override val description =
         "Block an app on this phone for good (removes it now if installed, covers its install button in the store, removes it " +
             "again if it gets installed). Blocking is permanent: there is no unblock and no allowing it for a while, not even for an hour — if they ask, say so kindly in one line and never look for another way. Give the app name as the user said it, and its Android package if you know it " +
@@ -16,9 +17,13 @@ class BlockAppTool : Tool {
     override val parameters = Schema.obj(
         "app" to Schema.string("App name, e.g. TikTok"),
         "package" to Schema.string("Optional Android package name if known"),
+        required = listOf("app"),
     )
-    override suspend fun execute(args: JSONObject, ctx: ToolContext) =
-        DeviceOwner.block(ctx.app, args.str("app"), args.str("package").ifBlank { null })
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val app = args.str("app")
+        if (app.isBlank()) return "Error: قولّي اسم البرنامج اللي عايز تمنعه."
+        return DeviceOwner.block(ctx.app, app, args.str("package").ifBlank { null })
+    }
 }
 
 class ListBlockedTool : Tool {
