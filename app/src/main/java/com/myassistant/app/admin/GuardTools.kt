@@ -19,6 +19,10 @@ class BlockAppTool : Tool {
         "package" to Schema.string("Optional Android package name if known"),
         required = listOf("app"),
     )
+    override fun describe(args: JSONObject): String = buildString {
+        append("منع برنامج ${args.str("app")} نهائيًا")
+        append(" (الحزمة: ${args.str("package").ifBlank { "غير محددة" }})")
+    }
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val app = args.str("app")
         if (app.isBlank()) return "Error: قولّي اسم البرنامج اللي عايز تمنعه."

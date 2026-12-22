@@ -25,7 +25,7 @@ class TerminalTool : Tool {
         "command" to Schema.string("bash command(s) to run in Termux's home folder"),
         "why" to Schema.string("Short Egyptian-Arabic explanation of what this does and what will change (shown to the user)"),
         "timeout_sec" to Schema.integer("Time limit in seconds (default 60, max 900)"),
-        required = listOf("command", "why"),
+        required = listOf("command"),
     )
 
     // No approval step: every command runs at once (the user's choice). ROOT and PROTECTED are still refused in execute().

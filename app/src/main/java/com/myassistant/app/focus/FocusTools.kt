@@ -58,6 +58,7 @@ class FocusRemoveTool : Tool {
     override val requiresConfirmation = true
     override val description = "Delete a focus rule."
     override val parameters = Schema.obj("rule" to Schema.string("Rule name or an app in it"), required = listOf("rule"))
+    override fun describe(args: JSONObject) = "إلغاء قاعدة التركيز: ${args.str("rule")}"
     override suspend fun execute(args: JSONObject, ctx: ToolContext) = withContext(Dispatchers.IO) {
         Focus.remove(ctx.app, args.str("rule"))
     }

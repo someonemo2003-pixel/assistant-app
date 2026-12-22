@@ -78,7 +78,7 @@ class LogHabitTool : Tool {
         "amount" to Schema.number("How much"),
         "unit" to Schema.string("pages | minutes | hours | cups | …"),
         "note" to Schema.string("Optional, e.g. the subject studied"),
-        required = listOf("habit", "amount"),
+        required = listOf("habit"),
     )
     override val learnable = true
 

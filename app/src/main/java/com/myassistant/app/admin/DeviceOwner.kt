@@ -277,8 +277,18 @@ object DeviceOwner {
     /** Adds an app to the block list and removes it now if it's installed. Returns what happened. */
     fun block(ctx: Context, nameOrPkg: String, pkgHint: String? = null): String {
         if (nameOrPkg.isBlank()) return "Error: قولّي اسم البرنامج اللي عايز تمنعه."
-        val found = findInstalled(ctx, pkgHint ?: nameOrPkg) ?: knownPkg(nameOrPkg)?.let { findInstalled(ctx, it) }
-        val pkg = pkgHint?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
+        if (!pkgHint.isNullOrBlank()) {
+            val expected = knownPkg(nameOrPkg)
+                ?: findInstalled(ctx, nameOrPkg)?.takeIf {
+                    it.first.equals(nameOrPkg.trim(), true) || it.second.equals(nameOrPkg.trim(), true)
+                }?.second
+                ?: nameOrPkg.trim().takeIf { it.contains('.') && ' ' !in it }
+            if (expected == null || !expected.equals(pkgHint.trim(), true)) {
+                return "Error: الحزمة مش مطابقة لاسم البرنامج. راجع الاسم والحزمة قبل المنع."
+            }
+        }
+        val found = findInstalled(ctx, pkgHint?.trim() ?: nameOrPkg) ?: knownPkg(nameOrPkg)?.let { findInstalled(ctx, it) }
+        val pkg = pkgHint?.trim()?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
         if (pkg == ctx.packageName) return "مينفعش أمنع نفسي "
         if (pkg != null && pkg in NEVER_BLOCK) return "Edge Canary هو المتصفح الوحيد المسموح، مينفعش يتمنع"
         val name = found?.first ?: pkg?.let { KNOWN[it]?.first() } ?: nameOrPkg.trim()
