@@ -86,6 +86,15 @@ object DeviceOwner {
 
     private val KNOWN = AppLists.KNOWN
 
+    /** An unknown name is not proof that a supplied package is wrong. */
+    internal fun packageHintConflicts(name: String, hint: String, installed: List<Pair<String, String>>): Boolean {
+        val q = name.trim()
+        val exact = KNOWN.filterValues { names -> names.any { norm(it) == norm(q) } }.keys +
+            installed.filter { (label, pkg) -> label.equals(q, true) || pkg.equals(q, true) }.map { it.second }
+        val candidates = exact + listOfNotNull(q.takeIf { it.contains('.') && ' ' !in it })
+        return candidates.isNotEmpty() && candidates.none { it.equals(hint.trim(), true) }
+    }
+
     private val LIVE_NAMES = AppLists.LIVE_NAMES
 
     private val REELS_PKGS = AppLists.REELS_PKGS
@@ -278,12 +287,10 @@ object DeviceOwner {
     fun block(ctx: Context, nameOrPkg: String, pkgHint: String? = null): String {
         if (nameOrPkg.isBlank()) return "Error: قولّي اسم البرنامج اللي عايز تمنعه."
         if (!pkgHint.isNullOrBlank()) {
-            val expected = knownPkg(nameOrPkg)
-                ?: findInstalled(ctx, nameOrPkg)?.takeIf {
-                    it.first.equals(nameOrPkg.trim(), true) || it.second.equals(nameOrPkg.trim(), true)
-                }?.second
-                ?: nameOrPkg.trim().takeIf { it.contains('.') && ' ' !in it }
-            if (expected == null || !expected.equals(pkgHint.trim(), true)) {
+            val pm = ctx.packageManager
+            val installed = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }.distinctBy { it.second }
+            if (packageHintConflicts(nameOrPkg, pkgHint, installed)) {
                 return "Error: الحزمة مش مطابقة لاسم البرنامج. راجع الاسم والحزمة قبل المنع."
             }
         }
