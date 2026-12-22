@@ -6,6 +6,7 @@ import com.myassistant.app.core.Role
 import com.myassistant.app.core.ToolCall
 import com.myassistant.app.core.newId
 import com.myassistant.app.prayer.Prayer
+import com.myassistant.app.tools.RememberTool
 import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.ToolRegistry
 import com.myassistant.app.tools.has
@@ -135,7 +136,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             is LocalIntent.Prayed, is LocalIntent.Habit -> perform(intent)
             is LocalIntent.Remember -> run(
                 "remember", JSONObject().put("fact", intent.fact),
-                ok = { it == "Saved" },
+                ok = { RememberTool.isSaved(it) },
                 success = "حفظتها ✓",
                 failure = "معرفتش أحفظها.",
             )

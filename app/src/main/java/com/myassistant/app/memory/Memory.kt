@@ -47,6 +47,29 @@ interface MemoryStore {
     fun withVectors(): List<Pair<MemoryItem, ByteArray>> = emptyList()
 }
 
+/**
+ * Saves a fact the user asked to remember without piling up copies: a word-for-word repeat replaces the older copies, so it
+ * also counts as the newest. Returns the folder it is in, or null if it couldn't be saved (then the older copies stay).
+ */
+fun MemoryStore.addOnce(text: String, category: String = MemoryCategories.GENERAL): String? {
+    val copies = recent(100_000).filter { sameFact(it.text, text) }
+    // A folder the fact already had wins: the user may have picked it by hand.
+    val folder = copies.map { it.category }.firstOrNull { it != MemoryCategories.GENERAL } ?: MemoryCategories.normalize(category)
+    if (add(text, folder) <= 0) return null
+    copies.forEach { delete(it.id) }
+    return folder
+}
+
+private val spaces = Regex("\\s+")
+private fun plain(s: String) = s.trim().trimEnd('.', '!', '،', ' ').replace(spaces, " ")
+
+/** The same words, apart from spacing, a closing mark and Arabic spelling (أ/ا, ة/ه). English letters must match in case (codes). */
+internal fun sameFact(a: String, b: String): Boolean {
+    val x = plain(a)
+    val y = plain(b)
+    return ArabicText.fold(x) == ArabicText.fold(y) && x.filter { it in 'A'..'Z' || it in 'a'..'z' } == y.filter { it in 'A'..'Z' || it in 'a'..'z' }
+}
+
 class SqliteMemoryStore(context: Context) :
     SQLiteOpenHelper(context, "memory.db", null, 3), MemoryStore {
 
