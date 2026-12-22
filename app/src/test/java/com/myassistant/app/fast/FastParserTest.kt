@@ -172,6 +172,19 @@ class FastParserTest {
         assertEquals(LocalIntent.Habit("exercise", 20.0, "minutes"), p("اتمرنت تلت ساعة"))
     }
 
+    @Test fun decimalAmounts() {
+        assertEquals(LocalIntent.Habit("study", 90.0, "minutes"), p("ذاكرت 1.5 ساعة"))
+        assertEquals(LocalIntent.Habit("study", 90.0, "minutes"), p("ذاكرت ١٫٥ ساعة"))
+        assertEquals(LocalIntent.Habit("sleep", 6.5, "hours"), p("نمت 6.5 ساعة"))
+        assertEquals(LocalIntent.Habit("sleep", 7.25, "hours"), p("نمت 7,25 ساعات"))
+        assertEquals(LocalIntent.Habit("exercise", 2.5, "minutes"), p("جريت 2.5 دقيقة"))
+        assertEquals(Timer(5400), p("تايمر 1.5 ساعة"))
+        // an amount that can't be read is never logged as one whole unit
+        cloud("ذاكرت 1/2 ساعة", "نمت 6-7 ساعة", "ذاكرت 1.5.2 ساعة", "تايمر 1/2 ساعة")
+        // no amount at all still means one
+        assertEquals(LocalIntent.Habit("study", 60.0, "minutes"), p("ذاكرت فيزيا ساعة"))
+    }
+
     @Test fun lookalikesGoToCloud() {
         cloud(
             "عداد النور قرا 450", "وقف التايمر", "الغي تايمر 10",

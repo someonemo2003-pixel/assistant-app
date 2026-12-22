@@ -212,13 +212,20 @@ object FastParser {
 
     private class Span(val seconds: Int, val unit: Int, val next: Int)
 
-    /** One amount with its unit: "10 دقايق", "ساعتين", "نص ساعه", "ساعه". */
+    private val decimal = Regex("""(\d{1,4})[.,،٫](\d{1,2})""")
+
+    /** One amount with its unit: "10 دقايق", "1.5 ساعه", "ساعتين", "نص ساعه", "ساعه". */
     private fun amount(words: List<String>, i: Int): Span? {
         val w = words.getOrNull(i) ?: return null
         val oneUnit = words.getOrNull(i + 1)?.takeIf { it in singleUnits }?.let { unitSeconds(it)?.first }
         fractions[w]?.let { f -> return oneUnit?.let { Span(it * f / 60, it, i + 2) } }
         unitSeconds(w)?.let { (secs, dual) ->
             return if (dual) Span(secs, secs / 2, i + 1) else if (w in singleUnits) Span(secs, secs, i + 1) else null
+        }
+        decimal.matchEntire(w)?.let { m ->
+            val (secs, dual) = words.getOrNull(i + 1)?.let { unitSeconds(it) } ?: return null
+            val n = "${m.groupValues[1]}.${m.groupValues[2]}".toDouble()
+            return if (dual) null else Span(Math.round(n * secs).toInt(), secs, i + 2)
         }
         val (n, next) = number(words, i) ?: return null
         val (secs, dual) = words.getOrNull(next)?.let { unitSeconds(it) } ?: return null
@@ -380,7 +387,10 @@ object FastParser {
         if (words.any { it in askingWords }) return null // "ذاكرت كام ساعة؟" asks, it doesn't log
         fun minutes(): Double? {
             val said = tokens(t)
-            return said.indices.firstNotNullOfOrNull { durationAt(said, it) }?.let { it.seconds / 60.0 }
+            val at = said.indices.firstOrNull { durationAt(said, it) != null } ?: return null
+            // A quantity we couldn't read ("1/2 ساعه") must not turn into one whole unit.
+            if (said.getOrNull(at - 1)?.any { it.isDigit() } == true) return null
+            return durationAt(said, at)?.let { it.seconds / 60.0 }
         }
         return when (verb) {
             "قريت", "قرات", "خلصت" -> {
