@@ -88,8 +88,11 @@ internal object AppLists {
         "com.snapchat.android", "com.instagram.android", "com.instagram.lite", "com.instagram.barcelona",
     )
 
-    /** The rest of the owner's list (music, chess): on every phone too, so friends get an exact copy of his blocks. */
-    val DEFAULT_BLOCKED = listOf("com.anghami", "com.spotify.music", "com.spotify.lite", "com.chess", "org.lichess.mobileapp")
+    /** The rest of the owner's list (music): on every phone too, so friends get an exact copy of his blocks. */
+    val DEFAULT_BLOCKED = listOf("com.anghami", "com.spotify.music", "com.spotify.lite")
+
+    /** Taken off the block list at the owner's request (Amazon Shopping: 11 Dec 2026; Chess.com and Lichess: 22 Dec 2026). */
+    val UNBLOCKED = setOf("com.amazon.mShop.android.shopping", "com.chess", "org.lichess.mobileapp")
 
     val SITE_OF = mapOf(
         "com.facebook.katana" to listOf("facebook.com", "fb.com", "fb.watch"), "com.facebook.lite" to listOf("facebook.com", "fb.com"),

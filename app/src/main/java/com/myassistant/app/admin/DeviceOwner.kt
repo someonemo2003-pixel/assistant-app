@@ -349,8 +349,7 @@ object DeviceOwner {
     /** Never blocked, hidden or removed: Edge Canary is the only browser (a name like "Edge" used to catch it by mistake). */
     private val NEVER_BLOCK = setOf("com.microsoft.emmx.canary")
 
-    /** Taken off the block list at the owner's request (Amazon Shopping: 11 Dec 2026). */
-    private val UNBLOCKED = setOf("com.amazon.mShop.android.shopping")
+    private val UNBLOCKED = AppLists.UNBLOCKED
     private val UNBLOCKED_LOWER = UNBLOCKED.map { it.lowercase() }.toSet()
 
     fun enforce(ctx: Context) {

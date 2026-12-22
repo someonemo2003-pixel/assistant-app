@@ -285,7 +285,17 @@ async function closeEmptyTabs() {
  * Sites blocked on every phone that has Nova (the owner's own list, copied exactly to his friends' phones).
  * Add a line here and every phone gets it with the next extension update.
  */
-const FORCED_SITES = [{ word: 'chess' }];
+const FORCED_SITES = [];
+
+/** Sites the owner took off the list (22 Dec): earlier versions saved them in this profile, so they are removed once. */
+const UNBLOCKED_SITES = ['chess', 'chess.com', 'lichess.org'];
+
+async function dropUnblockedSites() {
+  const st = await chrome.storage.local.get(['sites', 'chessUnblocked']);
+  if (st.chessUnblocked) return;
+  const sites = (st.sites || []).filter(x => !UNBLOCKED_SITES.includes(x.domain || x.word));
+  await chrome.storage.local.set({ sites, chessUnblocked: true });
+}
 
 /** All of the user's own blocks as network rules: YouTube channels and whole websites (or any site with a word in its name). */
 async function rebuildDynamicRules() {
@@ -429,8 +439,8 @@ async function loop() {
   }
 }
 
-chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); rebuildDynamicRules().catch(e => logError('rules', e)); });
-chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); rebuildDynamicRules().catch(e => logError('rules', e)); });
+chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); dropUnblockedSites().then(rebuildDynamicRules).catch(e => logError('rules', e)); });
+chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); dropUnblockedSites().then(rebuildDynamicRules).catch(e => logError('rules', e)); });
 chrome.alarms.onAlarm.addListener(() => { loop(); closeEmptyTabs().catch(e => logError('alarm', e)); sendVisits(); });
 chrome.tabs.onUpdated.addListener((id, info, tab) => {
   if (info.status === 'complete' || info.title) reportSoon();
