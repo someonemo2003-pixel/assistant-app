@@ -41,6 +41,12 @@ interface MemoryStore {
     fun delete(id: Long)
     fun count(): Int
 
+    /** Saved facts that say the same as [text] word for word (see [sameFact]), newest first. */
+    fun copiesOf(text: String): List<MemoryItem> = recent(Int.MAX_VALUE).filter { sameFact(it.text, text) }
+
+    /** Runs [work] alone, never beside another such block. The phone's store also undoes all of it if it throws. */
+    fun <T> atomically(work: () -> T): T = synchronized(this) { work() }
+
     // Meaning fingerprints (optional; filled in by the on-device model).
     fun missingVectors(limit: Int = 500): List<MemoryItem> = emptyList()
     fun setVector(id: Long, vec: ByteArray) = Unit
@@ -51,24 +57,31 @@ interface MemoryStore {
  * Saves a fact the user asked to remember without piling up copies: a word-for-word repeat replaces the older copies, so it
  * also counts as the newest. Returns the folder it is in, or null if it couldn't be saved (then the older copies stay).
  */
-fun MemoryStore.addOnce(text: String, category: String = MemoryCategories.GENERAL): String? {
-    val copies = recent(100_000).filter { sameFact(it.text, text) }
-    // A folder the fact already had wins: the user may have picked it by hand.
-    val folder = copies.map { it.category }.firstOrNull { it != MemoryCategories.GENERAL } ?: MemoryCategories.normalize(category)
-    if (add(text, folder) <= 0) return null
-    copies.forEach { delete(it.id) }
-    return folder
+fun MemoryStore.addOnce(text: String, category: String = MemoryCategories.GENERAL): String? = try {
+    atomically {
+        val copies = copiesOf(text)
+        // A folder the fact already had wins: the user may have picked it by hand.
+        val folder = copies.map { it.category }.firstOrNull { it != MemoryCategories.GENERAL } ?: MemoryCategories.normalize(category)
+        if (add(text, folder) <= 0) {
+            null
+        } else {
+            copies.forEach { delete(it.id) }
+            folder
+        }
+    }
+} catch (_: RuntimeException) { // a database error: everything above was undone
+    null
 }
 
 private val spaces = Regex("\\s+")
-private fun plain(s: String) = s.trim().trimEnd('.', '!', '،', ' ').replace(spaces, " ")
 
-/** The same words, apart from spacing, a closing mark and Arabic spelling (أ/ا, ة/ه). English letters must match in case (codes). */
-internal fun sameFact(a: String, b: String): Boolean {
-    val x = plain(a)
-    val y = plain(b)
-    return ArabicText.fold(x) == ArabicText.fold(y) && x.filter { it in 'A'..'Z' || it in 'a'..'z' } == y.filter { it in 'A'..'Z' || it in 'a'..'z' }
+/** What makes two facts the same: the words, apart from spacing, a closing mark and Arabic spelling. English keeps its case (codes). */
+private fun factKey(s: String): String {
+    val plain = s.trim().trimEnd('.', '!', '،', ' ').replace(spaces, " ")
+    return ArabicText.fold(plain) + "\n" + plain.filter { it in 'A'..'Z' || it in 'a'..'z' }
 }
+
+internal fun sameFact(a: String, b: String): Boolean = factKey(a) == factKey(b)
 
 class SqliteMemoryStore(context: Context) :
     SQLiteOpenHelper(context, "memory.db", null, 3), MemoryStore {
@@ -135,6 +148,29 @@ class SqliteMemoryStore(context: Context) :
         val id = writableDatabase.insert("memories", null, values)
         if (id > 0) setCategory(id, category)
         return id
+    }
+
+    /** Reads the texts one by one, so a large memory is never held whole. */
+    override fun copiesOf(text: String): List<MemoryItem> {
+        val key = factKey(text)
+        return readableDatabase.rawQuery("SELECT docid, text, created_at FROM memories ORDER BY docid DESC", null).use { c ->
+            buildList {
+                while (c.moveToNext()) {
+                    val saved = c.getString(1)
+                    if (factKey(saved) == key) add(MemoryItem(c.getLong(0), saved, c.getLong(2)))
+                }
+            }
+        }.let { withCategories(it) }
+    }
+
+    override fun <T> atomically(work: () -> T): T {
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            return work().also { db.setTransactionSuccessful() }
+        } finally {
+            db.endTransaction()
+        }
     }
 
     override fun search(query: String, limit: Int): List<MemoryItem> {

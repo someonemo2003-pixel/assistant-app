@@ -9,7 +9,8 @@ import org.junit.Test
 
 class AddOnceTest {
     private class Store(var broken: Boolean = false) : MemoryStore {
-        val items = mutableListOf<MemoryItem>()
+        val items = java.util.concurrent.CopyOnWriteArrayList<MemoryItem>()
+        var deleteFails = false
         private var next = 1L
         override fun add(text: String, category: String): Long {
             if (broken || text.isBlank()) return -1
@@ -17,8 +18,22 @@ class AddOnceTest {
             return next++
         }
         override fun search(query: String, limit: Int) = emptyList<MemoryItem>()
-        override fun recent(limit: Int) = items.sortedByDescending { it.id }.take(limit)
-        override fun delete(id: Long) { items.removeAll { it.id == id } }
+        override fun recent(limit: Int) = items.sortedByDescending { it.id }.take(limit).also { Thread.sleep(2) }
+        override fun delete(id: Long) {
+            check(!deleteFails) { "disk error" }
+            items.removeAll { it.id == id }
+        }
+        /** Undoes everything on an error, like the database does. */
+        override fun <T> atomically(work: () -> T): T = synchronized(this) {
+            val before = items.toList()
+            try {
+                work()
+            } catch (e: RuntimeException) {
+                items.clear()
+                items.addAll(before)
+                throw e
+            }
+        }
         override fun count() = items.size
     }
 
@@ -67,6 +82,24 @@ class AddOnceTest {
         s.addOnce("بحب القهوة")
         s.broken = true
         assertNull(s.addOnce("بحب القهوة"))
+        assertEquals(1, s.count())
+    }
+
+    @Test fun failedCleanupUndoesTheSave() {
+        val s = Store()
+        s.addOnce("بحب القهوة")
+        val before = s.items.toList()
+        s.deleteFails = true
+        assertNull(s.addOnce("بحب القهوة"))
+        assertEquals(before, s.items.toList())
+    }
+
+    @Test fun savesAtTheSameMomentLeaveOneCopy() {
+        val s = Store()
+        val go = java.util.concurrent.CountDownLatch(1)
+        val threads = List(8) { kotlin.concurrent.thread { go.await(); s.addOnce("بحب القهوة سادة") } }
+        go.countDown()
+        threads.forEach { it.join() }
         assertEquals(1, s.count())
     }
 
