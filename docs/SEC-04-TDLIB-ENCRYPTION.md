@@ -183,13 +183,12 @@ old session from Telegram's settings.
 5. **Key loss.** Delete the Keystore alias (test-only hook) and expect `lost`, a relink prompt and a clean
    start.
 6. **Update with rotation.** Encrypted database plus a rotated-key update (#33) should stay `encrypted` and `ready`.
-7. Only then: Nova Dev on the owner's phone (with `-PnovaDevOptIns=telegram`) with a spare account, then
-   production.
+7. Only then: production, with the owner's approval.
 
 ## 7. Rollout
 
-- Behind a flag that is off by default (`tdlib_encrypt_enabled`), shipped dark first. Turn it on for Nova Dev, then
-  for production after the emulator plan passes.
+- Behind a build flag that is off by default (`-PnovaTdlibEncrypt=true`), shipped dark first. Turn it on for
+  production only after the emulator plan passes.
 - Diagnostics (`nova_diagnosis`) show `state`, `attempts`, `last_error`, `migrated_at` and whether the key is
   StrongBox-backed.
 - Rollback lever: switching the flag off stops new migrations. It **does not** decrypt existing databases. If that is

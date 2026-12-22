@@ -52,8 +52,7 @@ object Updater {
 
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
-        // Nova Dev must never fetch the real Nova's release: installing it would update the production app.
-        if (!autoOn(ctx) || com.myassistant.app.BuildConfig.DEV) { wm.cancelUniqueWork(WORK); return }
+        if (!autoOn(ctx)) { wm.cancelUniqueWork(WORK); return }
         // Checks on any connection (the check itself is a tiny request); the APK (~100 MB) downloads by itself only on
         // Wi-Fi. On mobile data the user is asked once per version.
         val req = PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
@@ -91,7 +90,6 @@ object Updater {
 
     /** Background check: installs on Wi-Fi; on mobile data asks once per version (notification with a button). */
     suspend fun backgroundCheck(ctx: Context) {
-        if (com.myassistant.app.BuildConfig.DEV) return
         val r = runCatching { latest() }.getOrNull() ?: return
         if (!newer(r.version, current(ctx))) return
         if (onWifi(ctx)) { checkAndInstall(ctx, r); return }
@@ -118,7 +116,6 @@ object Updater {
 
     /** Checks and installs if there's a newer version. Returns a short status for the UI. */
     suspend fun checkAndInstall(ctx: Context, known: Release? = null): String {
-        if (com.myassistant.app.BuildConfig.DEV) return "Nova Dev مابيحدّثش نفسه: نزّل نسخة dev جديدة بإيدك."
         val r = known ?: runCatching { latest() }.getOrElse { return "معرفتش أوصل لـ GitHub: ${it.message}" }
             ?: return "مفيش نسخ منشورة"
         val cur = current(ctx)

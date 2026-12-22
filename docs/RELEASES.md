@@ -1,6 +1,6 @@
 # Releases and GitHub Actions
 
-Three workflows live in `.github/workflows/`.
+Four workflows live in `.github/workflows/`.
 
 ## `build.yml`: build, test and publish the APK
 
@@ -31,7 +31,7 @@ because the trigger only lists `main`, pushes to such branches never start the w
 
 On pull requests to `main` (ignoring docs, markdown and `modules/**`): JDK 21, Gradle 9.9.3, TDLib download, then
 `gradle testDebugUnitTest assembleRelease` (unsigned, R8, vital lint) and full `lintDebug`, which is blocking: any
-lint error fails the check (the 13 old ones are fixed on this branch; warnings don't fail it). Read-only token, no secrets, uploads test and lint reports for 7 days.
+lint error fails the check (warnings don't). Read-only token, no secrets, uploads test and lint reports for 7 days.
 Use it instead of a manual `build.yml` run to check work.
 
 ## `modules.yml`: signed modules

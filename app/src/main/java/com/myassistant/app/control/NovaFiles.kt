@@ -11,6 +11,9 @@ import java.io.File
 
 /** Files Nova hands to the user: saved in the phone's Downloads (Download/Nova/…), where any app can share them. */
 object NovaFiles {
+    /** The shared Downloads folder everything Nova saves for the user goes to. */
+    const val FOLDER = "Download/Nova/"
+
     /** Saves [bytes] as Download/Nova/[name] (replacing an earlier copy of ours); returns where it went. */
     fun saveToDownloads(ctx: Context, name: String, bytes: ByteArray, mime: String = "application/json"): String {
         if (Build.VERSION.SDK_INT < 29) {
@@ -21,15 +24,15 @@ object NovaFiles {
         val r = ctx.contentResolver
         runCatching {
             r.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, com.myassistant.app.core.DevIsolation.downloadsPath))
+                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, FOLDER))
         }
         val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, mime)
-            put(MediaStore.Downloads.RELATIVE_PATH, com.myassistant.app.core.DevIsolation.downloadsPath)
+            put(MediaStore.Downloads.RELATIVE_PATH, FOLDER)
         }) ?: error("couldn't write to Downloads")
         r.openOutputStream(uri)?.use { it.write(bytes) }
-        return com.myassistant.app.core.DevIsolation.downloadsPath + name
+        return FOLDER + name
     }
 
     fun stamp(): String = java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())

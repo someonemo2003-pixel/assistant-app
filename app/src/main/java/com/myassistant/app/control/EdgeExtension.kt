@@ -65,12 +65,12 @@ object EdgeExtension {
         // Replace an earlier copy of ours with the same name (otherwise Android makes "name (1).zip").
         runCatching {
             r.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
-                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, com.myassistant.app.core.DevIsolation.downloadsPath))
+                "${MediaStore.Downloads.DISPLAY_NAME}=? AND ${MediaStore.Downloads.RELATIVE_PATH}=?", arrayOf(name, NovaFiles.FOLDER))
         }
         val uri = r.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name)
             put(MediaStore.Downloads.MIME_TYPE, "application/zip")
-            put(MediaStore.Downloads.RELATIVE_PATH, com.myassistant.app.core.DevIsolation.downloadsPath)
+            put(MediaStore.Downloads.RELATIVE_PATH, NovaFiles.FOLDER)
         }) ?: error("couldn't write to Downloads")
         r.openOutputStream(uri)?.use { it.write(bytes) }
         return name
