@@ -3,6 +3,8 @@ package com.myassistant.app.fast
 /**
  * Understands short, common requests (mostly Egyptian Arabic) instantly, without any AI call.
  * Pure Kotlin (no Android) so it's unit-tested in CI.
+ * An alarm, a timer or a "what time is it" is answered here only when every word of the request is understood.
+ * Anything left over (a day, a reason, "الغي") means the big brain must see it, never a guess.
  * To teach it a new command: add a branch in [parse] that returns a new [LocalIntent].
  */
 sealed interface LocalIntent {
@@ -81,8 +83,11 @@ object FastParser {
 
         // Remember: keep the user's own wording for the fact.
         rememberRegex.find(original)?.let { m ->
-            val fact = m.groupValues[2].trim().trimEnd('.', '!', '؟', '?')
-            if (fact.length >= 3) return LocalIntent.Remember(fact)
+            val fact = m.groupValues[3].trim().trimEnd('.', '!', '؟', '?')
+            // "سجل خروج" / "احفظ الصورة دي" aren't facts: these two verbs need "إن".
+            val saysFact = normalize(m.groupValues[1]) !in setOf("احفظ", "سجل") || m.groupValues[2].isNotEmpty() ||
+                normalize(fact).substringBefore(' ') in setOf("اني", "انه", "انها", "اننا")
+            if (saysFact && fact.length >= 3) return LocalIntent.Remember(fact)
         }
 
         // Health & places
@@ -103,103 +108,149 @@ object FastParser {
 
         // A bare duration, e.g. "خمسة وعشرين دقيقة", must occupy the entire request.
         val durationOnly = amounts.size == 2 && amounts.first().toIntOrNull() != null && unitSeconds(amounts[1]) != null
-        if (wantsTimer || durationOnly) return parseDuration(amounts)?.let { LocalIntent.Timer(it) }
+        if (wantsTimer || durationOnly) {
+            return exactDuration(tokens(timed).filterNot { it in timerWords || it in timerFillers || it in politeWords })?.let { LocalIntent.Timer(it) }
+        }
         if (wantsAlarm) {
-            // "نبهني بعد 10 دقايق" is really a timer.
-            if ("بعد" in words) return parseDuration(amounts.dropWhile { it != "بعد" }.drop(1))?.let { LocalIntent.Timer(it) }
-            return parseClock(timed, amounts)?.let { (h, m) -> LocalIntent.Alarm(h, m) }
+            val said = tokens(timed).filterNot { it in politeWords }
+            // "نبهني بعد 10 دقايق" / "صحيني كمان ساعة" is really a timer ("بعد بكرة" isn't).
+            val after = said.indexOfFirst { it == "بعد" || it == "كمان" }
+            if (after >= 0) {
+                if (said.take(after).any { it !in alarmVerbs && it !in alarmFillers }) return null
+                return exactDuration(said.drop(after + 1).filterNot { it in timerFillers })?.let { LocalIntent.Timer(it) }
+            }
+            return clock(said.filterNot { it in alarmVerbs || it in alarmFillers })?.let { (h, m) -> LocalIntent.Alarm(h, m) }
         }
 
         if (wantsOpen) {
             val verb = words.first()
-            val rest = words.drop(1).filterNot { it in fillerWords }.joinToString(" ")
+            val named = words.drop(1).filterNot { it in fillerWords || it in politeWords }
+            val rest = named.joinToString(" ")
             if (rest.isEmpty()) return null
             val known = appAliases[rest] ?: appAliases[rest.removePrefix("ال")]
             // "شغّل" is also used for music/videos, so only accept it for known apps.
             if (verb != "افتح" && verb != "open" && known == null) return null
+            // "افتح WhatsApp وابعت لأحمد": more than an app name, so opening it alone would drop the rest.
+            if (known == null && named.drop(1).any { it in notInAppName || (it.length > 1 && it.startsWith("و")) }) return null
             val originalName = original.split(Regex("\\s+")).drop(1)
-                .filterNot { normalize(it) in fillerWords }
+                .filterNot { normalize(it) in fillerWords || normalize(it) in politeWords }
                 .joinToString(" ").trim().trimEnd('.', '!', '؟', '?')
             return LocalIntent.OpenApp(listOfNotNull(known, originalName).distinct())
         }
 
-        if (timeQuestions.any { it in t }) return LocalIntent.AskTime
-        if (dateQuestions.any { it in t }) return LocalIntent.AskDate
+        // "ماتش الأهلي الساعة كام" and "مواعيدي النهارده ايه" ask about something else.
+        val asked = words.filterNot { it in politeWords || it in questionFillers }
+        if (timeQuestions.any { it in t } && asked.all { it in timeQuestionWords }) return LocalIntent.AskTime
+        if (dateQuestions.any { it in t } && asked.all { it in dateQuestionWords }) return LocalIntent.AskDate
         return null
     }
 
     // ---------- time of day ----------
 
-    /** Returns (hour 0-23, minute) or null if no time was found. */
-    fun parseClock(t: String, words: List<String>): Pair<Int, Int>? {
-        var hour: Int? = null
-        var minute = 0
+    private val hourMinute = Regex("""(\d{1,2})[:.](\d{2})""")
 
-        Regex("(\\d{1,2})\\s*[:.]\\s*(\\d{2})").find(t)?.let {
-            hour = it.groupValues[1].toInt()
-            minute = it.groupValues[2].toInt()
+    /** (hour 0-23, minute) when [said] is a time and nothing else: "7 ونص", "7 الا خمسه الصبح", "22:30". Otherwise null. */
+    private fun clock(said: List<String>): Pair<Int, Int>? {
+        val part = said.mapNotNull { dayParts[it] }.distinct().let { if (it.size > 1) return null else it.firstOrNull() }
+        val rest = said.filterNot { it in dayParts }
+        val first = rest.firstOrNull() ?: return null
+        val exact = hourMinute.matchEntire(first)
+        var i = 1
+        var h: Int
+        var minutes = 0
+        if (exact != null) {
+            h = exact.groupValues[1].toInt()
+            minutes = exact.groupValues[2].toInt()
+            if (minutes > 59) return null
+        } else {
+            h = first.toIntOrNull() ?: hourWords[first] ?: return null
+            if (first.startsWith("ال") && rest.getOrNull(1) == "عشر") { h += 10; i = 2 } else if (first == "الثانيه") return null // "the second"
         }
-        if (hour == null) {
-            Regex("(?<![\\d])(\\d{1,2})(?![\\d])(?:\\s*و\\s*(\\d{1,2})(?![\\d])(?!\\s*(?:دقيق|دقاي)))?").find(t)?.let {
-                hour = it.groupValues[1].toInt()
-                it.groupValues[2].takeIf { s -> s.isNotEmpty() }?.let { m -> minute = m.toInt() }
-            }
+        if (h !in 0..23) return null
+        when (part) {
+            DayPart.NIGHT -> if (h == 12) h = 0 else if (h in 5..11) h += 12 // "2 بالليل" is after midnight
+            DayPart.EVENING -> if (h in 1..11) h += 12
+            DayPart.NOON -> if (h in 1..5) h += 12
+            DayPart.MORNING -> if (h == 12) h = 0
+            null -> Unit
         }
-        if (hour == null) {
-            for (i in words.indices) {
-                val w = words[i]
-                val n = hourWords[w] ?: hourWords[w.removePrefix("ال")]
-                if (n != null && !(w == "الثانيه" && words.getOrNull(i + 1) != "عشر")) {
-                    hour = if ((w.startsWith("ال") && words.getOrNull(i + 1) == "عشر")) n + 10 else n
-                    break
-                }
-            }
+        while (i < rest.size) {
+            if (exact != null) return null
+            val sign = when (rest[i]) { "و" -> 1; "الا" -> -1; else -> return null }
+            val fraction = rest.getOrNull(i + 1)?.let { fractions[it] }
+            if (fraction != null) { minutes += sign * fraction; i += 2; continue }
+            val (n, next) = number(rest, i + 1) ?: return null
+            if (n !in 1..59) return null
+            minutes += sign * n
+            i = if (rest.getOrNull(next) in minuteWords) next + 1 else next
         }
-        var h = hour ?: return null
-
-        when {
-            hasAny(t, "الا ربع") -> { h -= 1; minute = 45 }
-            hasAny(t, "الا تلت", "الا ثلث") -> { h -= 1; minute = 40 }
-            hasAny(t, "ونص", "و نص") -> minute = 30
-            hasAny(t, "وربع", "و ربع") -> minute = 15
-            hasAny(t, "وتلت", "وثلث", "و تلت") -> minute = 20
-        }
-        if (h < 0) h = 23
-
-        val pm = hasAny(t, "بالليل", "بليل", "مساء", "المسا", "العصر", "المغرب", "العشا", "pm")
-        val noon = hasAny(t, "الضهر", "الظهر")
-        val am = hasAny(t, "الصبح", "صباحا", "الفجر", "صباح", "am")
-        if (h in 1..11 && (pm || (noon && h <= 5))) h += 12
-        if (h == 12 && am) h = 0
-        if (h !in 0..23 || minute !in 0..59) return null
-        return h to minute
+        val total = Math.floorMod(h * 60 + minutes, 24 * 60)
+        return total / 60 to total % 60
     }
 
     // ---------- durations ----------
 
-    fun parseDuration(words: List<String>): Int? {
-        val text = words.joinToString(" ")
-        var total = 0
-        if (hasAny(text, "نص ساعه")) total += 1800
-        if (hasAny(text, "ربع ساعه")) total += 900
-        if (hasAny(text, "ساعه ونص")) total += 1800
-        for (i in words.indices) {
-            val unit = unitSeconds(words[i]) ?: continue
-            val (secs, explicit) = unit
-            if (explicit) { total += secs; continue }
-            val prev = words.getOrNull(i - 1)
-            val n = prev?.toIntOrNull() ?: prev?.let { valuesByWord[it] }
+    /** Words with "و", "ل" and "ال" split from the number, fraction or unit they're stuck to: "ونص" → و + نص, "ل7" → ل + 7. */
+    private fun tokens(t: String): List<String> = t.replace("من فضلك", " ")
+        .replace(Regex("""(\d)\s*:\s*(\d)"""), "$1:$2")
+        .replace(Regex("""(^|\s)(ال|ل|ع)(\d)"""), "$1$2 $3")
+        .replace(Regex("""(\d)([ء-يa-z])"""), "$1 $2")
+        .split(' ').map { it.trimEnd('.', '!', '؟', '?', '،', ',', '؛') }.filter { it.isNotEmpty() }
+        .flatMap { w ->
+            val rest = w.drop(1)
+            val splits = w.startsWith("و") && (rest.firstOrNull()?.isDigit() == true || rest in valuesByWord || rest in fractions || unitSeconds(rest) != null)
+            if (splits) listOf("و", rest) else listOf(w)
+        }
+
+    /** The number at [i] and the index after it; "خمسه و عشرين" is one number. */
+    private fun number(words: List<String>, i: Int): Pair<Int, Int>? {
+        val w = words.getOrNull(i) ?: return null
+        val n = w.takeIf { it.length <= 4 }?.toIntOrNull() ?: valuesByWord[w] ?: return null
+        val tens = if (n in 1..9 && words.getOrNull(i + 1) == "و") words.getOrNull(i + 2)?.let { valuesByWord[it] } else null
+        return if (tens != null && tens >= 20) n + tens to i + 3 else n to i + 1
+    }
+
+    private class Span(val seconds: Int, val unit: Int, val next: Int)
+
+    /** One amount with its unit: "10 دقايق", "ساعتين", "نص ساعه", "ساعه". */
+    private fun amount(words: List<String>, i: Int): Span? {
+        val w = words.getOrNull(i) ?: return null
+        val oneUnit = words.getOrNull(i + 1)?.takeIf { it in singleUnits }?.let { unitSeconds(it)?.first }
+        fractions[w]?.let { f -> return oneUnit?.let { Span(it * f / 60, it, i + 2) } }
+        unitSeconds(w)?.let { (secs, dual) ->
+            return if (dual) Span(secs, secs / 2, i + 1) else if (w in singleUnits) Span(secs, secs, i + 1) else null
+        }
+        val (n, next) = number(words, i) ?: return null
+        val (secs, dual) = words.getOrNull(next)?.let { unitSeconds(it) } ?: return null
+        return if (dual) null else Span(n * secs, secs, next + 1)
+    }
+
+    /** The whole duration that starts at [from] ("ساعتين ونص", "ساعه الا ربع", "5 دقايق و 30 ثانيه"), or null. */
+    private fun durationAt(words: List<String>, from: Int): Span? {
+        val first = amount(words, from) ?: return null
+        var total = first.seconds
+        var unit = first.unit
+        var i = first.next
+        while (i < words.size) {
+            val sign = when (words[i]) { "و" -> 1; "الا" -> -1; else -> break }
+            val more = amount(words, i + 1)
+            val fraction = words.getOrNull(i + 1)?.let { fractions[it] }
+            val bare = number(words, i + 1)
             when {
-                n != null -> total += n * secs
-                prev == "نص" || prev == "ربع" -> Unit // handled above
-                else -> total += secs
+                more != null && more.unit < unit -> { total += sign * more.seconds; unit = more.unit; i = more.next }
+                more != null -> break
+                fraction != null -> { total += sign * unit * fraction / 60; i += 2 }
+                bare != null && unit == 3600 -> { total += sign * bare.first * 60; unit = 60; i = bare.second } // "ساعه و10"
+                else -> break
             }
         }
-        if (total == 0) {
-            // "تايمر 10" → minutes
-            words.firstNotNullOfOrNull { it.toIntOrNull() }?.let { total = it * 60 }
-        }
-        return total.takeIf { it in 1..86_400 }
+        return Span(total, unit, i)
+    }
+
+    /** Seconds when [words] are a duration and nothing else; a number alone means minutes ("تايمر 10"). */
+    private fun exactDuration(words: List<String>): Int? {
+        val bare = number(words, 0)?.takeIf { it.second == words.size }?.let { it.first * 60 }
+        return (bare ?: durationAt(words, 0)?.takeIf { it.next == words.size }?.seconds)?.takeIf { it in 1..86_400 }
     }
 
     /** Returns (seconds per unit, true if the word already includes its count like "دقيقتين"). */
@@ -326,18 +377,10 @@ object FastParser {
     /** "قريت 5 صفحات", "ذاكرت ساعتين", "شربت 3 كوبايات", "نمت 6 ساعات", "اتمرنت نص ساعة". */
     private fun habit(t: String, words: List<String>): LocalIntent.Habit? {
         val verb = words.firstOrNull() ?: return null
+        if (words.any { it in askingWords }) return null // "ذاكرت كام ساعة؟" asks, it doesn't log
         fun minutes(): Double? {
-            if ("نص ساعه" in t) return 30.0
-            if ("ربع ساعه" in t) return 15.0
-            if ("ساعتين" in words) return 120.0
-            for (i in words.indices) {
-                when (words[i]) {
-                    "ساعه", "ساعات" -> return (count(words, i) ?: 1.0) * 60 + if ("ونص" in words) 30 else 0
-                    "دقيقه", "دقايق", "دقائق" -> return count(words, i)
-                    "دقيقتين" -> return 2.0
-                }
-            }
-            return null
+            val said = tokens(t)
+            return said.indices.firstNotNullOfOrNull { durationAt(said, it) }?.let { it.seconds / 60.0 }
         }
         return when (verb) {
             "قريت", "قرات", "خلصت" -> {
@@ -371,17 +414,52 @@ object FastParser {
         }
     }
 
-    private val rememberRegex = Regex("^\\s*(افتكر|افتكري|احفظ|سجل|سجّل|remember)\\s+(?:ان|أن|إن|انّ|that\\s+)?\\s*(.+)$")
+    private val rememberRegex = Regex("^\\s*(افتكر|افتكري|احفظ|سجل|سجّل|remember)\\s+(?:((?:ان|أن|إن)ّ?|that)\\s+)?(.+)$")
 
     private val alarmWords = listOf("صحيني", "صحّيني", "منبه", "نبهني", "فوقني", "اصحيني", "صحيه")
     private val timerWords = setOf("تايمر", "مؤقت", "موقت", "timer", "عداد")
+    /** Words an alarm or timer request may carry without changing what it asks for. Any other word goes to the big brain. */
+    private val setFillers = setOf(
+        "اعمل", "اعملي", "اعمللي", "حط", "حطلي", "حطيلي", "اظبط", "اظبطلي", "ظبط", "ظبطلي", "اضبط", "اضبطلي",
+        "انا", "عايز", "عايزه", "عاوز", "عاوزه", "علي", "ع", "ل", "set", "an", "a", "for",
+    )
+    private val alarmVerbs = alarmWords.map { normalize(it) }.toSet() + "alarm"
+    private val alarmFillers = setFillers + setOf("الساعه", "ال", "في", "بكره", "بكرا", "النهارده", "انهارده", "at")
+    private val timerFillers = setFillers + setOf("لمده", "من", "دلوقتي")
+
+    private enum class DayPart { MORNING, NOON, EVENING, NIGHT }
+    private val dayParts = mapOf(
+        "الصبح" to DayPart.MORNING, "صباحا" to DayPart.MORNING, "صباح" to DayPart.MORNING, "الصباح" to DayPart.MORNING,
+        "الفجر" to DayPart.MORNING, "فجرا" to DayPart.MORNING, "am" to DayPart.MORNING,
+        "الضهر" to DayPart.NOON, "الظهر" to DayPart.NOON, "ظهرا" to DayPart.NOON,
+        "العصر" to DayPart.EVENING, "عصرا" to DayPart.EVENING, "المغرب" to DayPart.EVENING, "العشا" to DayPart.EVENING, "العشاء" to DayPart.EVENING,
+        "مساء" to DayPart.EVENING, "المسا" to DayPart.EVENING, "المساء" to DayPart.EVENING, "pm" to DayPart.EVENING,
+        "بالليل" to DayPart.NIGHT, "بليل" to DayPart.NIGHT, "الليل" to DayPart.NIGHT, "ليلا" to DayPart.NIGHT,
+    )
+    /** Minutes of an hour (or seconds of a minute). */
+    private val fractions = mapOf("نص" to 30, "نصف" to 30, "ربع" to 15, "تلت" to 20, "ثلث" to 20)
+    private val minuteWords = setOf("دقيقه", "دقايق", "دقائق")
+    private val singleUnits = setOf("ثانيه", "دقيقه", "ساعه", "sec", "min", "hour")
+    private val askingWords = setOf("كام", "كم", "ليه", "امتي")
+
     private val openWords = setOf("افتح", "افتحلي", "شغل", "شغلي", "open")
     private val fillerWords = setOf("لي", "ليا", "تطبيق", "برنامج", "ابلكيشن", "app")
+    /** After the first word of an app's name these start something else to do ("… على اغنية", "… ابعت لأحمد"). */
+    private val notInAppName = setOf(
+        "و", "علي", "في", "من", "اللي", "عشان", "بعدين", "ثم", "and", "then",
+        "ابعت", "اكتب", "شغل", "دور", "ابحث", "قول", "رد", "كلم", "اتصل", "هات", "شوف", "اعمل", "صور", "امسح", "نزل",
+    )
 
     private val timeQuestions = listOf("الساعه كام", "الساعه كم", "كام الساعه", "الوقت كام", "الوقت كم", "what time")
     private val dateQuestions = listOf(
         "النهارده ايه", "النهارده كام", "تاريخ النهارده", "التاريخ ايه", "التاريخ كام",
         "احنا يوم ايه", "احنا في يوم", "انهي يوم", "اليوم ايه", "what day", "today's date",
+    )
+
+    private val questionFillers = setOf("هو", "هي", "طب", "طيب", "قولي", "قوللي", "دلوقتي", "فضلك", "من", "is", "it", "the", "now")
+    private val timeQuestionWords = setOf("الساعه", "كام", "كم", "الوقت", "بقت", "what", "time")
+    private val dateQuestionWords = setOf(
+        "النهارده", "ايه", "كام", "تاريخ", "التاريخ", "احنا", "يوم", "في", "انهي", "اليوم", "الشهر", "what", "what's", "day", "date", "today", "today's",
     )
 
     private val valuesByWord = mapOf(
@@ -396,9 +474,9 @@ object FastParser {
     private val hourWords = mapOf(
         "واحده" to 1, "اتنين" to 2, "تلاته" to 3, "اربعه" to 4, "خمسه" to 5, "سته" to 6,
         "سبعه" to 7, "تمانيه" to 8, "تسعه" to 9, "عشره" to 10, "حداشر" to 11, "اتناشر" to 12,
-        // ordinal forms after removing "ال": السابعه → سابعه
-        "حاديه" to 1, "ثانيه" to 2, "تانيه" to 2, "ثالثه" to 3, "تالته" to 3, "رابعه" to 4, "خامسه" to 5,
-        "سادسه" to 6, "سابعه" to 7, "ثامنه" to 8, "تامنه" to 8, "تاسعه" to 9, "عاشره" to 10,
+    ).flatMap { (w, n) -> listOf(w to n, "ال$w" to n) }.toMap() + mapOf(
+        "الحاديه" to 1, "الثانيه" to 2, "التانيه" to 2, "الثالثه" to 3, "التالته" to 3, "الرابعه" to 4, "الخامسه" to 5,
+        "السادسه" to 6, "السابعه" to 7, "الثامنه" to 8, "التامنه" to 8, "التاسعه" to 9, "العاشره" to 10,
     )
 
     /** Arabic / slang names → the English name usually shown on the phone. */

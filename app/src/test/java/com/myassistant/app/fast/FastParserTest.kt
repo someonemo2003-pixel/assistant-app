@@ -128,4 +128,89 @@ class FastParserTest {
         assertEquals(LocalIntent.OpenCodeGo, FastParser.parse("نفّذ"))
         assertEquals(LocalIntent.OpenCodeGo, FastParser.parse("كمل ونفذ"))
     }
+
+    // ---------- the whole request must be understood ----------
+
+    private fun cloud(vararg phrases: String) = phrases.forEach { assertNull(it, p(it)) }
+
+    @Test fun alarmWithMoreToItGoesToCloud() {
+        cloud(
+            "الغي منبه الساعة 7", "امسح منبه 7", "مش عايز منبه 7", "وقف منبه الساعة 6",
+            "نبهني الساعة 5 أكلم أحمد", "صحيني يوم الجمعة الساعة 6 الصبح", "صحيني كل يوم 7", "صحيني بعد بكرة الساعة 7",
+            "صحيني 7 أو 8", "نبهني قبل المغرب بنص ساعة", "نبهني بعد 10 دقايق أطفي الفرن", "نبهني بعد الساعة 7", "صحيني 7 الصبح بالليل",
+        )
+    }
+
+    @Test fun clockTimesEgyptiansSay() {
+        assertEquals(Alarm(6, 55), p("صحيني ٧ إلا خمسة الصبح"))
+        assertEquals(Alarm(6, 50), p("صحيني 7 الا 10 دقايق"))
+        assertEquals(Alarm(7, 25), p("منبه 7 ونص الا خمسة"))
+        assertEquals(Alarm(7, 35), p("منبه 7 ونص وخمسة"))
+        assertEquals(Alarm(7, 5), p("صحيني الساعة سبعة وخمسة"))
+        assertEquals(Alarm(12, 45), p("منبه 1 الا ربع الضهر"))
+        assertEquals(Alarm(23, 45), p("منبه 12 الا ربع بالليل"))
+        assertEquals(Alarm(0, 0), p("منبه 12 بالليل"))
+        assertEquals(Alarm(2, 0), p("صحيني 2 بالليل"))
+        assertEquals(Alarm(12, 0), p("منبه الساعة الثانية عشر الضهر"))
+        assertNull(p("منبه 25"))
+        assertNull(p("منبه 7:75"))
+    }
+
+    @Test fun durationsEgyptiansSay() {
+        assertEquals(Timer(1200), p("نبهني بعد تلت ساعة"))
+        assertEquals(Timer(1200), p("تايمر تلت ساعة"))
+        assertEquals(Timer(9000), p("تايمر ساعتين ونص"))
+        assertEquals(Timer(12600), p("تايمر 3 ساعات ونص"))
+        assertEquals(Timer(2700), p("مؤقت ساعة إلا ربع"))
+        assertEquals(Timer(4200), p("تايمر ساعة وعشر دقايق"))
+        assertEquals(Timer(4200), p("تايمر ساعة و10"))
+        assertEquals(Timer(5100), p("تايمر ساعة وخمسة وعشرين دقيقة"))
+        assertEquals(Timer(600), p("صحيني كمان 10 دقايق"))
+        assertEquals(LocalIntent.Habit("study", 150.0, "minutes"), p("ذاكرت ساعتين ونص"))
+        assertEquals(LocalIntent.Habit("study", 150.0, "minutes"), p("ذاكرت فيزيا ساعتين ونص"))
+        assertEquals(LocalIntent.Habit("sleep", 6.5, "hours"), p("نمت 6 ساعات ونص"))
+        assertEquals(LocalIntent.Habit("exercise", 20.0, "minutes"), p("اتمرنت تلت ساعة"))
+    }
+
+    @Test fun lookalikesGoToCloud() {
+        cloud(
+            "عداد النور قرا 450", "وقف التايمر", "الغي تايمر 10",
+            "ماتش الأهلي الساعة كام؟", "الساعة كام في نيويورك", "مواعيدي النهارده ايه", "الجو النهارده ايه", "what time is it in London",
+            "سجل خروج من الفيسبوك", "احفظ الصورة دي", "ذاكرت كام ساعة النهارده؟", "شربت كام كوباية مية؟",
+            "افتح WhatsApp وابعت لأحمد إني جاي", "افتح يوتيوب على أغنية عمرو دياب", "افتح الكاميرا وصورني",
+        )
+    }
+
+    @Test fun factsKeepTheirWords() {
+        assertEquals(Remember("إني بحب القهوة سادة"), p("افتكر إني بحب القهوة سادة"))
+        assertEquals(Remember("رقم العربية 1234"), p("سجّل إن رقم العربية 1234"))
+        assertEquals(Remember("بحب القهوة"), p("احفظ إنّ بحب القهوة"))
+        assertEquals(Remember("انتيمي اسمه علي"), p("افتكر انتيمي اسمه علي"))
+    }
+
+    /** Everyday commands that must stay instant, however politely they're said. */
+    @Test fun everydayCommandsStayLocal() {
+        for (s in listOf(
+            "صحيني الساعة 7", "صحيني 7 الصبح لو سمحت", "اعمل منبه الساعة 6 ونص الصبح", "اعملي منبه 8", "حطلي منبه ل7 الصبح", "منبه 7ونص",
+            "عايز منبه على 9 بالليل", "صحيني بكرة 7", "ممكن منبه 5 العصر", "نبهني الساعة 10 من فضلك", "set an alarm for 7am", "منبه 7.30",
+        )) assertTrue(s, p(s) is Alarm)
+        for (s in listOf(
+            "تايمر 10", "اعمل تايمر 5 دقايق", "تايمر لمدة ربع ساعة", "حطلي مؤقت على 20 دقيقة", "نبهني بعد ساعة", "نبهني بعد ساعة من دلوقتي",
+            "عداد 3 دقايق", "timer 5 min", "عشر دقايق",
+        )) assertTrue(s, p(s) is Timer)
+        for (s in listOf("الساعة كام دلوقتي؟", "هي الساعة كام", "طب الساعة كام", "الوقت كام يا نوفا", "what time is it")) assertEquals(s, AskTime, p(s))
+        for (s in listOf("النهارده كام", "تاريخ النهارده ايه", "احنا في يوم ايه", "what day is it today")) assertEquals(s, AskDate, p(s))
+        assertEquals(OpenApp(listOf("YouTube", "يوتيوب")), p("افتح يوتيوب لو سمحت"))
+        assertEquals(OpenApp(listOf("علي اكسبريس")), p("افتح علي اكسبريس"))
+        assertEquals(OpenApp(listOf("بنك مصر")), p("افتح تطبيق بنك مصر"))
+    }
+
+    // ---------- WhatsApp ----------
+
+    @Test fun mediaIsNotATextMessage() {
+        assertNull(MessageIntent.parse("ابعت لأحمد الصورة على الواتس وقوله دي الفاتورة"))
+        assertNull(MessageIntent.parse("ابعت على الواتس لأحمد الصورة وقوله دي الفاتورة"))
+        assertEquals("أحمد", MessageIntent.parse("كلم أحمد على الواتس وقوله إني هتأخر نص ساعة")?.to)
+        assertEquals("وصلت الحمد لله", MessageIntent.parse("ابعت لماما على الواتساب: وصلت الحمد لله")?.literal)
+    }
 }
