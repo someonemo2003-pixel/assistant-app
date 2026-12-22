@@ -96,6 +96,8 @@ android {
     }
     testOptions {
         unitTests.all {
+            // The module tests read these files: without this, a change in modules/ alone reuses the old test result.
+            it.inputs.dir(rootProject.file("modules")).withPathSensitivity(PathSensitivity.RELATIVE)
             it.systemProperty("gemmaDir", System.getenv("GEMMA_TEST_DIR") ?: "")
             it.testLogging {
                 events("failed", "standard_out")
