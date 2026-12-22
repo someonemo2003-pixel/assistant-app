@@ -1,7 +1,7 @@
 // The shared block list: every phone with Nova blocks exactly these (the owner's own list).
 // To add something for everyone: add a line below and bump the version in manifest.json. No app update needed.
 
-/** Apps: a package name (best, e.g. com.chess) or the app's name as it shows on the phone/store. */
+/** Apps: a package name (best, e.g. com.anghami) or the app's name as it shows on the phone/store. */
 var APPS = [
   // social
   'com.facebook.katana', 'com.facebook.lite', 'com.instagram.android', 'com.instagram.lite', 'com.instagram.barcelona',
@@ -11,8 +11,6 @@ var APPS = [
   'video.like', 'video.like.lite', 'sg.bigo.live', 'sg.bigo.live.lite',
   // music
   'com.anghami', 'com.spotify.music', 'com.spotify.lite',
-  // chess
-  'com.chess', 'org.lichess.mobileapp',
   // the rest of Mohamed's own list (copied from his phone, 8 Dec; Amazon Shopping taken out on 11 Dec)
   'com.igg.android.lordsmobile', 'com.twitter.android', 'com.yy.hiyo', 'com.cmcm.live',
   'com.mico', 'com.sgiggle.production', 'com.asiainno.uplive', 'com.deepvision.shortdrama', 'com.storymatrix.drama',
@@ -26,15 +24,17 @@ var APPS = [
   'org.forkgram.messenger', 'app.nicegram', 'uz.unnarsx.cherrygram', 'org.telegram.mdgram', 'com.radolyn.ayugram'
 ];
 
-/** Websites in Edge: a domain (chess.com) blocks that site; a word (chess) blocks any site with it in its name. */
+/** Websites in Edge: a domain (tiktok.com) blocks that site; a word (tiktok) blocks any site with it in its name. */
 var SITES = [
   'facebook.com', 'fb.com', 'fb.watch', 'instagram.com', 'threads.net', 'threads.com', 'snapchat.com',
   'tiktok.com', 'likee.video', 'bigo.tv', 'kwai.com', 'reelshort.com',
   'anghami.com', 'spotify.com',
-  'chess',
   // Telegram in the browser (t.me/s/… shows channel posts with their media)
   't.me', 'telegram.me', 'telegram.dog', 'web.telegram.org', 'tgstat.com', 'telemetr.io'
 ];
+
+/** Taken off the list (22 Dec): a phone whose app still has them blocked must not send their sites to Edge again. */
+var UNBLOCKED_SITES = ['chess.com', 'lichess.org'];
 
 function apply() {
   var r = nova.block.apps(APPS) || {};
@@ -42,7 +42,7 @@ function apply() {
   // Every blocked app's website too (the ones blocked on this phone by hand included).
   var appSites = nova.block.sites() || [];
   var all = SITES.slice();
-  (appSites.error ? [] : appSites).forEach(function (s) { if (all.indexOf(s) < 0) all.push(s); });
+  (appSites.error ? [] : appSites).forEach(function (s) { if (all.indexOf(s) < 0 && UNBLOCKED_SITES.indexOf(s) < 0) all.push(s); });
   var sent = 0, pending = 0;
   var profiles = (nova.browser.profiles() || []).filter(function (p) { return p.online; });
   profiles.forEach(function (p) {
