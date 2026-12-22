@@ -22,12 +22,8 @@ android {
         targetSdk = 35
         versionCode = buildNumber
         versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.ifBlank { null } ?: "0.1.$buildNumber"
-        // "Nova Dev" (the dev build type below) turns these on/rename it; release and debug keep them as they were.
-        buildConfigField("boolean", "DEV", "false")
-        buildConfigField("String", "DEV_OPT_INS", "\"\"")
         // SEC-04: encrypt the Telegram database (telegram/TdCrypto.kt). Off unless built with -PnovaTdlibEncrypt=true.
         buildConfigField("boolean", "TDLIB_ENCRYPT", (project.findProperty("novaTdlibEncrypt")?.toString() == "true").toString())
-        manifestPlaceholders["appLabel"] = "Nova"
         // Honor 400 and almost all modern phones are 64-bit ARM; keeps the APK small.
         ndk { abiFilters += listOf("arm64-v8a") }
         // Nova's Telegram app id (my.telegram.org) comes only from the environment: CI passes the repo's TG_API_ID and
@@ -62,21 +58,6 @@ android {
         debug {
             if (stable) signingConfig = signingConfigs.getByName("stable")
         }
-        // Nova Dev: installs NEXT TO the real Nova (own package com.myassistant.app.dev, own data), signed with the
-        // debug key, never updates itself and never acts as device owner. For trying changes on the owner's phone
-        // without touching the installed Nova. Build: gradle :app:assembleDev (docs/NOVA-DEV.md).
-        create("dev") {
-            initWith(getByName("debug"))
-            applicationIdSuffix = ".dev"
-            versionNameSuffix = "-dev"
-            signingConfig = signingConfigs.getByName("debug")
-            buildConfigField("boolean", "DEV", "true")
-            // Integrations Nova Dev may use (core/DevIsolation.kt): -PnovaDevOptIns=browser,vpn,autoreply,telegram,background
-            val optIns = (project.findProperty("novaDevOptIns") as String?).orEmpty().replace("\"", "")
-            buildConfigField("String", "DEV_OPT_INS", "\"$optIns\"")
-            manifestPlaceholders["appLabel"] = "Nova Dev"
-            matchingFallbacks += listOf("debug")
-        }
     }
 
     compileOptions {
@@ -88,7 +69,7 @@ android {
         buildConfig = true
     }
     packaging {
-        // Keep native libraries compressed in the APK (Firefox's engine is big): smaller download.
+        // Keep native libraries compressed in the APK (TDLib and ONNX Runtime are big): smaller download.
         jniLibs { useLegacyPackaging = true }
         resources {
             excludes += setOf("META-INF/NOTICE.md", "META-INF/LICENSE.md", "META-INF/NOTICE", "META-INF/LICENSE", "META-INF/DEPENDENCIES")
@@ -98,6 +79,7 @@ android {
         unitTests.all {
             // The module tests read these files: without this, a change in modules/ alone reuses the old test result.
             it.inputs.dir(rootProject.file("modules")).withPathSensitivity(PathSensitivity.RELATIVE)
+            it.inputs.dir(rootProject.file("extensions")).withPathSensitivity(PathSensitivity.RELATIVE) // EdgeLinkTest
             it.systemProperty("gemmaDir", System.getenv("GEMMA_TEST_DIR") ?: "")
             it.testLogging {
                 events("failed", "standard_out")

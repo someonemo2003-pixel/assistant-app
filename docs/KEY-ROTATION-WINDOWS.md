@@ -100,7 +100,7 @@ This uses PR #33's own script, in the `C:\nova\rotation` worktree, from Git Bash
 `apksigner.bat` by itself.
 
 ```bash
-cd /c/nova/rotation && git fetch origin && git checkout --detach origin/claude/signing-key-rotation
+cd /c/nova/rotation && git fetch origin && git checkout --detach origin/main
 gradle :app:assembleRelease          # unsigned: app/build/outputs/apk/release/app-release-unsigned.apk
 export ANDROID_HOME="$LOCALAPPDATA/Android/Sdk"
 export OLD_KEYSTORE=/c/nova-keys/old.keystore OLD_KEY_ALIAS='<old alias>' NEW_KEYSTORE=/c/nova-keys/new.keystore NEW_KEY_ALIAS=nova2026

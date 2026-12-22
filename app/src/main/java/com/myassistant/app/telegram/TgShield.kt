@@ -65,9 +65,6 @@ object TgShield {
     fun start(ctx: Context): Boolean {
         app = ctx.applicationContext
         if (client != null) return true
-        if (!com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.TELEGRAM)) {
-            _state.value = "error"; lastError = "Nova Dev: Telegram is off (build with -PnovaDevOptIns=telegram)"; return false
-        }
         if (!hasApi(app)) { _state.value = "error"; lastError = "no_api"; return false }
         if (migrating) return true
         runCatching { Client.execute(TdApi.SetLogVerbosityLevel(1)) }

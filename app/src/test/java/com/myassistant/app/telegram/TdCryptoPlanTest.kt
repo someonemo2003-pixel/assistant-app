@@ -66,7 +66,7 @@ class TdCryptoPlanTest {
         assertArrayEquals(k, TdKeyBlob.open(wrap, blob, aad))
 
         // another app, a flipped bit, another wrapping key, another version, a truncated blob: all refused
-        assertThrows(Exception::class.java) { TdKeyBlob.open(wrap, blob, TdKeyBlob.aad("com.myassistant.app.dev")) }
+        assertThrows(Exception::class.java) { TdKeyBlob.open(wrap, blob, TdKeyBlob.aad("com.example.other")) }
         assertThrows(Exception::class.java) { TdKeyBlob.open(wrap, blob.copyOf().also { it[20] = (it[20] + 1).toByte() }, aad) }
         assertThrows(Exception::class.java) { TdKeyBlob.open(aesKey(), blob, aad) }
         assertThrows(Exception::class.java) { TdKeyBlob.open(wrap, blob.copyOf().also { it[0] = 2 }, aad) }

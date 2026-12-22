@@ -67,7 +67,7 @@ gradle :app:assembleRelease        # R8-minified; unsigned unless a signing key 
 them, debug builds use Android's debug key and release builds are unsigned. Never commit a keystore or password.
 
 **Telegram app id.** `TG_API_ID` / `TG_API_HASH` come from environment variables (CI secrets). If unset, the build
-falls back to values hard-coded in `app/build.gradle.kts` (see `KNOWN-ISSUES.md`).
+has no app id (`0` and an empty hash), and the Telegram shield asks for the user's own.
 
 ## 4. Test
 

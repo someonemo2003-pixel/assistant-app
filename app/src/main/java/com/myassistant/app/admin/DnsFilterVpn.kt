@@ -80,9 +80,7 @@ class DnsFilterVpn : VpnService() {
     private val writeLock = Any()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == "stop" || phoneWideDnsOn(this) ||
-            !com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.VPN)
-        ) { stopAll(); return START_NOT_STICKY }
+        if (intent?.action == "stop" || phoneWideDnsOn(this)) { stopAll(); return START_NOT_STICKY }
         if (tun == null) start()
         return START_STICKY
     }

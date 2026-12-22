@@ -1,4 +1,7 @@
-# Signing-key rotation (prepared, OFF by default)
+# Signing-key rotation
+
+**Status: done.** Rotation has been on since v7.7.32, and `.github/signing/rotation-required` makes CI refuse a release
+without the new key. The text below is the original runbook, written before it was turned on.
 
 This branch adds everything needed to move Nova's release signing to a new key **without** forcing a reinstall,
 using Android's APK Signature Scheme v3 key rotation (a "signing lineage" that says "the new key is the old key's

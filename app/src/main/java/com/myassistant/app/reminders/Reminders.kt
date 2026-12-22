@@ -213,8 +213,6 @@ class ReminderReceiver : BroadcastReceiver() {
         }
         com.myassistant.app.core.Background.finish(ctx, "إعادة ضبط التذكيرات بعد التشغيل", goAsync()) {
             ReminderScheduler.rescheduleAll(ctx)
-            // Nova Dev: the phone-acting jobs below stay off unless opted in (core/DevIsolation.kt).
-            if (!com.myassistant.app.core.DevIsolation.allowed(com.myassistant.app.core.DevIsolation.Feature.BACKGROUND)) return@finish
             runCatching { com.myassistant.app.health.Health.schedule(ctx) }
             runCatching { com.myassistant.app.mail.NovaReport.schedule(ctx) }
             runCatching { com.myassistant.app.focus.Focus.apply(ctx) }
