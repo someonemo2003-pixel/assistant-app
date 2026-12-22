@@ -37,6 +37,15 @@ class AppListsTest {
         }
     }
 
+    @Test fun oldBlocksOfUnblockedAppsAreRecognised() {
+        assertTrue(AppLists.isUnblocked("com.chess", "com.chess"))
+        assertTrue(AppLists.isUnblocked(null, "chess"))
+        assertTrue(AppLists.isUnblocked(null, "Lichess"))
+        assertFalse(AppLists.isUnblocked("com.facebook.katana", "Facebook"))
+        assertFalse(AppLists.isUnblocked("com.some.other", "Chess"))
+        assertFalse(AppLists.isUnblocked(null, "TikTok"))
+    }
+
     @Test fun sitesAreBareDomains() {
         for ((p, sites) in AppLists.SITE_OF) for (s in sites) {
             assertFalse("$p: $s", s.startsWith("http") || s.startsWith("www.") || s.contains('/') || s.contains(' '))
