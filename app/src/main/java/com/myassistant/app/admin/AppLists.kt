@@ -49,6 +49,9 @@ internal object AppLists {
         "com.storymatrix.drama" to listOf("DramaBox", "Drama Box", "دراما بوكس", "دراما بوكس"),
         "com.deepvision.shortdrama" to listOf("Drama Pops", "دراما بوبس"),
         "com.netshort.abroad" to listOf("NetShort", "نت شورت"),
+        // Taken off the block list (see UNBLOCKED)
+        "com.chess" to listOf("Chess", "Chess.com"),
+        "org.lichess.mobileapp" to listOf("Lichess"),
         // Not requested but common
         "com.twitter.android" to listOf("X", "Twitter", "تويتر"),
         "com.google.android.youtube" to listOf("YouTube", "يوتيوب"),
@@ -93,6 +96,11 @@ internal object AppLists {
 
     /** Taken off the block list at the owner's request (Amazon Shopping: 11 Dec 2026; Chess.com and Lichess: 22 Dec 2026). */
     val UNBLOCKED = setOf("com.amazon.mShop.android.shopping", "com.chess", "org.lichess.mobileapp")
+
+    /** Is this block (a package, or only a name when the package isn't known) for an app in [UNBLOCKED]? */
+    fun isUnblocked(pkg: String?, name: String): Boolean =
+        if (pkg != null) UNBLOCKED.any { it.equals(pkg, true) }
+        else UNBLOCKED.any { u -> u.equals(name, true) || KNOWN[u].orEmpty().any { it.equals(name.trim(), true) } }
 
     val SITE_OF = mapOf(
         "com.facebook.katana" to listOf("facebook.com", "fb.com", "fb.watch"), "com.facebook.lite" to listOf("facebook.com", "fb.com"),
