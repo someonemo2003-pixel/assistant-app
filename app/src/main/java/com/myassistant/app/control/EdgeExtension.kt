@@ -210,6 +210,8 @@ object EdgeUpdater {
         private set
 
     private const val EDGE = "com.microsoft.emmx.canary"
+    /** An automatic run that stopped because the user is using the phone (never shown). */
+    private const val LEFT_HOME = "left-home"
     private val MENU = listOf("More options", "المزيد من الخيارات", "خيارات إضافية", "المزيد", "Customize and control", "تخصيص Microsoft Edge والتحكم فيه")
     private val SETTINGS = listOf("Settings", "الإعدادات")
     private val DEV = listOf("Developer options", "خيارات المطور", "خيارات المطوّر", "خيارات المطورين")
@@ -231,7 +233,7 @@ object EdgeUpdater {
 
     /** From the screen watcher: on the home screen, not in a lock, with an update waiting → do it now. */
     fun maybeAuto(ctx: Context, pkg: String) {
-        if (running || !(pkg.contains("launcher") || pkg.contains("home"))) return
+        if (running || !isHome(pkg)) return
         val now = android.os.SystemClock.uptimeMillis()
         if (now - lastAutoCheck < 30_000) return
         lastAutoCheck = now
@@ -245,14 +247,35 @@ object EdgeUpdater {
         p.edit { putInt("tries", p.getInt("tries", 0) + 1) }
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
             android.widget.Toast.makeText(ctx, "بحدّث إضافة Edge لوحدي… سيب الموبايل دقيقة", android.widget.Toast.LENGTH_LONG).show()
-            val r = run(ctx)
+            val r = run(ctx, auto = true)
+            if (r == LEFT_HOME) { p.edit { putInt("tries", (p.getInt("tries", 0) - 1).coerceAtLeast(0)) }; return@launch }
             if (r.startsWith("✅")) p.edit { remove("pending") }
             runCatching { com.myassistant.app.terminal.Termux.notifyDone(ctx, "إضافة Edge", r) }
         }
     }
 
-    /** Returns an Arabic line for the user (✅ … when it worked). */
-    suspend fun run(ctx: Context, onStep: (String) -> Unit = { com.myassistant.app.agent.AgentStatus.set(it) }): String {
+    internal fun isHome(pkg: String) = pkg.contains("launcher") || pkg.contains("home")
+
+    /** Only Edge Canary itself: anything else in front (a video, another app) is never tapped or swiped. */
+    internal fun isEdge(pkg: String?) = pkg == EDGE
+
+    private fun frontPkg(s: ScreenService) = s.rootInActiveWindow?.packageName?.toString()
+
+    /** Edge can take a moment to open, or not open at all (the phone refused, or the user went elsewhere). */
+    private suspend fun waitForEdge(s: ScreenService): Boolean {
+        repeat(25) { if (isEdge(frontPkg(s))) return true; kotlinx.coroutines.delay(200) }
+        return false
+    }
+
+    private suspend fun scrollEdge(s: ScreenService) {
+        if (isEdge(frontPkg(s))) { s.scroll(true); s.waitIdle() }
+    }
+
+    /**
+     * Returns an Arabic line for the user (✅ … when it worked). [auto]: nobody asked for it now, so if the user left
+     * the home screen while the file was being built, it stops with [LEFT_HOME] and waits for the next time.
+     */
+    suspend fun run(ctx: Context, auto: Boolean = false, onStep: (String) -> Unit = { com.myassistant.app.agent.AgentStatus.set(it) }): String {
         if (running) return "التحديث شغال بالفعل، استنى يخلص."
         running = true
         try {
@@ -262,10 +285,15 @@ object EdgeUpdater {
             val have = EdgeExtension.installedVersions()
             if (have.isNotEmpty() && have.all { !com.myassistant.app.modules.ModuleManifest.newer(v, it) }) return "✅ الإضافة أصلًا آخر نسخة ($v)."
             onStep("ببني نسخة $v في Termux…")
-            EdgeExtension.build(ctx)?.let { return "مقدرتش أبني الإضافة: $it" }
+            // An automatic run that stopped after building doesn't build the same file again.
+            if (!auto || prefs(ctx).getString("built", "") != v) {
+                EdgeExtension.build(ctx)?.let { return "مقدرتش أبني الإضافة: $it" }
+            }
+            prefs(ctx).edit { remove("built") }
             val s = ScreenService.current ?: return "اتبنت (التنزيلات ← ${EdgeExtension.crxName(v)}) بس التحكم في الشاشة مقفول، فركّبها من Edge بإيدك."
+            if (auto && !isHome(frontPkg(s).orEmpty())) { prefs(ctx).edit { putString("built", v) }; return LEFT_HOME }
             onStep("بفتح Edge…")
-            if (!openCrxInstaller(ctx, s)) return "اتبنت (${EdgeExtension.crxName(v)}) بس موصلتش لـ «Extension install by crx» في Edge. " +
+            if (!openCrxInstaller(ctx, s)) return if (!isEdge(frontPkg(s))) "اتبنت (${EdgeExtension.crxName(v)}) بس Edge مش هو المفتوح على الشاشة، فوقفت التركيب." else "اتبنت (${EdgeExtension.crxName(v)}) بس موصلتش لـ «Extension install by crx» في Edge. " +
                 "علّمني الطريق مرة: ⚡ ← «🎓 علّم نوفا طريق تحديث Edge»، واعمل الخطوات بإيدك وأنا هحفظها."
             onStep("بختار الملف وبركّب…")
             val r = EdgeInstallCrxTool().pickAndAdd(ctx)
@@ -274,7 +302,7 @@ object EdgeUpdater {
         } finally { running = false }
     }
 
-    /** Every node on screen (to look things up by view id or exact label). */
+    /** Every node on Edge's screen (to look things up by view id or exact label); nothing when another app is in front. */
     private fun nodes(s: ScreenService): List<android.view.accessibility.AccessibilityNodeInfo> {
         val out = ArrayList<android.view.accessibility.AccessibilityNodeInfo>()
         fun walk(n: android.view.accessibility.AccessibilityNodeInfo?, d: Int) {
@@ -282,7 +310,7 @@ object EdgeUpdater {
             out += n
             for (i in 0 until n.childCount) walk(n.getChild(i), d + 1)
         }
-        walk(s.rootInActiveWindow, 0)
+        s.rootInActiveWindow?.takeIf { isEdge(it.packageName?.toString()) }?.let { walk(it, 0) }
         return out
     }
 
@@ -355,6 +383,7 @@ object EdgeUpdater {
         if (path.length() == 0) return false
         val open = ctx.packageManager.getLaunchIntentForPackage(EDGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         ctx.startActivity(open)
+        if (!waitForEdge(s)) return false
         kotlinx.coroutines.delay(1800); s.waitIdle(300, 400, 3000)
         for (i in 0 until path.length()) {
             val st = path.getJSONObject(i)
@@ -366,7 +395,7 @@ object EdgeUpdater {
                 val n = all.firstOrNull { id.isNotBlank() && it.viewIdResourceName == id && (label.isBlank() || s.label(it).equals(label, true)) }
                     ?: all.firstOrNull { label.isNotBlank() && s.label(it).equals(label, true) }
                     ?: all.firstOrNull { id.isNotBlank() && it.viewIdResourceName == id && all.count { o -> o.viewIdResourceName == id } == 1 }
-                if (n != null && s.tap(n)) { s.waitIdle(250, 300, 2500); done = true } else { s.scroll(true); s.waitIdle() }
+                if (n != null && s.tap(n)) { s.waitIdle(250, 300, 2500); done = true } else scrollEdge(s)
             }
             if (!done) return false
         }
@@ -376,7 +405,10 @@ object EdgeUpdater {
     /** Edge Canary → Settings → Developer options → "Extension install by crx" (tapped). */
     private suspend fun openCrxInstaller(ctx: Context, s: ScreenService): Boolean {
         // The way the user showed Nova, if they did.
+        val hasPath = prefs(ctx).getString("path", "[]") != "[]"
         if (runCatching { replayLearned(ctx, s) }.getOrDefault(false)) return true
+        // It stopped because Edge isn't in front (the user went elsewhere): don't pull them back into Edge.
+        if (hasPath && !isEdge(frontPkg(s))) return false
         val open = ctx.packageManager.getLaunchIntentForPackage(EDGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         // Straight to Edge's settings when it allows it; else through its menu.
         val direct = runCatching {
@@ -384,20 +416,23 @@ object EdgeUpdater {
         }.getOrDefault(false)
         if (!direct) {
             ctx.startActivity(open)
+            if (!waitForEdge(s)) return false
             kotlinx.coroutines.delay(1800); s.waitIdle(300, 400, 3000)
             if (!tapMenu(s)) return false
             // If a profile/account screen opened instead, go back and try once more.
             if (!tapAny(s, SETTINGS)) {
+                if (!isEdge(frontPkg(s))) return false
                 s.performGlobalAction(android.accessibilityservice.AccessibilityService.GLOBAL_ACTION_BACK); s.waitIdle()
                 if (!tapMenu(s) || !tapAny(s, SETTINGS)) return false
             }
-        } else { kotlinx.coroutines.delay(1200); s.waitIdle(300, 400, 3000) }
+        } else { if (!waitForEdge(s)) return false; kotlinx.coroutines.delay(1200); s.waitIdle(300, 400, 3000) }
         repeat(8) {
             if (tapAny(s, DEV)) {
-                repeat(4) { if (tapAny(s, CRX.take(2)) || tapAny(s, listOf("crx"), exact = false)) return true; s.scroll(true); s.waitIdle() }
+                repeat(4) { if (tapAny(s, CRX.take(2)) || tapAny(s, listOf("crx"), exact = false)) return true; scrollEdge(s) }
                 return false
             }
-            s.scroll(true); s.waitIdle()
+            if (!isEdge(frontPkg(s))) return false
+            scrollEdge(s)
         }
         return false
     }

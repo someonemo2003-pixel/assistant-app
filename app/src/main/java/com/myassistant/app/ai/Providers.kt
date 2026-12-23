@@ -333,7 +333,10 @@ class ProviderRouter(
         val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
         trace?.nextStep()
         // Every provider gets complete call/result pairs; strict ones reject the request otherwise.
-        val clean = RequestShape.paired(history)
+        // Only the answer the user sees: background jobs may ask for the word NONE.
+        val inChat = kotlin.coroutines.coroutineContext[StreamNowKey] != null
+        val dropNone = inChat && !EmptyAnswer.expected(history)
+        val clean = RequestShape.paired(if (inChat) EmptyAnswer.without(history) else history)
         val fullSize = RequestShape.size(system, clean, tools)
         for ((index, entry) in list.withIndex()) {
             val (id, p) = entry
@@ -371,6 +374,10 @@ class ProviderRouter(
                     }
                     // Some free models break down and write fake tool tags or other languages: try the next one.
                     if (reply.toolCalls.isEmpty() && looksBroken(reply.text)) throw ProviderException("رد مكسور")
+                    if (dropNone && EmptyAnswer.matches(reply.text)) {
+                        if (reply.toolCalls.isEmpty()) throw ProviderException("رد مكسور")
+                        return reply.copy(text = "", providerName = p.name)
+                    }
                     return reply.copy(providerName = p.name)
                 } catch (e: CancellationException) {
                     failure = "cancelled"

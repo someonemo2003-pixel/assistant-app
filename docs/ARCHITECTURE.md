@@ -51,6 +51,7 @@ SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel =
 | `admin` | Device owner (`DeviceOwner`, `AdminReceiver`), app lists and categories, browser policy, bank pause service, DNS filter VPN, protection lock |
 | `focus` | Focus rules, strict mode (`StrictMode`, `StrictLockActivity`), weekly report, Quran player, adult-content trigger |
 | `prayer` | Prayer times, `PrayerLockActivity`, habits |
+| `streaks` | Daily goals over the habit log: days in a row, chat tools (`streak_set`…), the evening reminder |
 | `memory` / `semantic` | SQLite FTS memory, Arabic normalisation; EmbeddingGemma model, tokenizer, vectors, `Recall` |
 | `data` | `ChatStore` (one permanent chat), paging, `ChatLog.post`, `AppSettings`, backup/restore, fresh start |
 | `mail` | IMAP/SMTP client, Gmail API, the 3-day Nova report and daily report scheduling |

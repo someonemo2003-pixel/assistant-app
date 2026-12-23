@@ -20,7 +20,7 @@ object Backup {
         "reply_memory.db",
     )
     private val prefs = listOf(
-        "settings", "providers", "mail", "report", "health", "accounts", "guard", "focus", "updates", "prayer", "reading", "teacher",
+        "settings", "providers", "mail", "report", "health", "accounts", "guard", "focus", "updates", "prayer", "streaks", "reading", "teacher",
         // auto reply (people, ready replies), modules (characters like Omar, rules, settings), routines, Edge link, places
         "auto_reply", "modules", "routines", "browser_bridge", "place_tracker", "dispatcher", "app_sections", "proactive",
         // which conversation is the one chat, and how far memory has read it

@@ -18,6 +18,7 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
     suspend fun extract(messages: List<ChatMessage>): Int {
         val lines = messages
             .filter { (it.role == Role.USER || it.role == Role.ASSISTANT) && it.text.isNotBlank() }
+            .filterNot { it.role == Role.ASSISTANT && com.myassistant.app.ai.EmptyAnswer.matches(it.text) }
             .takeLast(40)
             .joinToString("\n") { (if (it.role == Role.USER) "User: " else "Assistant: ") + it.text.take(500) }
             .takeLast(8000)

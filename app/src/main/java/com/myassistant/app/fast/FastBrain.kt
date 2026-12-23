@@ -165,6 +165,11 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
                 val level = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY)
                 listOf(reply("البطارية $level%" + if (bm.isCharging) " وبتشحن " else ""))
             }
+            is LocalIntent.Streaks -> {
+                val tool = tools["streak_report"] ?: return null
+                val r = execute(tool, JSONObject())
+                actionMessages("streak_report", JSONObject(), r, r)
+            }
             is LocalIntent.CheckUpdate -> {
                 val tool = tools["check_update"] ?: return null
                 val r = execute(tool, JSONObject())
@@ -184,7 +189,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         if (failed) return null // let the big brain try instead
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
         lastExperienceId = exp.id; lastHow = "exact"
-        return actionMessages(exp.tool, args, result, exp.reply)
+        return actionMessages(exp.tool, args, result, withStreak(result, exp.reply))
     }
 
     /**
@@ -217,7 +222,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
         lastExperienceId = exp.id; lastHow = how
         val reply = if (argsJson == exp.args) exp.reply else Templates.adaptReply(exp.reply, exp.phrase, text)
-        return actionMessages(exp.tool, args, result, reply)
+        return actionMessages(exp.tool, args, result, withStreak(result, reply))
     }
 
     private fun prayerTimeText(i: LocalIntent.PrayerTime): String {
@@ -288,7 +293,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             is LocalIntent.Alarm -> if (result.startsWith("Alarm set")) action.reply else "معرفتش أضبط المنبه، تطبيق الساعة مستجابش."
             is LocalIntent.Timer -> if (result.startsWith("Timer started")) action.reply else "معرفتش أشغّل المؤقت."
             is LocalIntent.Prayed -> if (result == "Which prayer?") return null else "${action.reply} ($result)"
-            else -> action.reply
+            else -> withStreak(result, action.reply)
         }
         return actionMessages(action.tool, args, result, answer)
     }
@@ -366,6 +371,11 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         oc.lastPlanAt = 0L
         return actionMessages("opencode_do", args, r, oc.clean(r).takeLast(3000).ifBlank { "OpenCode خلّص." })
     }
+
+    /** A logged habit with a streak answers with where the streak is now, never with the count in an old saved reply. */
+    private fun withStreak(result: String, reply: String): String =
+        result.lineSequence().firstOrNull { it.startsWith(com.myassistant.app.prayer.STREAK_MARK) }
+            ?.let { "سجلتها ✓\n" + it.removePrefix(com.myassistant.app.prayer.STREAK_MARK) } ?: reply
 
     /** Same shape the AI produces (call → result → reply), so the conversation stays consistent. */
     private fun actionMessages(toolName: String, args: JSONObject, result: String, text: String): List<ChatMessage> {

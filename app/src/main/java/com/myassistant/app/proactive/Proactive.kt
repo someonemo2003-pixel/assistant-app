@@ -117,7 +117,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
             )
         }.getOrNull() ?: return null
         val text = reply.text.trim().lineSequence().firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        if (text.isEmpty() || text.equals("NONE", true) || text.startsWith("NONE", true) || text.length > 300) return null
+        if (text.isEmpty() || com.myassistant.app.ai.EmptyAnswer.matches(text) || text.startsWith("NONE", true) || text.length > 300) return null
 
         val recent = (p.getString("recent", "").orEmpty().lines().filter { it.isNotBlank() } + "$today: $text").takeLast(8)
         p.edit { putString("day", today).putInt("count", sentToday + 1).putString("recent", recent.joinToString("\n")) }

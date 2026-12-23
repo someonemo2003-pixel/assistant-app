@@ -116,7 +116,8 @@ class AppGraph(context: Context) {
         com.myassistant.app.settings.CheckUpdateTool(), com.myassistant.app.settings.OpenSetupTool(),
         com.myassistant.app.teacher.TeacherReportTool(),
         com.myassistant.app.prayer.PrayedTool(), com.myassistant.app.prayer.PrayerLockPlacesTool(), com.myassistant.app.prayer.PrayerReportTool(),
-        com.myassistant.app.prayer.LogHabitTool(), com.myassistant.app.prayer.HabitReportTool(), com.myassistant.app.reading.ReadingReportTool(),
+        com.myassistant.app.prayer.LogHabitTool(), com.myassistant.app.prayer.HabitReportTool(),
+        com.myassistant.app.streaks.StreakSetTool(), com.myassistant.app.streaks.StreakReportTool(), com.myassistant.app.streaks.StreakRemoveTool(), com.myassistant.app.reading.ReadingReportTool(),
         com.myassistant.app.focus.FocusAddTool(), com.myassistant.app.focus.FocusListTool(), com.myassistant.app.focus.FocusRemoveTool(),
         ReadNotificationsTool(), MissedMessagesTool(), ReplyNotificationTool(), com.myassistant.app.control.AutoReplyTool(), com.myassistant.app.control.SendWhatsAppTool(),
         FindContactTool(),
@@ -191,6 +192,7 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.places.PlaceTracker.start(appContext) }
         runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(appContext) }
         runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(appContext) }
+        runCatching { com.myassistant.app.streaks.Streaks.schedule(appContext) }
         // Browser rules (no InPrivate, no new profiles) and only Edge Canary, every time Nova starts.
         com.myassistant.app.core.Background.run(appContext, "تطبيق قواعد الموبايل عند التشغيل") {
             runCatching { com.myassistant.app.admin.BrowserPolicy.apply(appContext) }.onFailure { com.myassistant.app.update.Reporter.report(appContext, "قواعد المتصفح ما اتطبقتش", it) }
