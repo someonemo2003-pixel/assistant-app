@@ -71,7 +71,11 @@ class DailyModel(app: Application) : AndroidViewModel(app), DailyActions {
                     ReminderState(Streaks.reminderTime(ctx).takeIf { it != "off" }, !NotificationManagerCompat.from(ctx).areNotificationsEnabled()),
                 )
             }
-            _state.update { it.copy(loading = false, loadError = null, streaks = fresh.first, tasks = fresh.second, reminder = fresh.third) }
+            _state.update {
+                // Back from allowing notifications: the open reminder sheet must not keep saying they are off.
+                val sheet = (it.sheet as? DailySheet.Reminder)?.copy(blocked = fresh.third.blocked) ?: it.sheet
+                it.copy(loading = false, loadError = null, streaks = fresh.first, tasks = fresh.second, reminder = fresh.third, sheet = sheet)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
