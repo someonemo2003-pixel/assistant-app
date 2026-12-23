@@ -84,9 +84,12 @@ object Focus {
 
     fun remove(ctx: Context, nameOrId: String): String {
         val q = nameOrId.trim()
+        if (q.isEmpty()) return "Error: قولّي اسم قاعدة التركيز اللي عايز تلغيها."
         val before = rules(ctx)
-        val after = before.filterNot { it.name.contains(q, true) || it.id.toString() == q || it.labels.any { l -> l.equals(q, true) } }
-        if (after.size == before.size) return "مش لاقي قاعدة اسمها \"$q\""
+        val matches = before.filter { it.name.contains(q, true) || it.id.toString() == q || it.labels.any { l -> l.equals(q, true) } }
+        if (matches.isEmpty()) return "مش لاقي قاعدة اسمها \"$q\""
+        if (matches.size > 1) return "لقيت أكتر من قاعدة: ${matches.joinToString("، ") { "${it.name} (${it.id})" }}. حدّد الاسم أو الرقم بدقة."
+        val after = before.filterNot { it.id == matches.single().id }
         save(ctx, after)
         apply(ctx)
         return "اتشالت"

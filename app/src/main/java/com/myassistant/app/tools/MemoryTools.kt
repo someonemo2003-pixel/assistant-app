@@ -1,5 +1,6 @@
 package com.myassistant.app.tools
 
+import com.myassistant.app.memory.addOnce
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -13,15 +14,21 @@ class RememberTool : Tool {
     override val parameters = Schema.obj(
         "fact" to Schema.string("The fact to remember, one sentence"),
         "category" to Schema.string("One of: " + com.myassistant.app.memory.MemoryCategories.all.keys.joinToString(" | ")),
-        required = listOf("fact", "category"),
+        required = listOf("fact"),
     )
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val fact = args.str("fact")
         if (fact.isEmpty()) return "Nothing to save"
         val cat = com.myassistant.app.memory.MemoryCategories.normalize(args.str("category"))
-        withContext(Dispatchers.IO) { ctx.memory.add(fact, cat) }
-        return "Saved ($cat)"
+        val folder = withContext(Dispatchers.IO) { ctx.memory.addOnce(fact, cat) } ?: return "Error: the fact could not be saved"
+        return "$SAVED ($folder)"
+    }
+
+    companion object {
+        private const val SAVED = "Saved"
+        /** Whether a result of this tool means the fact is stored. */
+        fun isSaved(result: String) = result.startsWith(SAVED)
     }
 }
 

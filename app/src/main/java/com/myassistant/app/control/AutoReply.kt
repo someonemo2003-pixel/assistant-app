@@ -235,7 +235,8 @@ object AutoReply {
         if (typing()) return "$why, and the user kept typing"
         val before = s.rootInActiveWindow?.packageName?.toString().orEmpty()
         val r = runCatching { inApp(conversation, msg) }.getOrElse { "failed: ${it.message}" }
-        if (!r.startsWith("Sent")) return "$why, and sending inside WhatsApp failed ($r)"
+        // Send was pressed: calling it a failure would send the same reply again later.
+        if (!r.startsWith("Sent") && !r.startsWith(WhatsAppSender.UNCONFIRMED)) return "$why, and sending inside WhatsApp failed ($r)"
         runCatching { backTo(ctx, s, before) }
         return null
     }

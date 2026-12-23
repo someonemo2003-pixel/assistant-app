@@ -6,6 +6,7 @@ import com.myassistant.app.core.Role
 import com.myassistant.app.core.ToolCall
 import com.myassistant.app.core.newId
 import com.myassistant.app.prayer.Prayer
+import com.myassistant.app.tools.RememberTool
 import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.ToolRegistry
 import com.myassistant.app.tools.has
@@ -135,7 +136,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             is LocalIntent.Prayed, is LocalIntent.Habit -> perform(intent)
             is LocalIntent.Remember -> run(
                 "remember", JSONObject().put("fact", intent.fact),
-                ok = { it == "Saved" },
+                ok = { RememberTool.isSaved(it) },
                 success = "حفظتها ✓",
                 failure = "معرفتش أحفظها.",
             )
@@ -185,8 +186,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         val tool = tools[exp.tool]?.takeIf { it.learnable } ?: return null
         val args = runCatching { JSONObject(exp.args) }.getOrNull() ?: return null
         val result = execute(tool, args)
-        val failed = listOf("Error", "Missing", "Invalid", "No ", "Cannot", "App not found").any { result.startsWith(it) }
-        if (failed) return null // let the big brain try instead
+        if (com.myassistant.app.tools.Outcome.of(result) != com.myassistant.app.tools.Outcome.DONE) return null // let the big brain try instead
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
         lastExperienceId = exp.id; lastHow = "exact"
         return actionMessages(exp.tool, args, result, withStreak(result, exp.reply))
@@ -217,8 +217,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         val tool = tools[exp.tool]?.takeIf { it.learnable } ?: return null
         val args = runCatching { JSONObject(argsJson) }.getOrNull() ?: return null
         val result = execute(tool, args)
-        val failed = listOf("Error", "Missing", "Invalid", "No ", "Cannot", "App not found").any { result.startsWith(it) }
-        if (failed) return null
+        if (com.myassistant.app.tools.Outcome.of(result) != com.myassistant.app.tools.Outcome.DONE) return null
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
         lastExperienceId = exp.id; lastHow = how
         val reply = if (argsJson == exp.args) exp.reply else Templates.adaptReply(exp.reply, exp.phrase, text)

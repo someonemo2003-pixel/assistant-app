@@ -8,6 +8,7 @@ import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.findContacts
 import com.myassistant.app.tools.has
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -32,8 +33,7 @@ object WhatsAppSender {
                 if (ctx.launch(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))) {
                     val sendBtn = s.waitFor("id:$pkg:id/send", 7000)
                     if (sendBtn != null && s.tap(sendBtn)) {
-                        s.waitIdle()
-                        return@withContext "Sent on WhatsApp to $to"
+                        return@withContext afterSend(s, pkg, to, message)
                     }
                 }
             }
@@ -60,8 +60,20 @@ object WhatsAppSender {
         if (!s.type(entry, message, append = false)) return FALLBACK
         val sendBtn = s.waitFor("id:$pkg:id/send", 2000) ?: return FALLBACK
         if (!s.tap(sendBtn)) return FALLBACK
+        return afterSend(s, pkg, to, message)
+    }
+
+    /** WhatsApp empties the box when it takes the message. Until then, pressing Send proves nothing. */
+    private suspend fun afterSend(s: ScreenService, pkg: String, to: String, message: String): String {
         s.waitIdle()
-        return "Sent on WhatsApp to $to"
+        val start = message.trim().take(20)
+        repeat(20) {
+            val box = s.find("id:$pkg:id/entry")
+            if (box != null && start !in s.label(box)) return "Sent on WhatsApp to $to"
+            delay(150)
+        }
+        return "$UNCONFIRMED in WhatsApp to $to, but couldn't confirm it went. Check with read_screen. Never send it again unless the " +
+            "text is still in the message box; if you can't tell, say so to the user."
     }
 
     private sealed interface Lookup {
@@ -88,6 +100,9 @@ object WhatsAppSender {
         val d = raw.removePrefix("+").removePrefix("00").filter { it.isDigit() }
         return if (d.length == 11 && d.startsWith("01")) "2$d" else d
     }
+
+    /** Send was pressed but the message wasn't seen leaving. */
+    internal const val UNCONFIRMED = "Pressed Send"
 
     private const val FALLBACK =
         "Automatic WhatsApp send didn't finish. Continue yourself with read_screen + do_steps (do NOT ask the user to do it)."

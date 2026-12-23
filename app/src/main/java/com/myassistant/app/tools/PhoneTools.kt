@@ -16,7 +16,7 @@ class SetAlarmTool : Tool {
         "hour" to Schema.integer("Hour 0-23"),
         "minute" to Schema.integer("Minute 0-59"),
         "label" to Schema.string("Optional alarm label"),
-        required = listOf("hour", "minute"),
+        required = listOf("hour"),
     )
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
