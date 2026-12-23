@@ -71,7 +71,7 @@ fun DailyContent(state: DailyUiState, actions: DailyActions, modifier: Modifier 
                     "عادة جديدة", actions::newStreak)
             }
             if (state.streaks.isEmpty() && state.loadError == null) item(span = full) {
-                Hint("ابدأ بعادة صغيرة", "اضغط على علامة الزائد، أو قول لنوفا «عايز أقرأ ٥ صفحات كل يوم».")
+                Hint("ابدأ بعادة صغيرة", "اضغط على علامة الزائد، أو قول لنوفا «عاوز ستريك قراية ٥ صفحات كل يوم».")
             }
             itemsIndexed(
                 state.streaks, key = { _, s -> "habit-${s.id}" },
