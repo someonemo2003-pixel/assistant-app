@@ -23,9 +23,9 @@ Found while preparing the handover (December 2026). Each item names where it liv
 8. Only `arm64-v8a` is packaged: Nova won't install on 32-bit-only or x86 emulators.
 
 ## Testing
-9. No instrumented tests and no UI tests in the repo. The Lunar Soul screens were checked with Robolectric
-    screenshots in a scratch copy that is not committed (RTL, LTR, 150 % font; `TESTING.md`). Dialogs, popups and
-    the lock-screen activities were not captured that way.
+9. No instrumented tests and no UI tests in the repo. An earlier interface was checked with Robolectric
+    screenshots in a separate scratch copy (see `TESTING.md`). Those screenshots predate Pocket Universe
+    and exclude dialogs, popups and the lock-screen activities.
 10. No recorded phone check of the individual items (v7.7.32 was reported as working in general): voice and the orb's per-word pulse (depends on the TTS engine calling
     `onRangeStart`), file picking, Google sign-in, Strict and Prayer lock screens, blur smoothness, the + menu and the
     model sheet.

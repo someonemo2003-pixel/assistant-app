@@ -35,8 +35,8 @@ APK sizes depend on the build number and TDLib, so compare them only within one 
 | `RememberReturnType` | `ui/TelegramShieldScreen.kt:149` |
 
 Most `MissingPermission` calls post notifications inside `runCatching`, so a missing permission is swallowed, not a
-crash. The `NewApi` ones call APIs above `minSdk 26`; each needs a check that the call is guarded by an SDK-level
-condition. They are behaviour questions, so they were left for a separate task. Top warnings on main: `UseKtx` 142,
+crash. The `NewApi` findings above refer to the minimum SDK at the time of PR #31.
+The current app requires Android 13 (`minSdk 33`). Guard calls to newer APIs by SDK level. Top warnings on main: `UseKtx` 142,
 `ObsoleteSdkInt` 23, `ApplySharedPref` 9, `StaticFieldLeak` 5.
 
 Lint differences branch vs main, warnings only: `res/raw/nova_thinking.json` unused (removed with Lottie); an unused

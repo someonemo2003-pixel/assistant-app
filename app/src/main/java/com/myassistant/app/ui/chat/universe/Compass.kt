@@ -71,10 +71,8 @@ internal fun CompassSheet(vm: AppViewModel, dismiss: () -> Unit, models: () -> U
             .padding(horizontal = 22.dp).padding(bottom = 24.dp)) {
             Text("دليل نوفا", style = Lunar.type.title)
             SectionHeading("يومك")
-            // Daily integration point once Screen.Daily lands in the page branch:
-            // IndexLine(NovaIcons.CheckCircle, "العادات والمهام") { open(Screen.Daily) }
+            IndexLine(NovaIcons.CheckCircle, "العادات والمهام") { open(Screen.Daily) }
             IndexLine(NovaIcons.Journal, "الذاكرة والتذكيرات") { open(Screen.Memory) }
-            IndexLine(NovaIcons.CheckCircle, "مهام جوجل") { open(Screen.Settings, "tasks") }
             IndexLine(NovaIcons.Document, "البريد") { open(Screen.Settings, "gmail") }
             SectionHeading("المساعد")
             IndexLine(NovaIcons.Moon, "اختيار الموديل") { dismiss(); models() }

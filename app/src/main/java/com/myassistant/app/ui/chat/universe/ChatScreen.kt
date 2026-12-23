@@ -132,10 +132,20 @@ internal fun ChatScreen(vm: AppViewModel) {
         listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold
     } }
     var folded by rememberSaveable { mutableStateOf(false) }
+    // Folding can make a short conversation fit and clamp its offset to zero. That is
+    // not a scroll back to the latest message. Keep it folded until explicitly expanded.
+    var readingFold by rememberSaveable { mutableStateOf(false) }
+    val returnedToLatest by remember(listState) { derivedStateOf {
+        !listState.isScrollInProgress && !listState.canScrollBackward && listState.canScrollForward
+    } }
+    LaunchedEffect(browsing, returnedToLatest, empty) {
+        if (empty || returnedToLatest) readingFold = false
+        else if (browsing) readingFold = true
+    }
     val scope = rememberCoroutineScope()
-    val autoFold = typing || browsing || screenHeight < 510.dp || vm.confirmRequest != null ||
+    val autoFold = typing || screenHeight < 510.dp || vm.confirmRequest != null ||
         vm.replyTo != null || vm.attachments.isNotEmpty()
-    val compact = autoFold || folded
+    val compact = autoFold || folded || readingFold
     LaunchedEffect(empty, voice, compact) {
         UniverseScene.reading = compact
         UniverseScene.setChatMood(when {
@@ -159,8 +169,8 @@ internal fun ChatScreen(vm: AppViewModel) {
                     model = configs.firstOrNull { it.id == sChat.ifEmpty { dChat } }?.name ?: "Nova",
                     noKey = readyCount == 0,
                     compact = compact,
-                    canToggle = !autoFold,
-                    onToggle = { folded = !folded },
+                    canToggle = !autoFold && !browsing,
+                    onToggle = { folded = !compact; readingFold = false },
                     onMemory = { vm.screen = Screen.Memory },
                     onModel = {
                         if (readyCount == 0) { vm.setupSection = "providers"; vm.screen = Screen.Settings }

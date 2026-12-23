@@ -22,8 +22,8 @@ Start here. Each topic has its own file in `docs/`.
 
 - One Android app, package `com.myassistant.app`, with the standard `debug` and `release` build types. The separate
   Nova Dev build and the unmerged Windows app are not part of it.
-- The Lunar Soul redesign, signing-key rotation, the Telegram app id from secrets and the pull-request check are all on
-  `main` and released. The newest version is on the GitHub Releases page; what each one contains is in `NOVA-STATUS.md`.
+- Pocket Universe is the only appearance in this tree. See [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md).
+- Check GitHub Releases for the latest published build and `NOVA-STATUS.md` for its contents.
 - A local `debug` APK has the same package as the real Nova but a different signing key, so it can't be installed on a
   phone that has the real one. See `DEVELOPMENT.md` §5.
 
