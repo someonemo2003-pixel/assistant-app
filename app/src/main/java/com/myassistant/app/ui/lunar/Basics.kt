@@ -97,7 +97,7 @@ fun Text(
             lineHeight = lineHeight,
         ),
     )
-    val mark = if (Themes.universe && !literal && onTextLayout == null) remember(text) { UniverseGlyphs.match(text.text) } else null
+    val mark = if (!literal && onTextLayout == null) remember(text) { UniverseGlyphs.match(text.text) } else null
     val display = if (mark == null) text else remember(text, mark) {
         buildAnnotatedString {
             append(text.subSequence(0, mark.start))

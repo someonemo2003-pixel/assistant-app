@@ -9,7 +9,6 @@ import androidx.compose.animation.core.tween
 import com.myassistant.app.ui.universe.GlassKind
 import com.myassistant.app.ui.universe.universeGlass
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
@@ -45,8 +44,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -169,7 +166,7 @@ fun LunarMenu(
                 .widthIn(min = 180.dp, max = 320.dp)
                 .heightIn(max = 460.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(vertical = if (Themes.harbor) 10.dp else 6.dp),
+                .padding(vertical = 6.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) { content() }
         }
@@ -187,7 +184,7 @@ fun LunarMenuItem(
     enabled: Boolean = true,
 ) {
     Row(
-        modifier.fillMaxWidth().heightIn(min = if (Themes.universe) 48.dp else 46.dp).clickable(enabled = enabled, onClick = onClick)
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -241,13 +238,13 @@ fun LunarSheet(
                     }
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {}
                     .clip(shape)
-                    .overlayPane(shape, sheet = true)
+                    .overlayPane(shape)
                     .navigationBarsPadding()
                     .imePadding(),
             ) {
-                // The handle you pull down: a thin crescent (Harbor: a compass rose).
+                // Drag down to close.
                 Box(
-                    Modifier.fillMaxWidth().height(if (Themes.universe) 48.dp else if (Themes.harbor) 36.dp else 28.dp).draggable(
+                    Modifier.fillMaxWidth().height(48.dp).draggable(
                         orientation = Orientation.Vertical,
                         state = rememberDraggableState { d -> scope.launch { drag.snapTo((drag.value + d).coerceAtLeast(0f)) } },
                         onDragStopped = {
@@ -257,8 +254,7 @@ fun LunarSheet(
                     ),
                     contentAlignment = Alignment.Center,
                 ) {
-                    if (Themes.harbor) TideRule(Modifier.width(88.dp))
-                    else Box(Modifier.width(38.dp).height(4.dp).background(Lunar.colors.mist.copy(alpha = 0.5f), Lunar.shapes.pill))
+                    Box(Modifier.width(38.dp).height(4.dp).background(Lunar.colors.mist.copy(alpha = 0.5f), Lunar.shapes.pill))
                 }
                 CompositionLocalProvider(LocalContentColor provides Lunar.colors.text) { content() }
             }
@@ -267,13 +263,5 @@ fun LunarSheet(
 }
 
 @Composable
-private fun Modifier.overlayPane(shape: androidx.compose.ui.graphics.Shape, sheet: Boolean = false): Modifier {
-    if (Themes.universe) return background(Lunar.colors.sky, shape).universeGlass(shape, GlassKind.Sheet)
-    val base = if (sheet) background(Brush.verticalGradient(listOf(Lunar.colors.panelHigh, Lunar.colors.panel)), shape)
-        else background(Lunar.colors.panelHigh, shape)
-    return base.drawBehind {
-        drawRect(Brush.linearGradient(0f to Color.White.copy(alpha = 0.055f), 0.35f to Color.Transparent,
-            start = androidx.compose.ui.geometry.Offset.Zero, end = androidx.compose.ui.geometry.Offset(size.width * 0.6f, size.height)))
-        topEdge(Color.White.copy(alpha = 0.2f))
-    }.border(0.8.dp, if (sheet) Lunar.brush.rim else Lunar.brush.cardRim, shape)
-}
+private fun Modifier.overlayPane(shape: androidx.compose.ui.graphics.Shape): Modifier =
+    background(Lunar.colors.sky, shape).universeGlass(shape, GlassKind.Sheet)

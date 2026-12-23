@@ -1,7 +1,7 @@
 # Architecture notes (for whoever extends this app)
 
 Kotlin + Jetpack Compose, single module `app`, package `com.myassistant.app`.
-The look is Nova's own design system, Lunar Soul, in `ui/lunar` (colours, type, icons, buttons, fields, dialogs, menus, sheets).
+Pocket Universe is Nova's only look. Its components live in `ui/lunar` (colours, type, icons, buttons, fields, dialogs, menus, sheets).
 Screens use only those components; there is no Material library in the build. Keep it that way: add a Lunar component
 rather than a Material one.
 Full handover docs: `docs/HANDOVER.md` (architecture, setup, security, design system, releases, known issues).

@@ -65,10 +65,10 @@ fun BlockAppsScreen(vm: AppViewModel) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(
-                start = if (Themes.universe) 18.dp else 16.dp, end = if (Themes.universe) 18.dp else 16.dp,
+                start = 18.dp, end = 18.dp,
                 top = padding.calculateTopPadding() + 4.dp, bottom = padding.calculateBottomPadding() + 24.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(if (Themes.universe) 12.dp else 10.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item(key = "summary") { Summary(rows.count { it.blocked }, owner) }
 

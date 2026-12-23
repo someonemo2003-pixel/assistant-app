@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "com.myassistant.app"
-        minSdk = 26
+        minSdk = 33
         targetSdk = 35
         versionCode = buildNumber
         versionName = System.getenv("VERSION_NAME")?.removePrefix("v")?.ifBlank { null } ?: "0.1.$buildNumber"

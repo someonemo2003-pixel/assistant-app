@@ -35,14 +35,14 @@
 
 ## Developer documentation (English)
 
-Nova is a single-module Kotlin + Jetpack Compose Android app (`com.myassistant.app`, minSdk 26, targetSdk 35,
-compileSdk 37.2, arm64 only) with its own design system, Lunar Soul, and no Material library.
+Nova is a single-module Kotlin + Jetpack Compose Android app (`com.myassistant.app`, minSdk 33, targetSdk 35,
+compileSdk 37.2, arm64 only) with its own design system, Pocket Universe, and no Material library.
 
 - [docs/HANDOVER.md](docs/HANDOVER.md): start here (status, next steps, index)
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md): stack, packages, AI routing, agent, tools, memory, services
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md): Windows 11 setup, build, test, debug, install
 - [docs/SECURITY.md](docs/SECURITY.md): permissions and sensitive data
-- [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md): Lunar Soul and Nova Orb
+- [docs/DESIGN-SYSTEM.md](docs/DESIGN-SYSTEM.md): Pocket Universe and the moon
 - [docs/RELEASES.md](docs/RELEASES.md): GitHub Actions and publishing
 - [docs/KNOWN-ISSUES.md](docs/KNOWN-ISSUES.md): bugs, debt, performance
 

@@ -89,7 +89,7 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
     ) { padding ->
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(horizontal = if (Themes.universe) 18.dp else 16.dp, vertical = 8.dp),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             status?.let { st ->

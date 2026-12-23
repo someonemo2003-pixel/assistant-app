@@ -67,7 +67,7 @@ fun SettingsScreen(vm: AppViewModel) {
             "gmail" -> item { MailCard(vm) }
             "backup" -> item { BackupCard(vm) }
             "tasks" -> item { GoogleTasksCard() }
-            "theme" -> item { ThemePicker() }
+            "theme" -> item { com.myassistant.app.ui.universe.UniverseSettingsPanel() }
             else -> {
             item {
                 val ready = remember(configs, keysVersion) { configs.count { it.enabled && vm.providerStore.hasKey(it.id) } }

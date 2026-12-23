@@ -49,10 +49,7 @@ import com.myassistant.app.ui.lunar.SectionHeading
 import com.myassistant.app.ui.lunar.Text
 import kotlin.math.roundToInt
 
-/**
- * "كوني": the Pocket Universe look's own settings, shown under Settings → المظهر only while the look is in use.
- * Sound is deliberately absent: this look has no audio.
- */
+/** Universe preferences under Settings → المظهر. */
 @androidx.annotation.RequiresApi(33)
 @Composable
 fun UniverseSettingsPanel() {
@@ -60,7 +57,7 @@ fun UniverseSettingsPanel() {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeading("كوني", Modifier.padding(top = 10.dp))
         // Today's moon, in words (the look never relies on the picture alone).
-        val phase = remember { MoonPhase.at(System.currentTimeMillis()) }
+        val phase = UniverseScene.phase
         Text(
             "قمر النهارده: ${(phase.illumination * 100).roundToInt()}٪ منوّر، ${if (phase.waxing) "بيزيد" else "بيقل"}. " +
                 "الطور حقيقي ومحسوب من التاريخ والساعة، من غير موقعك.",
@@ -100,15 +97,15 @@ fun UniverseSettingsPanel() {
                 LunarDivider()
                 SwitchRow("حركة المركبة", "الصاروخ بيلف في مداره وبيطلع جولات صغيرة", s.spacecraft) { s.changeSpacecraft(it) }
                 LunarDivider()
-                SwitchRow("عمق السما", "النجوم القريبة بتتحرك سنة لما تسحب الجرم", s.parallax) { s.changeParallax(it) }
+                SwitchRow("عمق السما", "القمر بيتحرك سنة مع السحب", s.parallax) { s.changeParallax(it) }
                 LunarDivider()
-                SwitchRow("الجيروسكوب", "السما بتميل مع الموبايل (مقفول في الأول)", s.gyroscope) { s.changeGyroscope(it) }
+                SwitchRow("الجيروسكوب", "القمر بيميل مع الموبايل (مقفول في الأول)", s.gyroscope) { s.changeGyroscope(it) }
                 LunarDivider()
                 SwitchRow("اهتزاز خفيف", "لمسة خفيفة لما تمسك الجرم", s.haptics) { s.changeHaptics(it) }
                 LunarDivider()
                 SwitchRow("حركة أقل", "الجرم والنجوم شبه ثابتين، والحالة بتفضل مكتوبة", s.reducedMotion) { s.changeReducedMotion(it) }
                 LunarDivider()
-                SwitchRow("توفير البطارية", "زجاج مطفي ثابت وفريمات أقل" + if (s.systemSaver) " (شغال دلوقتي من الموبايل)" else "", s.batterySaver) { s.changeBatterySaver(it) }
+                SwitchRow("توفير البطارية", "زجاج مطفي وسما ثابتة" + if (s.systemSaver) " (شغال دلوقتي من الموبايل)" else "", s.batterySaver) { s.changeBatterySaver(it) }
             }
         }
     }
@@ -179,23 +176,5 @@ private fun SliderRow(title: String, value: Float, min: Float, max: Float, onCha
                 drawCircle(Color.White.copy(alpha = 0.25f), r - 0.5f, Offset(x, y), style = Stroke(1f))
             }
         }
-    }
-}
-
-/** The picker's preview of this look: charcoal space, a few stars, a part-lit moon, its orbit and a coral craft. */
-@Composable
-fun UniversePreview(modifier: Modifier = Modifier) {
-    Canvas(modifier) {
-        drawRect(Color(0xFF101216))
-        val w = size.width
-        val h = size.height
-        listOf(0.12f to 0.18f, 0.8f to 0.12f, 0.3f to 0.82f, 0.9f to 0.7f, 0.55f to 0.08f, 0.18f to 0.55f)
-            .forEach { (x, y) -> drawCircle(Color(0xFFE4E2DE).copy(alpha = 0.55f), 1.dp.toPx(), Offset(w * x, h * y)) }
-        val c = Offset(w * 0.5f, h * 0.5f)
-        val r = size.minDimension * 0.24f
-        drawOval(Color(0xFFD6D4D0).copy(alpha = 0.3f), Offset(c.x - r * 1.6f, c.y - r * 0.45f), androidx.compose.ui.geometry.Size(r * 3.2f, r * 0.9f), style = Stroke(1.dp.toPx()))
-        drawCircle(Brush.radialGradient(0f to Color(0xFFE2E0DC), 0.45f to Color(0xFF9A9EA6), 0.8f to Color(0xFF2A2D33), 1f to Color(0xFF1C1F25), center = c + Offset(r * 0.55f, -r * 0.35f), radius = r * 1.7f), r, c)
-        drawCircle(Color(0xFFF26368), 2.2.dp.toPx(), Offset(c.x + r * 1.35f, c.y + r * 0.28f))
-        drawCircle(Color(0xFFFFB27A).copy(alpha = 0.6f), 1.6.dp.toPx(), Offset(c.x + r * 1.05f, c.y + r * 0.38f))
     }
 }
