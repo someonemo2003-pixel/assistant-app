@@ -308,7 +308,7 @@ class Agent(
                         "Error: اطلب تعليم الاختصار لوحده من غير ملفات."
                     } else {
                         try {
-                            val args = ToolArguments.parse(call.argsJson, tool.parameters)
+                            val args = ToolArguments.parse(call.argsJson, tool.parameters, tool.name)
                             val missing = tool.permissions.filterNot { toolContext.has(listOf(it)) }
                             if (missing.isNotEmpty()) {
                                 "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +

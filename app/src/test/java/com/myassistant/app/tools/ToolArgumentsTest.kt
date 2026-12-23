@@ -15,6 +15,37 @@ class ToolArgumentsTest {
     @Test fun malformedCallCannotBecomeEmptyArguments() {
         assertRejected("{broken", "Invalid tool arguments JSON")
         assertRejected("[]", "Invalid tool arguments JSON")
+        assertEquals(0, ToolArguments.parse("null", Schema.obj()).length())
+        assertRejected("null", "Invalid tool arguments JSON")
+    }
+
+    @Test fun clearingAFieldAcceptsEmptyReplacementText() {
+        val typeText = com.myassistant.app.control.TypeTextTool()
+        assertEquals("", ToolArguments.parse("{\"text\":\"\"}", typeText.parameters, typeText.name).getString("text"))
+        val edgeFill = Schema.obj("value" to Schema.string("Replacement"), required = listOf("value"))
+        assertEquals("", ToolArguments.parse("{\"value\":\"\"}", edgeFill, "edge_fill").getString("value"))
+        assertEquals("Missing required tool argument: value", runCatching {
+            ToolArguments.parse("{}", edgeFill, "edge_fill")
+        }.exceptionOrNull()?.message)
+    }
+
+    @Test fun emptySendTargetsAndMessagesStillFailBeforeApproval() {
+        val whatsapp = com.myassistant.app.control.SendWhatsAppTool()
+        val reply = com.myassistant.app.control.ReplyNotificationTool()
+        val email = com.myassistant.app.mail.SendEmailTool()
+        for (tool in listOf(whatsapp, reply)) {
+            for ((raw, key) in listOf(
+                "{\"to\":\"\",\"message\":\"Hi\"}" to "to",
+                "{\"to\":\"Sara\",\"message\":\"\"}" to "message",
+            )) {
+                assertEquals("Missing required tool argument: $key", runCatching {
+                    ToolArguments.parse(raw, tool.parameters, tool.name)
+                }.exceptionOrNull()?.message)
+            }
+        }
+        assertEquals("Missing required tool argument: body", runCatching {
+            ToolArguments.parse("{\"body\":\"\"}", email.parameters, email.name)
+        }.exceptionOrNull()?.message)
     }
 
     @Test fun blockRequiresAnAppAndConfirmation() {
