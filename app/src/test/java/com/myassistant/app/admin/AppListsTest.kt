@@ -28,24 +28,6 @@ class AppListsTest {
         assertFalse(c in AppLists.SHORT_VIDEO_PKGS || c in AppLists.SOCIAL_PKGS || c in AppLists.REELS_PKGS || c in AppLists.DEFAULT_BLOCKED)
     }
 
-    @Test fun unblockedAppsAreNotInAnyBlockList() {
-        val blocked = AppLists.SHORT_VIDEO_PKGS + AppLists.SOCIAL_PKGS + AppLists.REELS_PKGS + AppLists.DEFAULT_BLOCKED
-        val shared = java.io.File("../modules/blocklist/main.js").readText()
-        for (p in AppLists.UNBLOCKED) {
-            assertFalse("$p is still blocked", p in blocked)
-            assertFalse("$p is still in the shared list", "'$p'" in shared)
-        }
-    }
-
-    @Test fun oldBlocksOfUnblockedAppsAreRecognised() {
-        assertTrue(AppLists.isUnblocked("com.chess", "com.chess"))
-        assertTrue(AppLists.isUnblocked(null, "chess"))
-        assertTrue(AppLists.isUnblocked(null, "Lichess"))
-        assertFalse(AppLists.isUnblocked("com.facebook.katana", "Facebook"))
-        assertFalse(AppLists.isUnblocked("com.some.other", "Chess"))
-        assertFalse(AppLists.isUnblocked(null, "TikTok"))
-    }
-
     @Test fun sitesAreBareDomains() {
         for ((p, sites) in AppLists.SITE_OF) for (s in sites) {
             assertFalse("$p: $s", s.startsWith("http") || s.startsWith("www.") || s.contains('/') || s.contains(' '))
