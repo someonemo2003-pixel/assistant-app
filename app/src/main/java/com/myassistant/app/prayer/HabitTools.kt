@@ -1,5 +1,6 @@
 package com.myassistant.app.prayer
 
+import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.streaks.StreakMath
 import com.myassistant.app.streaks.Streaks
 import com.myassistant.app.tools.Schema
@@ -95,9 +96,10 @@ class LogHabitTool : Tool {
         val amount = given ?: streak?.goal ?: 1.0
         val unit = args.str("unit").ifBlank { null }.takeIf { given != null } ?: streak?.unit
         val yesterday = args.str("day").lowercase() in setOf("yesterday", "امبارح")
-        val at = System.currentTimeMillis() - if (yesterday) 86_400_000L else 0L
+        val now = System.currentTimeMillis()
+        val at = if (yesterday) StreakMath.yesterday(now) else now
         HabitStore.get(ctx.app).log(h, amount, unit, args.str("note").ifBlank { null }, at)
-        val (from, to) = periodRange(if (yesterday) "yesterday" else "today")
+        val (from, to) = if (yesterday) PlaceTracker.dayStart(daysAgo = 1) to PlaceTracker.dayStart() else periodRange("today")
         val t = HabitStore.get(ctx.app).totals(from, to, h).firstOrNull()
         "Logged. ${if (yesterday) "Yesterday" else "Today"} $h: ${t?.second?.let { "%.1f".format(Locale.US, it) }} ${t?.third ?: ""}" +
             Streaks.onLogged(ctx.app, h, amount, at)?.let { "\n$STREAK_MARK${StreakMath.line(it)}" }.orEmpty()

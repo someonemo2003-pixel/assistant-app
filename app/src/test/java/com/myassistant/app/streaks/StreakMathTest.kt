@@ -36,6 +36,12 @@ class StreakMathTest {
         assertEquals(day("2026-04-24"), StreakMath.day(at("2026-04-24T03:30:00"), cairo))
     }
 
+    @Test fun yesterdayIsTheDayBeforeEvenWhenClocksChange() {
+        for (now in listOf("2026-04-24T03:30:00", "2026-04-25T03:30:00", "2026-10-30T03:30:00", "2026-12-24T01:30:00", "2026-12-24T22:00:00")) {
+            assertEquals(now, StreakMath.day(at(now), cairo) - 1, StreakMath.day(StreakMath.yesterday(at(now), cairo), cairo))
+        }
+    }
+
     @Test fun progressAddsUpEntriesInAnyTimeUnitAndName() {
         val rows = listOf(
             HabitRow("walking", 30.0, "minutes", at("2026-12-23T10:00:00")),

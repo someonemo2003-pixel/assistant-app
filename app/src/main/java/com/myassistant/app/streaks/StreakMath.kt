@@ -2,6 +2,7 @@ package com.myassistant.app.streaks
 
 import com.myassistant.app.fast.FastParser
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 
 /** A daily goal the user wants to keep up: [goal] of [unit] of [habit] every day. [title] is the user's own name for it. */
@@ -53,6 +54,10 @@ object StreakMath {
     /** The day [at] belongs to, as an epoch day. */
     fun day(at: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
         Instant.ofEpochMilli(at).atZone(zone).toLocalDateTime().minusHours(DAY_STARTS_AT).toLocalDate().toEpochDay()
+
+    /** A time on the day before [now]'s (its noon, so clock changes can't move it to another day). */
+    fun yesterday(now: Long, zone: ZoneId = ZoneId.systemDefault()): Long =
+        LocalDate.ofEpochDay(day(now, zone) - 1).atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
 
     /** What an entry adds towards a goal in [goalUnit]; 0 when the units can't be compared (pages vs minutes). */
     fun counts(amount: Double, unit: String?, goalUnit: String): Double {
