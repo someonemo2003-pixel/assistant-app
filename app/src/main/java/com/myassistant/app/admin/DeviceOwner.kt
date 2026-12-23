@@ -107,20 +107,40 @@ object DeviceOwner {
 
     /**
      * From the shared block list: blocks each app (a package or a name) if it isn't blocked yet, and marks it as one that
-     * can never be allowed. Returns what was newly added.
+     * can never be allowed. Returns what was newly added. A name not found on the phone is saved as it is, and [onInstalled]
+     * removes that app if it ever gets installed.
      */
     fun forceBlock(ctx: Context, items: List<String>): List<String> {
+        val pm = ctx.packageManager
+        val installed = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+            .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
         val added = mutableListOf<String>()
         val keep = forced(ctx).toMutableSet()
         for (raw in items.map { it.trim() }.filter { it.length >= 2 }.distinct().take(500)) {
             val key = raw.lowercase()
             val have = blocked(ctx)
             val already = have.any { (it.pkg != null && it.pkg.equals(raw, true)) || it.name.equals(raw, true) }
-            if (!already) { runCatching { block(ctx, raw, raw.takeIf { '.' in it && ' ' !in it }) }; added += raw }
+            if (!already) {
+                val pkg = exactPackage(raw, installed)
+                runCatching { if (pkg != null) block(ctx, raw, pkg) else seed(ctx, emptyList(), listOf(raw)) }
+                added += raw
+            }
             keep += key
         }
         prefs(ctx).edit { putStringSet("forced", keep) }
         return added
+    }
+
+    /**
+     * The package a shared list item means, or null if it's a name we don't know and isn't installed. Only a package or an
+     * app's whole name counts: this blocks without asking, and "Parallel Space" must never remove "Parallel Space Lite".
+     */
+    internal fun exactPackage(item: String, installed: List<Pair<String, String>>): String? {
+        if ('.' in item && ' ' !in item) return item
+        val known = KNOWN.filterValues { names -> names.any { norm(it) == norm(item) } }.keys
+        return installed.firstOrNull { it.second in known }?.second
+            ?: installed.firstOrNull { it.first.trim().equals(item, true) }?.second
+            ?: known.firstOrNull()
     }
 
     /**
