@@ -19,6 +19,8 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.myassistant.app.places.PlaceTracker
+import com.myassistant.app.streaks.HabitRow
+import com.myassistant.app.streaks.Streak
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -36,14 +38,23 @@ object PrayerStatus {
 }
 
 /** Log of prayers + habits (kept on the phone, no screen — Nova reads it). Blocking. */
-class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habits.db", null, 1) {
+class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habits.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE prayers (day TEXT NOT NULL, prayer TEXT NOT NULL, status TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(day, prayer))")
         db.execSQL("CREATE TABLE habits (id INTEGER PRIMARY KEY AUTOINCREMENT, habit TEXT NOT NULL, amount REAL NOT NULL, unit TEXT, at INTEGER NOT NULL, note TEXT)")
         db.execSQL("CREATE INDEX habits_at ON habits(at)")
+        createStreaks(db)
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        if (oldVersion < 2) createStreaks(db)
+    }
+
+    /** Daily goals, and the days (epoch days) each was reached. */
+    private fun createStreaks(db: SQLiteDatabase) {
+        db.execSQL("CREATE TABLE streaks (habit TEXT PRIMARY KEY, title TEXT NOT NULL, goal REAL NOT NULL, unit TEXT NOT NULL, created INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE streak_days (habit TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(habit, day))")
+    }
 
     fun mark(day: String, p: Prayer, status: String, at: Long = System.currentTimeMillis()) {
         // a better status never gets downgraded (e.g. mosque → unsure)
@@ -74,6 +85,48 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
             "SELECT habit, SUM(amount), MAX(unit) FROM habits WHERE at >= ? AND at < ?" + (if (habit != null) " AND habit = ?" else "") + " GROUP BY habit",
             listOfNotNull(from.toString(), to.toString(), habit?.trim()?.lowercase()).toTypedArray(),
         ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getDouble(1), c.getString(2))) } }
+
+    fun rowsSince(from: Long): List<HabitRow> =
+        readableDatabase.rawQuery("SELECT habit, amount, unit, at FROM habits WHERE at >= ?", arrayOf(from.toString())).use { c ->
+            buildList { while (c.moveToNext()) add(HabitRow(c.getString(0), c.getDouble(1), c.getString(2), c.getLong(3))) }
+        }
+
+    // ---------- streaks (see streaks/Streaks) ----------
+
+    fun streaks(): List<Streak> =
+        readableDatabase.rawQuery("SELECT habit, title, goal, unit FROM streaks ORDER BY created", null).use { c ->
+            buildList { while (c.moveToNext()) add(Streak(c.getString(0), c.getString(1), c.getDouble(2), c.getString(3))) }
+        }
+
+    fun saveStreak(s: Streak) {
+        val values = ContentValues().apply { put("title", s.title); put("goal", s.goal); put("unit", s.unit) }
+        if (writableDatabase.update("streaks", values, "habit = ?", arrayOf(s.habit)) > 0) return
+        values.put("habit", s.habit); values.put("created", System.currentTimeMillis())
+        writableDatabase.insertOrThrow("streaks", null, values)
+    }
+
+    fun removeStreak(habit: String) {
+        writableDatabase.delete("streaks", "habit = ?", arrayOf(habit))
+        writableDatabase.delete("streak_days", "habit = ?", arrayOf(habit))
+    }
+
+    fun streakDays(habit: String): Set<Long> =
+        readableDatabase.rawQuery("SELECT day FROM streak_days WHERE habit = ?", arrayOf(habit)).use { c ->
+            buildSet { while (c.moveToNext()) add(c.getLong(0)) }
+        }
+
+    fun setStreakDay(habit: String, day: Long, done: Boolean) {
+        if (!done) { writableDatabase.delete("streak_days", "habit = ? AND day = ?", arrayOf(habit, day.toString())); return }
+        writableDatabase.insertWithOnConflict("streak_days", null, ContentValues().apply {
+            put("habit", habit); put("day", day)
+        }, SQLiteDatabase.CONFLICT_IGNORE)
+    }
+
+    /** Prayers confirmed on each day (epoch day → count); "unsure" ones don't count. */
+    fun prayedPerDay(): Map<Long, Int> =
+        readableDatabase.rawQuery("SELECT day, COUNT(*) FROM prayers WHERE status != ? GROUP BY day", arrayOf(PrayerStatus.UNSURE)).use { c ->
+            buildMap { while (c.moveToNext()) put(java.time.LocalDate.parse(c.getString(0)).toEpochDay(), c.getInt(1)) }
+        }
 
     companion object {
         @Volatile private var instance: HabitStore? = null

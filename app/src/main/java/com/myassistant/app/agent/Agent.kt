@@ -197,7 +197,9 @@ class Agent(
             trace.stage("pickTools") {
                 if (selected != null) tools.specs().filter { it.name in selected }
                 else runCatching {
-                    val required = usedBefore + sheet.tools
+                    // "السير يوميا لمدة ساعة" after "عاوز ستريك": the answer alone doesn't say it's about streaks.
+                    val streaks = history.filter { it.role != Role.TOOL }.takeLast(4).any { com.myassistant.app.fast.FastParser.mentionsStreak(it.text) }
+                    val required = usedBefore + sheet.tools + if (streaks) STREAK_TOOLS else emptySet()
                     dispatcher?.pickTools(lastUser, kind, tools.all, if (teaching) required + "teach_shortcut" else required)
                 }.getOrNull()
             }
@@ -481,7 +483,10 @@ class Agent(
                     ?.let { appendLine("- Prayers today: $it") }
                 withContext(Dispatchers.IO) { runCatching { com.myassistant.app.reading.Reading.contextLine(toolContext.app) }.getOrNull() }
                     ?.let { appendLine("- Reading habit (replacing bad habits — support it warmly, never preach): $it. Reading is counted automatically; use reading_report for history.") }
-                appendLine("- Habits: when the user says they prayed use prayed; when they mention reading Quran, studying, sleeping, drinking water or exercising, record it with log_habit (no need to ask). Answer habit questions with habit_report / prayer_report. Don't lecture; be encouraging and brief.")
+                appendLine("- Habits: when the user says they prayed use prayed; when they mention reading Quran, studying, sleeping, drinking water, walking or exercising, record it with log_habit (no need to ask). Answer habit questions with habit_report / prayer_report. Don't lecture; be encouraging and brief.")
+                appendLine("- Streaks (ستريك): something the user wants to keep up every day is saved with streak_set (one call per thing; don't use remember or reminders for it); log_habit then moves it, streak_report shows them.")
+                withContext(Dispatchers.IO) { runCatching { com.myassistant.app.streaks.Streaks.contextLine(toolContext.app) }.getOrNull() }
+                    ?.let { appendLine("- Streaks now: $it") }
             }
             if (memories.isNotEmpty()) {
                 appendLine()
@@ -601,6 +606,8 @@ class Agent(
     private companion object {
         /** The only tools allowed in "just talk" mode: memory and past chats. */
         val TALK_TOOLS = setOf("remember", "search_memory", "search_chats")
+        /** Offered whenever the talk is about streaks, whatever the last message alone looks like. */
+        val STREAK_TOOLS = setOf("streak_set", "streak_report", "streak_remove", "log_habit")
         const val MAX_STEPS = 25
         const val KEEP_TURNS = 12
         const val MAX_CONTEXT_CHARS = 40_000
