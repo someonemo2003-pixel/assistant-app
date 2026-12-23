@@ -34,6 +34,16 @@ class SmartsTest {
         assertFalse(Smarts.isHardQuestion("صباح الخير"))
     }
 
+    @Test fun questionWordsOnlyAsWords() {
+        for (t in listOf("رد عليه وقوله تمام", "شغل المكيف دلوقتي", "انهي المكالمة", "show me the photos", "ابعتله عنوان الشقة"))
+            assertFalse(t, Smarts.isHardQuestion(t))
+        for (t in listOf("وليه الدولار بيغلى", "إزاي أذاكر صح", "ممكن تفسرلي الحلم ده", "تقدر تقارن بينهم", "ساعدني أفسر الكلام ده", "إيه الخطة المناسبة", "قولي رأيك في الشقة",
+            "أنهي موبايل أوفر", "احسبلي القسط", "how does it work",
+            "أنهي الموبايلين بطاريته أقوى؟", "أنهي اللي ينفع لميزانيتي؟", "كيفية حساب الفائدة المركبة", "لو سبت الشغل هيحصلي إيه", "عايز المقارنة بينهم",
+            "What are the differences between WiFi 5 and WiFi 6?", "help me with planning my week", "بِيحلّل البيانات إزاي"))
+            assertTrue(t, Smarts.isHardQuestion(t))
+    }
+
     @Test fun multiStep() {
         assertTrue(Smarts.isMultiStep("افتح واتساب وابعت لأحمد إني جاي"))
         assertTrue(Smarts.isMultiStep("سجل مصروف 50 وبعدين قولي صرفت كام"))
@@ -49,6 +59,16 @@ class SmartsTest {
         assertTrue(Smarts.isWebRequest("افتحلي موقع جوميا"))
         assertTrue(Smarts.isWebRequest("ادخل على amazon.com ودوّر على سماعة"))
         assertFalse(Smarts.isWebRequest("ليه السما زرقا"))
+        assertFalse(Smarts.isWebRequest("ابعت إيميل لـ sara@example.com وقولها الاجتماع اتأجل"))
+        assertTrue(Smarts.isWebRequest("افتح example.com وابعت اللينك لـ sara@example.org"))
+    }
+
+    @Test fun emailAddressesSayNothingAboutTheRequest() {
+        assertFalse(Smarts.isHardQuestion("ابعت إيميل لـ plan@example.com وقولهم تمام"))
+        assertEquals("ابعت لـ   تمام", Smarts.withoutEmails("ابعت لـ how.to+x@mail.example.com تمام"))
+        val long = "a".repeat(200_000) // read once: with backtracking this takes minutes
+        assertEquals("$long@", Smarts.withoutEmails("$long@"))
+        assertEquals("$long @", Smarts.withoutEmails("$long @"))
     }
 
     @Test fun recoveryEscalates() {

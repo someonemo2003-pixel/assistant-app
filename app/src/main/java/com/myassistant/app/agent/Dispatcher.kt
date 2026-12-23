@@ -8,6 +8,7 @@ import com.myassistant.app.semantic.Vectors
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.ai.ToolSpec
 import com.myassistant.app.ai.ProviderHealth
+import com.myassistant.app.memory.ArabicText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
@@ -131,8 +132,15 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
     }
 
     companion object {
+        private const val forNova = "(?:ال)?(?:سؤال|اسئل|استفسار|كلام)|بال|(?:بسرعه|باختصار|بصراحه|بجد|بهدوء|بصوت|دلوقتي|تاني|يا|لو|من|في|وقولي)(?!\\p{L})"
+
+        // Matched on ArabicText.fold: أ/إ → ا, ى → ي, ة → ه, no diacritics.
         private val phoneWords = Regex(
-            "افتح|شغل|شغّل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|فكّرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رسالة|رسايل|اشعار|إشعار|" +
+            "افتح|شغل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رساله|رسايل|اشعار|امسح|" +
+                "(?<!\\p{L})[وف]?[تا]?صحيني|" + // not "بتنصحيني"
+                "الغي(?:ه|ها|هم|لي)?(?!\\p{L})|" + // not "الغيوم"
+                // "رد عليه / على أحمد", but "رد عليّ بالعربي" and "رد على سؤالي" are for Nova itself
+                "(?<!\\p{L})رد علي(?:ه|ها|هم| (?!$forNova)\\p{L}+)(?!\\p{L})|" + Smarts.END_CALL + "|" +
                 "open|call|send|alarm|remind|wifi|volume",
             RegexOption.IGNORE_CASE,
         )
@@ -140,7 +148,7 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
         internal fun byWords(text: String): Kind = when {
             Smarts.isWebRequest(text) -> Kind.WEB
             Smarts.isHardQuestion(text) -> Kind.HARD
-            phoneWords.containsMatchIn(text) -> Kind.PHONE
+            phoneWords.containsMatchIn(ArabicText.fold(Smarts.withoutEmails(text))) -> Kind.PHONE
             else -> Kind.CHAT
         }
 
