@@ -1,6 +1,7 @@
 package com.myassistant.app.ai
 
 import android.content.SharedPreferences
+import com.myassistant.app.agent.TaskTrace
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
@@ -88,6 +89,16 @@ data class BrainStats(
 
 /** Device-local counters only. Never store prompts, responses, URLs, keys or server error bodies. */
 class ProviderHealth(private val prefs: SharedPreferences? = null, internal val now: () -> Long = System::currentTimeMillis) {
+    /** Failures belong to one user task, not to the persisted provider score or the next request. */
+    private val taskFailures = java.util.WeakHashMap<TaskTrace, MutableSet<String>>()
+
+    @Synchronized internal fun failedInTask(task: TaskTrace?, id: String): Boolean =
+        task != null && taskFailures[task]?.contains(id) == true
+
+    @Synchronized internal fun failForTask(task: TaskTrace?, id: String) {
+        if (task != null) taskFailures.getOrPut(task) { mutableSetOf() }.add(id)
+    }
+
     private val state = MutableStateFlow(prefs?.all.orEmpty().mapNotNull { (id, value) ->
         runCatching { id to BrainStats.decode(JSONObject(value as String)) }.getOrNull()
     }.toMap())
