@@ -405,7 +405,10 @@ object EdgeUpdater {
     /** Edge Canary → Settings → Developer options → "Extension install by crx" (tapped). */
     private suspend fun openCrxInstaller(ctx: Context, s: ScreenService): Boolean {
         // The way the user showed Nova, if they did.
+        val hasPath = prefs(ctx).getString("path", "[]") != "[]"
         if (runCatching { replayLearned(ctx, s) }.getOrDefault(false)) return true
+        // It stopped because Edge isn't in front (the user went elsewhere): don't pull them back into Edge.
+        if (hasPath && !isEdge(frontPkg(s))) return false
         val open = ctx.packageManager.getLaunchIntentForPackage(EDGE)?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) ?: return false
         // Straight to Edge's settings when it allows it; else through its menu.
         val direct = runCatching {
