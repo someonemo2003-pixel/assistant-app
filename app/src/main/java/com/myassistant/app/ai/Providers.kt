@@ -273,17 +273,21 @@ class ProviderRouter(
     private val providers: () -> List<Pair<String, LlmProvider>>,
 ) {
 
+    private val fusedScripts = Regex("(?<=[\\u0621-\\u063a\\u0641-\\u064a])(?=[A-Za-z])|(?<=[A-Za-z])(?=[\\u0621-\\u063a\\u0641-\\u064a])")
+
     /** A reply that is gibberish: fake [[tool]] tags written as text, or Chinese/Japanese mixed in. */
     internal fun looksBroken(text: String, cjkTranslation: Boolean = false): Boolean {
         if (text.isBlank()) return false
         val fakeTags = Regex("""\[\[[a-z_]+""").findAll(text).count()
         val cjk = text.count { it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff' || it in '\uff00'..'\uffef' }
-        val mixed = text.any { it in 'a'..'z' || it in 'A'..'Z' || it in '\u0600'..'\u06ff' }
-        return fakeTags >= 2 || (cjk >= 3 && (!cjkTranslation || mixed))
+        val mixedInsideWords = fusedScripts.findAll(text).count()
+        return fakeTags >= 2 || (cjk >= 3 && (!cjkTranslation || mixedInsideWords >= 2))
     }
 
     private val cjkTarget = Regex(
-        "(?:لل|بال|ل)(?:يابان|صين)(?:ي(?:ه|ة)?)?|(?:الى|إلى)\\s+(?:ال)?(?:يابان|صين)(?:ي(?:ه|ة)?)?|\\b(?:to|into|in)\\s+(?:japanese|chinese)\\b",
+        "(?<![\\u0621-\\u064a])[وف]?(?:لل|بال|ل|ب)(?:يابان|صين)(?:ي(?:ه|ة)?)?|" +
+            "(?<![\\u0621-\\u064a])(?:الى|إلى)\\s+(?:ال)?(?:يابان|صين)ي(?:ه|ة)?|" +
+            "\\b(?:to|into|in)\\s+(?:japanese|chinese)\\b",
         RegexOption.IGNORE_CASE,
     )
 

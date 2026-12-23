@@ -72,7 +72,12 @@ class RealityRouterTest {
         assertEquals("first", ask("قول صباح الخير بالياباني", "こんにちは世界"))
         assertEquals("first", ask("ترجمها للصيني", "你好世界"))
         assertEquals("first", ask("Translate hello into Japanese", "こんにちは"))
+        assertEquals("first", ask("ازاي أقول صباح الخير بالياباني؟", "صباح الخير بالياباني: おはようございます (Ohayō gozaimasu)"))
+        assertEquals("first", ask("Translate good morning into Japanese", "おはようございます (Ohayou gozaimasu)"))
+        assertEquals("first", ask("Translate 'I use LINE' into Japanese", "LINEを使っています"))
         assertEquals("fallback", ask("Translate Japanese into English", "こんにちは世界"))
+        assertEquals("fallback", ask("مين رئيس وزراء اليابان؟", "こんにちは世界"))
+        assertEquals("fallback", ask("ترجم الكلام الياباني ده للعربي", "こんにちは世界"))
         assertEquals("fallback", ask("قول صباح الخير بالياباني", broken))
     }
 }
