@@ -23,8 +23,12 @@ class ToolArgumentsTest {
         val typeText = com.myassistant.app.control.TypeTextTool()
         assertEquals("", ToolArguments.parse("{\"text\":\"\"}", typeText.parameters, typeText.name).getString("text"))
         val edgeFill = Schema.obj("value" to Schema.string("Replacement"), required = listOf("value"))
-        assertEquals("", ToolArguments.parse("{\"value\":\"\"}", edgeFill, "edge_fill").getString("value"))
-        assertEquals(0, ToolArguments.parse("{}", edgeFill, "edge_fill").length())
+        assertEquals("", ToolArguments.parse("{\"value\":\"\"}", edgeFill, "edge_fill", strict = true).getString("value"))
+        for (raw in listOf("{}", "{\"value\":null}")) {
+            assertEquals("Missing required tool argument: value", runCatching {
+                ToolArguments.parse(raw, edgeFill, "edge_fill", strict = true)
+            }.exceptionOrNull()?.message)
+        }
     }
 
     @Test fun emptySendTargetsAndMessagesStillFailBeforeApproval() {

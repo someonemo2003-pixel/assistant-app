@@ -17,7 +17,8 @@ object ToolArguments {
             if (required != null) for (i in 0 until required.length()) {
                 val key = required.getString(i)
                 val value = args.opt(key)
-                if (value == null || value == JSONObject.NULL || (value is String && value.isBlank())) {
+                val mayClear = toolName == "edge_fill" && key == "value" && value is String && value.isEmpty()
+                if (value == null || value == JSONObject.NULL || (value is String && value.isBlank() && !mayClear)) {
                     throw IllegalArgumentException("Missing required tool argument: $key")
                 }
             }
