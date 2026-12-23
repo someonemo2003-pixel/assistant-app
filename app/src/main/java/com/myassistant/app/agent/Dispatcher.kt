@@ -132,11 +132,15 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
     }
 
     companion object {
+        private const val forNova = "(?:ال)?(?:سؤال|اسئل|استفسار|كلام)|بال|(?:بسرعه|باختصار|بصراحه|بجد|بهدوء|بصوت|دلوقتي|تاني|يا|لو|من|في|وقولي)(?!\\p{L})"
+
         // Matched on ArabicText.fold: أ/إ → ا, ى → ي, ة → ه, no diacritics.
         private val phoneWords = Regex(
-            "افتح|شغل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رساله|رسايل|اشعار|صحيني|امسح|" +
-                // "الغي" but not "الغيوم"; "رد عليه / على أحمد" but not "رد عليا" or "رد على سؤالي"
-                "الغي(?:ه|ها|هم|لي)?(?!\\p{L})|انهي ال|(?<!\\p{L})رد علي(?:ه|ها|هم| (?!(?:ال)?(?:سؤال|اسئل))\\p{L}+)(?!\\p{L})|" +
+            "افتح|شغل|اقفل|ابعت|اتصل|كلم|منبه|فكرني|صوت|واي فاي|بلوتوث|سجل|احذف|صور|رساله|رسايل|اشعار|امسح|" +
+                "(?<!\\p{L})[وف]?[تا]?صحيني|" + // not "بتنصحيني"
+                "الغي(?:ه|ها|هم|لي)?(?!\\p{L})|" + // not "الغيوم"
+                // "رد عليه / على أحمد", but "رد عليّ بالعربي" and "رد على سؤالي" are for Nova itself
+                "(?<!\\p{L})رد علي(?:ه|ها|هم| (?!$forNova)\\p{L}+)(?!\\p{L})|" + Smarts.END_CALL + "|" +
                 "open|call|send|alarm|remind|wifi|volume",
             RegexOption.IGNORE_CASE,
         )
@@ -144,7 +148,7 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
         internal fun byWords(text: String): Kind = when {
             Smarts.isWebRequest(text) -> Kind.WEB
             Smarts.isHardQuestion(text) -> Kind.HARD
-            phoneWords.containsMatchIn(ArabicText.fold(text)) -> Kind.PHONE
+            phoneWords.containsMatchIn(ArabicText.fold(Smarts.withoutEmails(text))) -> Kind.PHONE
             else -> Kind.CHAT
         }
 

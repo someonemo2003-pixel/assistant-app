@@ -36,21 +36,24 @@ object Smarts {
     // and "المكيف" isn't "كيف".
     private const val START = "(?<![\\p{L}\\p{N}])[وف]?"
     private const val END = "(?![\\p{L}\\p{N}])"
+    /** "End the call": the verb is written like "which one" (أنهي), so only with what can be ended. */
+    internal const val END_CALL = "انهي ال(?:مكالمه|اتصال|جلسه|تسجيل)"
     private val hardWords = Regex(
-        // question words, whole ("انهي ال…" is the verb: "انهي المكالمة")
-        "$START(?:ليه|لماذا|ازاي|كيف|انهي(?! ال)|لو .* هيحصل)$END|" +
+        // question words, whole ("which one", unless it's the verb: "انهي المكالمة")
+        "$START(?:ليه|لماذا|ازاي|كيف(?:يه)?|(?!$END_CALL)انهي)$END|$START(?:لو .* هيحصل)|" +
             // nouns: الخطه، بنصيحه…
-            "$START(?:ال|بال|لل|ب|ل)?(?:خطه|خطط|خطتي|نصيحه|مساله|معادله|رايك|احسن|الفرق بين|كام لو)|" +
+            "$START(?:ال|بال|لل|ب|ل)?(?:خطه|خطط|خطتي|نصيحه|مساله|معادله|رايك|احسن|مقارن|الفرق بين|كام لو)|" +
             // verbs with their prefixes and endings: تفسرلي، هنقارن، احسبها…
-            "$START[هبم]?[تني]?(?:اشرح|فسر|قارن|اختار|انصحني|حلل|احسب|برهن|اثبت)|" +
-            "$START(?:why|how|explain|compare|difference|which is better|should i|analy[sz]e|plan|calculate|prove|pros and cons)$END",
+            "$START[هبم]?[اتني]?(?:اشرح|فسر|قارن|اختار|انصحني|حلل|احسب|برهن|اثبت)|" +
+            "$START(?:why|how|explain(?:s|ed|ing)?|compar(?:e|es|ed|ing)|differences?|which is better|should i|analy[sz](?:e|es|ed|ing)|" +
+            "plan(?:s|ned|ning)?|calculate[sd]?|prove[sdn]?|pros and cons)$END",
         RegexOption.IGNORE_CASE,
     )
     private val mathLike = Regex("\\d+\\s*[-+*/×÷^%]\\s*\\d+")
 
     /** A question that deserves careful thinking rather than a quick reply. */
     fun isHardQuestion(text: String): Boolean {
-        val t = text.trim()
+        val t = withoutEmails(text).trim()
         if (t.length < 8) return false
         return hardWords.containsMatchIn(ArabicText.fold(t)) || mathLike.containsMatchIn(t) || t.length > 220
     }
@@ -71,10 +74,13 @@ object Smarts {
     )
 
     /** A request that will be done on websites, in Edge Canary (needs the fast brain, not long thinking). */
-    fun isWebRequest(text: String): Boolean = webWords.containsMatchIn(text.replace(emailAddress, " "))
+    fun isWebRequest(text: String): Boolean = webWords.containsMatchIn(withoutEmails(text))
 
-    /** "sara@example.com" is a person to write to, not a site. */
-    private val emailAddress = Regex("[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+")
+    // Possessive and only from the start of a word, so a long text is read once.
+    private val emailAddress = Regex("(?<![\\w.+-])[\\w.+-]++@[\\w-]+(?:\\.[\\w-]+)+")
+
+    /** "plan@example.com" is a person to write to: not a site, and its words say nothing about the request. */
+    internal fun withoutEmails(text: String): String = if ('@' in text) text.replace(emailAddress, " ") else text
 
     /** Extra instructions for this request, added to the system prompt. */
     fun guidance(lastUser: String): String = buildString {
