@@ -317,7 +317,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         stopTyping()
         com.myassistant.app.agent.AgentStatus.start()
         try {
-            val sink = com.myassistant.app.ai.StreamSink { t -> main.post { if (busy) typeTo(t) } }
+            val sink = com.myassistant.app.ai.StreamSink { t ->
+                // A lone "NONE" is not an answer (the router tries the next brain), so it never flashes on screen.
+                val shown = if (com.myassistant.app.ai.EmptyAnswer.matches(t)) "" else t
+                main.post { if (busy) typeTo(shown) }
+            }
             withContext(sink) {
                 graph.agent.run(
                     // Only the recent part goes to the model (it keeps its own window); the chat itself never shrinks.

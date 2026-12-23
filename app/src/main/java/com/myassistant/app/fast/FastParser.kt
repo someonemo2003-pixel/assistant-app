@@ -20,6 +20,8 @@ sealed interface LocalIntent {
     data class PrayerTime(val prayer: String?, val remaining: Boolean) : LocalIntent
     /** "قريت 5 صفحات" / "ذاكرت ساعة" / "شربت كوبايتين" / "نمت 6 ساعات". */
     data class Habit(val habit: String, val amount: Double, val unit: String) : LocalIntent
+    /** "الستريكات" / "الستريك بتاعي كام؟". */
+    data object Streaks : LocalIntent
     /** "سجل المكان ده باسم الجامعة". */
     data class SavePlace(val name: String) : LocalIntent
     data object Battery : LocalIntent
@@ -54,6 +56,12 @@ object FastParser {
         savePlaceRegex.find(original)?.let { m ->
             val name = m.groupValues[1].trim().trimEnd('.', '!', '؟', '?')
             if (name.isNotEmpty() && name.length <= 30) return LocalIntent.SavePlace(name)
+        }
+
+        // Streaks: a bare question is answered here; anything else about them (start, change, stop) goes to the big brain,
+        // and never to the rules below ("احفظ ستريك المشي" isn't a fact to remember).
+        if (mentionsStreak(t)) {
+            return LocalIntent.Streaks.takeIf { words.all { streakRegex.matches(it) || it in streakQuestionWords } }
         }
 
         // Prayers
@@ -385,6 +393,8 @@ object FastParser {
     private fun habit(t: String, words: List<String>): LocalIntent.Habit? {
         val verb = words.firstOrNull() ?: return null
         if (words.any { it in askingWords }) return null // "ذاكرت كام ساعة؟" asks, it doesn't log
+        // Another day's entry: the big brain records it on its own day (log_habit "day").
+        if ("امبارح" in words || "امس" in words) return null
         fun minutes(): Double? {
             val said = tokens(t)
             val at = said.indices.firstOrNull { durationAt(said, it) != null } ?: return null
@@ -410,6 +420,9 @@ object FastParser {
             "ذاكرت", "ذكرت", "زاكرت" -> minutes()?.let { LocalIntent.Habit("study", it, "minutes") }
             "نمت" -> minutes()?.let { LocalIntent.Habit("sleep", it / 60.0, "hours") }
             "اتمرنت", "لعبت", "جريت" -> minutes()?.let { LocalIntent.Habit("exercise", it, "minutes") }
+            // "مشيت من ساعة" = left an hour ago, not an hour of walking.
+            "مشيت", "اتمشيت", "تمشيت" -> if (words.any { it in setOf("من", "بعد", "قبل") }) null
+                else minutes()?.let { LocalIntent.Habit("walking", it, "minutes") }
             "شربت" -> {
                 if (words.none { it.startsWith("مي") || it.startsWith("ماي") || it.startsWith("كوباي") || it.startsWith("كباي") }) return null
                 val i = words.indexOfFirst { it.startsWith("كوباي") || it.startsWith("كباي") }
@@ -423,6 +436,14 @@ object FastParser {
             else -> null
         }
     }
+
+    private val streakRegex = Regex("""(?:ال|لل|ل|ب|بال)?(?:ستريك(?:ات)?(?:ي)?|streaks?)""")
+    private val streakQuestionWords = setOf(
+        "وريني", "هات", "كام", "كم", "ايه", "عندي", "بتاعي", "بتاعتي", "بتوعي", "اخبار", "وصل", "وصلت", "لكام", "بقي", "انا", "my", "show",
+    )
+
+    /** Whether the message is about streaks ("ستريك" / "streak"). */
+    fun mentionsStreak(text: String) = normalize(text).split(' ').any { streakRegex.matches(it) }
 
     private val rememberRegex = Regex("^\\s*(افتكر|افتكري|احفظ|سجل|سجّل|remember)\\s+(?:((?:ان|أن|إن)ّ?|that)\\s+)?(.+)$")
 

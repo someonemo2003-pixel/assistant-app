@@ -219,6 +219,7 @@ class ReminderReceiver : BroadcastReceiver() {
             runCatching { com.myassistant.app.places.PlaceTracker.start(ctx) }
             runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(ctx) }
             runCatching { com.myassistant.app.focus.StrictMode.scheduleNext(ctx) }
+            runCatching { com.myassistant.app.streaks.Streaks.schedule(ctx) }
         }
     }
 }

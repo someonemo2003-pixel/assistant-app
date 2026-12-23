@@ -205,6 +205,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".streaks.StreakReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".modules.ModuleActionReceiver"
             android:exported="false" />
 

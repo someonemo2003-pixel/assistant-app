@@ -88,6 +88,30 @@ class FastParserTest {
         assertEquals(LocalIntent.Habit("water", 2.0, "cups"), p("شربت كوبايتين مية"))
     }
 
+    @Test fun walking() {
+        assertEquals(LocalIntent.Habit("walking", 60.0, "minutes"), p("مشيت ساعة"))
+        assertEquals(LocalIntent.Habit("walking", 30.0, "minutes"), p("اتمشيت نص ساعة النهارده"))
+        assertEquals(LocalIntent.Habit("walking", 90.0, "minutes"), p("مشيت ساعة ونص"))
+        assertNull(p("مشيت كام ساعة؟")) // asks, it doesn't log
+        assertNull(p("مشيت من ساعة")) // left an hour ago
+        assertNull(p("مشيت ساعة امبارح")) // not today's
+        assertNull(p("ذاكرت ساعتين امبارح"))
+        assertEquals(LocalIntent.Places("today"), p("مشيت فين"))
+    }
+
+    @Test fun streaks() {
+        assertEquals(LocalIntent.Streaks, p("الستريكات"))
+        assertEquals(LocalIntent.Streaks, p("الستريك بتاعي كام؟"))
+        assertEquals(LocalIntent.Streaks, p("وريني الستريكات بتاعتي"))
+        assertEquals(LocalIntent.Streaks, p("streak"))
+        // starting, changing or stopping one needs the big brain, and is never saved as a fact
+        assertNull(p("عاوزك تعملى streak يوميا لعدد من الاشياء و تحفظهم"))
+        assertNull(p("احفظ ستريك المشي ساعة كل يوم"))
+        assertNull(p("الغي ستريك المشي"))
+        assertTrue(FastParser.mentionsStreak("عاوز تضيف لى ستريكات"))
+        assertTrue(!FastParser.mentionsStreak("السير يوميا لمدة ساعة"))
+    }
+
     @Test fun questions() {
         assertEquals(AskTime, p("الساعة كام؟"))
         assertEquals(AskTime, p("الساعه كم"))

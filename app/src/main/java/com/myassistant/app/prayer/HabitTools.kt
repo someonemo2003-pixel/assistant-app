@@ -1,5 +1,8 @@
 package com.myassistant.app.prayer
 
+import com.myassistant.app.places.PlaceTracker
+import com.myassistant.app.streaks.StreakMath
+import com.myassistant.app.streaks.Streaks
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
@@ -71,26 +74,40 @@ class LogHabitTool : Tool {
     override val name = "log_habit"
     override val title = "عادة"
     override val description =
-        "Record a habit the user did: e.g. quran (pages), study (minutes), sleep (hours), water (cups), exercise (minutes), " +
-            "or any other habit. Keep habit names short and consistent in English (quran, study, sleep, water, exercise…)."
+        "Record a habit the user did: e.g. quran (pages), study (minutes), sleep (hours), water (cups), exercise or walking (minutes), " +
+            "or any other habit. Keep habit names short and consistent in English (quran, study, sleep, water, exercise, walking…). " +
+            "It also moves the habit's daily streak, if there is one: tell the user where the streak is from the result."
     override val parameters = Schema.obj(
-        "habit" to Schema.string("quran | study | sleep | water | exercise | … "),
-        "amount" to Schema.number("How much"),
+        "habit" to Schema.string("quran | study | sleep | water | exercise | walking | … "),
+        "amount" to Schema.number("How much. Leave out if the user only said they did it: a streak then counts its whole daily goal. Negative corrects a wrong entry"),
         "unit" to Schema.string("pages | minutes | hours | cups | …"),
         "note" to Schema.string("Optional, e.g. the subject studied"),
-        required = listOf("habit", "amount"),
+        "day" to Schema.string("today (default) | yesterday, for something they forgot to record"),
+        required = listOf("habit"),
     )
     override val learnable = true
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
-        val h = args.str("habit").ifBlank { return@withContext "Missing habit" }
-        val amount = args.optDouble("amount", 1.0)
-        HabitStore.get(ctx.app).log(h, amount, args.str("unit").ifBlank { null }, args.str("note").ifBlank { null })
-        val (from, to) = periodRange("today")
+        val asked = args.str("habit").ifBlank { return@withContext "Missing habit" }
+        val streak = Streaks.find(ctx.app, asked)
+        val h = streak?.habit ?: StreakMath.key(asked)
+        if (h == StreakMath.PRAYERS) return@withContext "Error: prayers are recorded with the prayed tool, one by one"
+        val given = args.optDouble("amount").takeIf { it.isFinite() }
+        val amount = given ?: streak?.goal ?: 1.0
+        val unit = args.str("unit").ifBlank { null }.takeIf { given != null } ?: streak?.unit
+        val yesterday = args.str("day").lowercase() in setOf("yesterday", "امبارح")
+        val now = System.currentTimeMillis()
+        val at = if (yesterday) StreakMath.yesterday(now) else now
+        HabitStore.get(ctx.app).log(h, amount, unit, args.str("note").ifBlank { null }, at)
+        val (from, to) = if (yesterday) PlaceTracker.dayStart(daysAgo = 1) to PlaceTracker.dayStart() else periodRange("today")
         val t = HabitStore.get(ctx.app).totals(from, to, h).firstOrNull()
-        "Logged. Today $h: ${t?.second?.let { "%.1f".format(Locale.US, it) }} ${t?.third ?: ""}"
+        "Logged. ${if (yesterday) "Yesterday" else "Today"} $h: ${t?.second?.let { "%.1f".format(Locale.US, it) }} ${t?.third ?: ""}" +
+            Streaks.onLogged(ctx.app, h, amount, at)?.let { "\n$STREAK_MARK${StreakMath.line(it)}" }.orEmpty()
     }
 }
+
+/** Starts the line of a log_habit result that says where the streak is (Arabic, ready to show). */
+const val STREAK_MARK = "Streak: "
 
 class HabitReportTool : Tool {
     override val name = "habit_report"
@@ -104,7 +121,8 @@ class HabitReportTool : Tool {
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val (from, to) = periodRange(args.str("period").ifBlank { "today" })
-        val rows = HabitStore.get(ctx.app).totals(from, to, args.str("habit").ifBlank { null })
+        val habit = args.str("habit").ifBlank { null }?.let(StreakMath::key)
+        val rows = HabitStore.get(ctx.app).totals(from, to).filter { habit == null || StreakMath.key(it.first) == habit }
         buildString {
             if (rows.isEmpty()) append("No habits logged. ")
             rows.forEach { append("${it.first}: ${"%.1f".format(Locale.US, it.second)} ${it.third ?: ""}\n") }
