@@ -334,6 +334,8 @@ object FastParser {
     /** "قريت 5 صفحات", "ذاكرت ساعتين", "شربت 3 كوبايات", "نمت 6 ساعات", "اتمرنت نص ساعة". */
     private fun habit(t: String, words: List<String>): LocalIntent.Habit? {
         val verb = words.firstOrNull() ?: return null
+        // Another day's entry: the big brain records it on its own day (log_habit "day").
+        if ("امبارح" in words || "امس" in words) return null
         fun minutes(): Double? {
             if ("نص ساعه" in t) return 30.0
             if ("ربع ساعه" in t) return 15.0

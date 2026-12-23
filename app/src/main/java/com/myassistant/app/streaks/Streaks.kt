@@ -42,29 +42,25 @@ object Streaks {
     fun state(ctx: Context, s: Streak): StreakState {
         val store = HabitStore.get(ctx)
         val today = today()
-        val done: Set<Long>
-        val progress: Double
-        if (s.habit == StreakMath.PRAYERS) {
-            val byDay = store.prayedPerDay()
-            done = byDay.filterValues { StreakMath.reached(it.toDouble(), s.goal) }.keys
-            progress = (byDay[today] ?: 0).toDouble()
-        } else {
-            done = store.streakDays(s.habit)
-            progress = StreakMath.progress(s, recentRows(store), today)
-        }
+        val done = store.streakDays(s.habit)
+        val progress = if (s.habit == StreakMath.PRAYERS) (store.prayedPerDay()[today] ?: 0).toDouble()
+            else StreakMath.progress(s, store.rowsSince(System.currentTimeMillis() - 2 * 86_400_000L), today)
         return StreakState(s, StreakMath.current(done, today), StreakMath.best(done), progress)
     }
 
     fun states(ctx: Context): List<StreakState> = HabitStore.get(ctx).streaks().map { state(ctx, it) }
-
-    private fun recentRows(store: HabitStore) = store.rowsSince(System.currentTimeMillis() - 2 * 86_400_000L)
 
     /** Adds a streak, or changes its goal. A new one also counts the days already in the habit log. */
     fun save(ctx: Context, s: Streak) {
         val store = HabitStore.get(ctx)
         val isNew = store.streaks().none { it.habit == s.habit }
         store.saveStreak(s)
-        if (s.habit != StreakMath.PRAYERS) {
+        if (s.habit == StreakMath.PRAYERS) {
+            val byDay = store.prayedPerDay()
+            for (d in if (isNew) byDay.keys else setOf(today())) {
+                store.setStreakDay(s.habit, d, StreakMath.reached((byDay[d] ?: 0).toDouble(), s.goal))
+            }
+        } else {
             val rows = store.rowsSince(0).filter { StreakMath.key(it.habit) == s.habit }
             val days = if (isNew) rows.map { StreakMath.day(it.at) }.toSet() else setOf(today())
             for (d in days) store.setStreakDay(s.habit, d, StreakMath.reached(StreakMath.progress(s, rows, d), s.goal))

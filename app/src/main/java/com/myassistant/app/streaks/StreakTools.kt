@@ -61,6 +61,8 @@ class StreakRemoveTool : Tool {
     override val title = "إلغاء ستريك"
     override val description = "Stop following a daily streak the user no longer wants. What was logged stays in the habit log."
     override val parameters = Schema.obj("habit" to Schema.string("The streak's habit or title"), required = listOf("habit"))
+    override val requiresConfirmation = true
+    override fun describe(args: JSONObject) = "إلغاء ستريك ${args.str("habit")} وعدد أيامه"
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val s = Streaks.find(ctx.app, args.str("habit").ifEmpty { return@withContext "Missing habit" })

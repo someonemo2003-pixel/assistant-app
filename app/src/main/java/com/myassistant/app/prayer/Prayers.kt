@@ -21,6 +21,7 @@ import androidx.core.content.edit
 import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.streaks.HabitRow
 import com.myassistant.app.streaks.Streak
+import com.myassistant.app.streaks.StreakMath
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -64,6 +65,11 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
         writableDatabase.insertWithOnConflict("prayers", null, ContentValues().apply {
             put("day", day); put("prayer", p.key); put("status", status); put("at", at)
         }, SQLiteDatabase.CONFLICT_REPLACE)
+        // The prayers streak keeps the days that reached its goal, like every other streak.
+        streaks().firstOrNull { it.habit == StreakMath.PRAYERS }?.let { s ->
+            val d = java.time.LocalDate.parse(day).toEpochDay()
+            setStreakDay(s.habit, d, StreakMath.reached((prayedPerDay()[d] ?: 0).toDouble(), s.goal))
+        }
     }
 
     fun status(day: String, p: Prayer): String? =

@@ -92,6 +92,8 @@ class FastParserTest {
         assertEquals(LocalIntent.Habit("walking", 60.0, "minutes"), p("مشيت ساعة"))
         assertEquals(LocalIntent.Habit("walking", 30.0, "minutes"), p("اتمشيت نص ساعة النهارده"))
         assertNull(p("مشيت من ساعة")) // left an hour ago
+        assertNull(p("مشيت ساعة امبارح")) // not today's
+        assertNull(p("ذاكرت ساعتين امبارح"))
         assertEquals(LocalIntent.Places("today"), p("مشيت فين"))
     }
 
