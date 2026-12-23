@@ -13,8 +13,9 @@ internal object Claims {
     // Matched against folded words with one space around each.
     enum class Kind(asked: String, claimed: String, val not: String) {
         SENT(
-            "[وف]?(?:[ات]بعت|[ات]?رسل|ارسل|راسل|بلغ|تبلغ)\\p{L}*|[وف]?[ت]?قول(?:ه|ها|هم)|[وف]?[ت]?قول ل(?!ي |نا )\\p{L}*|[وف]?[ت]?رد علي\\p{L}*|" +
-                "send|tell|reply|text|message",
+            // "ابعتلي الملف" and "tell me" are answered here in the chat, so they need no sending.
+            "[وف]?(?:[ات]بعت|[ات]?رسل|ارسل|راسل|بلغ|تبلغ)(?!\\p{L}* ?(?:لي|ليا|لنا) )\\p{L}*|[وف]?[ت]?قول(?:ه|ها|هم)|[وف]?[ت]?قول ل(?!ي |نا )\\p{L}*|[وف]?[ت]?رد علي\\p{L}*|" +
+                "(?:send|tell|text|message)(?! (?:me|us) )|reply",
             "(?:بعت|ارسلت|بلغت)(?:ه|ها|هم)?(?:له|لها|لهم|اله|الها|الهم)?(?! (?:لك|ليك|لكم|ليكم) )|بعته(?:وله|ولها|ولهم)|اتبعت(?:ت)?|اترسلت?|" +
                 "رديت|قلت(?:له|لها|لهم)|تم (?:ال)?ارسال\\p{L}*|sent(?! you )",
             "مقدرش أأكد إن الرسالة اتبعتت: مفيش خطوة إرسال نجحت. تحب أحاول تاني؟",
@@ -41,6 +42,8 @@ internal object Claims {
         "not", "no", "never", "didn", "couldn", "wasn", "hasn", "haven", "isn", "can", "if", "when", "unable",
     )
     private val beforeISent = setOf("تمام", "خلاص", "حاضر", "انا", "اه", "ايوه", "ايوا", "اهو", "طيب", "ماشي", "حالا", "فعلا")
+    /** Taking words out of a text happens in the answer itself. */
+    private val editing = Regex(" (?:و?ال)?(?:كلم[هت]|كلمات|كلام|جمله|جمل|سطر|سطور|فقره|نص|حرف|حروف|عنوان)(?:ي|ه|ها)? | (?:words?|sentences?|lines?|paragraphs?|text|letters?|title) ")
     private val quoted = Regex("«[^»]*»|\"[^\"]*\"|“[^”]*”")
     private val sentence = Regex("(?<=[.!?؟\\n،,؛;:])")
     private val word = Regex("[\\p{L}\\p{N}]+")
@@ -70,7 +73,7 @@ internal object Claims {
         return Kind.entries.firstOrNull { kind ->
             val wanted = (kind.asked.containsMatchIn(w.padded()) && !kind.claimed.containsMatchIn(w.padded())) ||
                 (agrees && !says(kind, before))
-            wanted && says(kind, reply) && done.none { (tool, outcome) -> outcome == Outcome.DONE && proves(tool, kind) }
+            wanted && !(kind == Kind.DELETED && editing.containsMatchIn(w.padded())) && says(kind, reply) && done.none { (tool, outcome) -> outcome == Outcome.DONE && proves(tool, kind) }
         }
     }
 
@@ -90,10 +93,14 @@ internal object Claims {
     fun note(kind: Kind) = "\n- CHECK: your last draft told the user this was ${kind.name.lowercase()}, but no tool in this request " +
         "reported that, so the draft was not shown. Do it now with a tool, or say plainly that it wasn't done and why."
 
+    /** What the user reads when the model insists: a short claim is replaced, a longer answer keeps its other content. */
+    fun corrected(reply: String, truth: String) = if (reply.length <= 160) truth else reply.trimEnd() + "\n\n" + truth
+
     /** The same message to the same person, however it goes out. */
     fun sendKey(argsJson: String): String? = runCatching {
         val o = JSONObject(argsJson)
-        o.keys().asSequence().filter { it != "app" }.sorted().joinToString("|") { "$it=" + words(o.optString(it)).joinToString(" ") }
+        o.keys().asSequence().filter { it != "app" }.sorted()
+            .joinToString("|") { "$it=" + ArabicText.fold(o.optString(it)).trim().replace(Regex("\\s+"), " ") }
     }.getOrNull()?.takeIf { it.isNotEmpty() }
 
     const val PRESSED = "دوست على زرار الإرسال بس مقدرتش أتأكد إن الرسالة خرجت. بص على المحادثة قبل ما نبعتها تاني."

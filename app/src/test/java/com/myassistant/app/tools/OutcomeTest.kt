@@ -24,7 +24,7 @@ class OutcomeTest {
         Outcome.FAILED, "Error: x", "{\"error\":\"x\"}", "Unknown tool: x", "Missing uid", "Invalid time", "Cannot open WhatsApp",
         "Could not add event", "App not found. Closest: x", "WhatsApp is not installed", "Screen control is OFF. Tell the user to enable it",
         "That time is in the past", "No app can open it", "No clock app could set the alarm", "No writable calendar on this phone",
-        "No such reminder", "No steps", "Chat \"x\" not found in WhatsApp", "Usage access is OFF. Tell the user", "Not sent: empty.",
+        "No such reminder", "No steps", "Chat \"x\" not found in WhatsApp", "Usage access is OFF. Tell the user", "Not sent: empty.", "NOT SAVED: couldn't", "Not possible: needs Android 10",
         "Automatic WhatsApp send didn't finish. Continue yourself", "Gmail is not connected. Open setup", "Email error: x",
         "The notification is gone. Do it yourself now", "Location is too vague right now",
     )

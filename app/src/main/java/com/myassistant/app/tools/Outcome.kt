@@ -16,7 +16,7 @@ enum class Outcome {
         private val failed = listOf(
             "Error", "{\"error\"", "Unknown", "Missing", "Invalid", "Cannot", "Could not", "Couldn't", "App not found", "File not found",
             "Folder not found", "Email not found", "Chat \"", "Place \"", "Bad start time", "Need '", "That time is in the past",
-            "WhatsApp is not installed", "Automatic WhatsApp send didn't finish", "The notification is gone", "Not sent", "Not linked",
+            "WhatsApp is not installed", "Automatic WhatsApp send didn't finish", "The notification is gone", "Not sent", "NOT SAVED", "Not possible", "Not linked",
             "Not a text file", "Screen control is OFF", "Screen not available", "Usage access is OFF", "Location unknown",
             "Location is too vague", "Gmail is not connected", "Gmail error", "Gmail login failed", "Email error",
             "Telegram didn't", "Termux can't", "Nothing to save", "Nothing to open",

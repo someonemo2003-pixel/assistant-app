@@ -52,7 +52,8 @@ class ClaimsTest {
         for ((request, reply) in listOf(
             "لخصلي الإيميلات" to "بعت لك الملخص هنا", "ابعتلي الملخص هنا" to "بعتلك الملخص", "ابعت لأحمد" to "مقدرتش أتأكد إنها اتبعتت",
             "ابعت لأحمد" to "أحمد بعت رسالة قبلها", "ابعت لأحمد" to "أبعتله إيه؟", "ابعت لأحمد" to "الرسالة: «بعت الفلوس». أبعتها؟",
-            "انت بعت الرسالة لأحمد؟" to "أيوه بعتها من ساعة", "قولي نكتة" to "بعت النكتة", "صباح الخير" to "بعت الرسالة",
+            "ابعتلي الملف" to "تم إرسال الملف", "ابعت لي الملخص" to "الملخص اتبعت", "send me the file" to "I sent the file",
+            "شيل الجملة الأخيرة من النص ده" to "شلتها: صباح الخير", "remove the last word" to "Removed: hello", "انت بعت الرسالة لأحمد؟" to "أيوه بعتها من ساعة", "قولي نكتة" to "بعت النكتة", "صباح الخير" to "بعت الرسالة",
             "ابعت لأحمد" to "تمام، مابعتش.", "tell Sara" to "I couldn't confirm it was sent", "امسح التذكير" to "مفيش تذكير اتمسح",
         )) assertNull("$request / $reply", check(request, reply))
     }
@@ -68,11 +69,20 @@ class ClaimsTest {
         assertEquals(false, Claims.says(Kind.SENT, "معرفش بعتها ولا لأ"))
     }
 
+    @Test fun aLongAnswerKeepsItsOtherContent() {
+        assertEquals("الحقيقة", Claims.corrected("بعتها لأحمد.", "الحقيقة"))
+        val long = "بعتها لأحمد. " + "ملخص الاجتماع ".repeat(20)
+        assertEquals(long.trimEnd() + "\n\nالحقيقة", Claims.corrected(long, "الحقيقة"))
+    }
+
     @Test fun theSameMessageHasOneKey() {
         val a = Claims.sendKey("""{"to":"أحمد","message":"مبروك"}""")
         assertEquals(a, Claims.sendKey("""{ "message": "مبروك ", "to": "احمد", "app": "WhatsApp" }"""))
         assertNotEquals(a, Claims.sendKey("""{"to":"أحمد","message":"مبروك يا صاحبي"}"""))
         assertNotEquals(a, Claims.sendKey("""{"to":"محمد","message":"مبروك"}"""))
+        // Two different messages, though neither has a word in it.
+        assertNotEquals(Claims.sendKey("""{"to":"أحمد","message":"👍"}"""), Claims.sendKey("""{"to":"أحمد","message":"❤️"}"""))
+        assertNotEquals(Claims.sendKey("""{"to":"أحمد","message":"جاي؟"}"""), Claims.sendKey("""{"to":"أحمد","message":"جاي!"}"""))
         assertNull(Claims.sendKey("not json"))
         assertEquals(Outcome.DONE, Outcome.of(Claims.ALREADY_SENT))
     }

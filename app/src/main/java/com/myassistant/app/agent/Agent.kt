@@ -229,6 +229,7 @@ class Agent(
         val previousAnswer = history.dropLast(1).lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text.orEmpty()
         fun unproven(answer: ChatMessage) = Claims.unproven(lastUser, previousAnswer, answer.text, done)
         var heldBack: Claims.Kind? = null
+        var recheck = false
         // Once Send was pressed, "shall I try again?" could send it twice.
         fun honest(kind: Claims.Kind) = if (kind == Claims.Kind.SENT && sent.values.any { it.startsWith(com.myassistant.app.control.WhatsAppSender.UNCONFIRMED) }) {
             Claims.PRESSED
@@ -253,7 +254,7 @@ class Agent(
             // The answer the user sees streams in as it's written (when the chat asked for it).
             var selectedId: String? = null
             var reply = try { kotlinx.coroutines.withContext(com.myassistant.app.ai.StreamNow) {
-                router.complete(system + heldBack?.let(Claims::note).orEmpty(), trimmed(history), specs, order.firstOrNull(), order.drop(1),
+                router.complete(system + heldBack?.takeIf { recheck }?.let(Claims::note).orEmpty(), trimmed(history), specs, order.firstOrNull(), order.drop(1),
                     onResult = { id, ok, ms ->
                         if (ok) selectedId = id
                         dispatcher?.record(stepKind, id, ok, ms)
@@ -262,16 +263,18 @@ class Agent(
                 }
             } } catch (e: com.myassistant.app.ai.AllProvidersFailedException) {
                 // The second look failed: the user still gets the plain truth about the first.
-                ChatMessage(role = Role.ASSISTANT, text = heldBack?.let(::honest) ?: throw e)
+                ChatMessage(role = Role.ASSISTANT, text = heldBack?.takeIf { recheck }?.let(::honest) ?: throw e)
             }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])
+            recheck = false // only for the very next step: after a real send, the note would invite a second one
             val claim = if (reply.toolCalls.isEmpty()) unproven(reply) else null
             if (claim != null && heldBack == null) {
                 heldBack = claim
+                recheck = true
                 AgentStatus.set("بيتأكد إنها اتعملت…")
                 return@repeat
             }
-            if (claim != null) reply = reply.copy(text = honest(claim), raw = emptyMap())
+            if (claim != null) reply = reply.copy(text = Claims.corrected(reply.text, honest(claim)), raw = emptyMap())
             history += reply
             emit(reply)
             if (reply.toolCalls.isEmpty()) {
