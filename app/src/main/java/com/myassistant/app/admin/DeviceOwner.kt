@@ -111,9 +111,11 @@ object DeviceOwner {
      * removes that app if it ever gets installed.
      */
     fun forceBlock(ctx: Context, items: List<String>): List<String> {
-        val pm = ctx.packageManager
-        val installed = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-            .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+        val installed by lazy {
+            val pm = ctx.packageManager
+            pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }
+        }
         val added = mutableListOf<String>()
         val keep = forced(ctx).toMutableSet()
         for (raw in items.map { it.trim() }.filter { it.length >= 2 }.distinct().take(500)) {
@@ -122,7 +124,7 @@ object DeviceOwner {
             val already = have.any { (it.pkg != null && it.pkg.equals(raw, true)) || it.name.equals(raw, true) }
             if (!already) {
                 val pkg = exactPackage(raw, installed)
-                runCatching { if (pkg != null) block(ctx, raw, pkg) else seed(ctx, emptyList(), listOf(raw)) }
+                runCatching { if (pkg != null) block(ctx, raw, pkg) else save(ctx, have + BlockedApp(raw, null)) }
                 added += raw
             }
             keep += key
@@ -137,9 +139,10 @@ object DeviceOwner {
      */
     internal fun exactPackage(item: String, installed: List<Pair<String, String>>): String? {
         if ('.' in item && ' ' !in item) return item
+        val apps = installed.distinctBy { it.second } // an app's first launcher entry is its name; the others don't count
         val known = KNOWN.filterValues { names -> names.any { norm(it) == norm(item) } }.keys
-        return installed.firstOrNull { it.second in known }?.second
-            ?: installed.firstOrNull { it.first.trim().equals(item, true) }?.second
+        return apps.firstOrNull { it.first.trim().equals(item, true) }?.second
+            ?: apps.firstOrNull { it.second in known }?.second
             ?: known.firstOrNull()
     }
 

@@ -25,6 +25,16 @@ class SharedListMatchTest {
         assertEquals("com.lbe.parallel.intl", find("Parallel Space", phone + ("Parallel Space" to "com.lbe.parallel.intl")))
     }
 
+    @Test fun aSecondLauncherEntryIsNotTheAppsName() {
+        val toolbox = listOf("Toolbox" to "com.example.toolbox", "Moj" to "com.example.toolbox")
+        assertNull(find("Moj", toolbox))
+        assertEquals("com.lbe.parallel.intl", find("Parallel Space", listOf("Toolbox" to "com.example.toolbox", "Parallel Space" to "com.example.toolbox")))
+    }
+
+    @Test fun anInstalledAppWithTheWholeNameComesBeforeAKnownPackage() {
+        assertEquals("com.example.parallel", find("Parallel Space", listOf("Parallel Space" to "com.example.parallel")))
+    }
+
     @Test fun aKnownNameFindsWhicheverOfItsPackagesIsInstalled() {
         assertEquals("com.ss.android.ugc.trill", find("TikTok"))
         assertEquals("com.ss.android.ugc.trill", find("تيك توك"))
