@@ -9,6 +9,14 @@ import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.height
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.platform.LocalWindowInfo
+import com.myassistant.app.ui.universe.LiveSkyPreview
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,12 +32,10 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -41,18 +47,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import com.myassistant.app.core.Role
-import dev.chrisbanes.haze.hazeSource
 
 /**
  * The Pocket Universe chat. The living sky, the moon and the Voyager are drawn by the scene behind every screen
@@ -72,7 +72,7 @@ internal fun ChatScreen(vm: AppViewModel) {
     LaunchedEffect(vm.draft) { vm.draft?.let { input = it; vm.draft = null } }
     val listen by vm.listener.state.collectAsState()
     val speaking by vm.speaker.speaking.collectAsState()
-    val beat by vm.speaker.beat.collectAsState()
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
     val context = androidx.compose.ui.platform.LocalContext.current
     val micPermission = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
@@ -104,7 +104,7 @@ internal fun ChatScreen(vm: AppViewModel) {
         }
     }
     val listState = rememberLazyListState()
-    LaunchedEffect(vm.messages.lastOrNull()?.id, vm.busy, vm.error) { listState.animateScrollToItem(0) }
+    LaunchedEffect(vm.messages.lastOrNull()?.id, vm.busy, vm.error, vm.confirmRequest) { listState.animateScrollToItem(0) }
     LaunchedEffect(listState) {
         androidx.compose.runtime.snapshotFlow {
             val info = listState.layoutInfo
@@ -118,60 +118,85 @@ internal fun ChatScreen(vm: AppViewModel) {
     LaunchedEffect(vm.modelPickerRequest) { if (vm.modelPickerRequest) { pickerOpen = true; vm.modelPickerRequest = false } }
     if (pickerOpen) ModelPicker(vm, configs.filter { it.enabled && vm.providerStore.hasKey(it.id) }) { pickerOpen = false }
 
-    // Tell the scene how this screen wants the moon, and when the user is reading or typing (the sky calms down).
-    val empty = vm.messages.isEmpty() && vm.error == null
+    if (navOpen) CompassSheet(vm, { navOpen = false }, { pickerOpen = true })
+
+    val empty = vm.messages.isEmpty() && vm.error == null && vm.confirmRequest == null && !vm.busy
     val voice = listen.listening || speaking
-    LaunchedEffect(empty, voice) {
-        UniverseScene.setChatMood(if (voice) MoonMood.Voice else if (empty) MoonMood.Hero else MoonMood.Companion)
-    }
     val density = LocalDensity.current
+    val window = LocalWindowInfo.current.containerSize
+    val screenHeight = with(density) { window.height.toDp() }
     val ime = WindowInsets.ime
-    LaunchedEffect(listState) {
-        androidx.compose.runtime.snapshotFlow {
-            listState.isScrollInProgress || ime.getBottom(density) > 0 || input.isNotEmpty()
-        }.collect { UniverseScene.reading = it }
+    val typing by remember(ime, density) { derivedStateOf { ime.getBottom(density) > 0 || input.isNotEmpty() } }
+    val threshold = with(density) { 48.dp.roundToPx() }
+    val browsing by remember(listState, threshold) { derivedStateOf {
+        listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > threshold
+    } }
+    var folded by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val autoFold = typing || browsing || screenHeight < 510.dp || vm.confirmRequest != null
+    val compact = autoFold || folded
+    LaunchedEffect(empty, voice, compact) {
+        UniverseScene.reading = compact
+        UniverseScene.setChatMood(when {
+            compact -> MoonMood.Compact
+            voice -> MoonMood.Voice
+            empty -> MoonMood.Hero
+            else -> MoonMood.Companion
+        })
     }
     androidx.compose.runtime.DisposableEffect(Unit) { onDispose { UniverseScene.reading = false } }
 
-    val haze = remember { dev.chrisbanes.haze.HazeState() }
-    // In voice mode the conversation steps back so the moon can take centre stage (it stays there, readable on return).
-    val listAlpha by animateFloatAsState(if (voice) 0.18f else 1f, tween(420), label = "listAlpha")
+    // During voice mode the conversation steps back so the moon can take centre stage (it stays there, readable on return).
+    val listAlpha by animateFloatAsState(if (voice && vm.confirmRequest == null && vm.error == null) 0.48f else 1f, tween(420), label = "listAlpha")
 
-    CompositionLocalProvider(LocalHaze provides haze) {
-    Box(Modifier.fillMaxSize()) {
     LunarPage(
         topBar = {
             val sChat by vm.settings.sessionChat.collectAsState()
             val dChat by vm.settings.chatBrain.collectAsState()
-            UniverseTopBar(
-                model = configs.firstOrNull { it.id == sChat.ifEmpty { dChat } }?.name ?: "Nova",
-                noKey = readyCount == 0,
-                onModel = { pickerOpen = true },
-                onMenu = { navOpen = true },
-            )
+            Column {
+                UniverseTopBar(
+                    model = configs.firstOrNull { it.id == sChat.ifEmpty { dChat } }?.name ?: "Nova",
+                    noKey = readyCount == 0,
+                    compact = compact,
+                    canToggle = !autoFold,
+                    onToggle = { folded = !folded },
+                    onMemory = { vm.screen = Screen.Memory },
+                    onModel = {
+                        if (readyCount == 0) { vm.setupSection = "providers"; vm.screen = Screen.Settings }
+                        else pickerOpen = true
+                    },
+                    onMenu = { navOpen = true },
+                )
+                // Leave room for the interactive moon even when the conversation fills the screen.
+                if (!compact && !empty) Spacer(Modifier.height(minOf(220.dp, screenHeight * (if (voice) .28f else .21f))))
+            }
         },
         bottomBar = {
             Column(Modifier.occupies("composer")) {
-                vm.notice?.let { n ->
-                    Text(
-                        n, style = Lunar.type.label, color = Lunar.colors.success,
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                        textAlign = TextAlign.Center,
+                // Measure the editor first so attachments or long notices can scroll independently.
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    vm.notice?.let { n ->
+                        Text(
+                            n, style = Lunar.type.label, color = Lunar.colors.success,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                    com.myassistant.app.ui.chat.lunar.SlashSuggestions(input) { cmd -> input = ""; vm.runCommand(cmd) }
+                    PendingFiles(vm.attachments) { vm.attachments.remove(it) }
+                    vm.replyTo?.let { r -> com.myassistant.app.ui.chat.lunar.ReplyBar(vm.quoteOf(r)) { vm.replyTo = null } }
+                    com.myassistant.app.ui.chat.lunar.ModeBadge(vm)
+                    VoiceStage(
+                        listening = listen.listening,
+                        partial = listen.partial,
+                        speaking = speaking,
+                        voiceMode = vm.voiceMode,
+                        onStop = { vm.stopVoice() },
                     )
                 }
-                com.myassistant.app.ui.chat.lunar.SlashSuggestions(input) { cmd -> input = ""; vm.runCommand(cmd) }
-                PendingFiles(vm.attachments) { vm.attachments.remove(it) }
-                vm.replyTo?.let { r -> com.myassistant.app.ui.chat.lunar.ReplyBar(vm.quoteOf(r)) { vm.replyTo = null } }
-                com.myassistant.app.ui.chat.lunar.ModeBadge(vm)
-                VoiceStage(
-                    listening = listen.listening,
-                    partial = listen.partial,
-                    speaking = speaking,
-                    voiceMode = vm.voiceMode,
-                    onStop = { vm.stopVoice() },
-                )
                 InputBar(
                     value = input,
+                    focus = focus,
                     onValueChange = { input = it },
                     busy = vm.busy,
                     listening = listen.listening,
@@ -187,23 +212,24 @@ internal fun ChatScreen(vm: AppViewModel) {
         },
     ) { padding ->
         if (empty) {
-            EmptyState(
-                modifier = Modifier.padding(padding),
-                needsKey = readyCount == 0,
-                openSettings = { vm.setupSection = "providers"; vm.screen = Screen.Settings },
-            )
+            Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.BottomCenter) {
+                FirstLight(
+                    needsKey = readyCount == 0,
+                    openSettings = { vm.setupSection = "providers"; vm.screen = Screen.Settings },
+                    drafting = typing,
+                    onDraft = { input = it; focus.requestFocus() },
+                )
+            }
         } else {
             LazyColumn(
                 state = listState,
                 reverseLayout = true,
                 modifier = Modifier
-                    .fillMaxSize()
-                    .graphicsLayer { alpha = listAlpha; compositingStrategy = CompositingStrategy.Offscreen }
-                    .fadeUnderTop(padding.calculateTopPadding())
-                    .hazeSource(haze),
+                    .fillMaxSize().padding(top = padding.calculateTopPadding())
+                    .graphicsLayer { alpha = listAlpha; compositingStrategy = CompositingStrategy.Offscreen },
                 contentPadding = PaddingValues(
                     start = 18.dp, end = 18.dp,
-                    top = padding.calculateTopPadding() + 14.dp,
+                    top = 14.dp,
                     bottom = padding.calculateBottomPadding() + 14.dp,
                 ),
                 // A short chat sits just above the composer, leaving the sky above it open for the moon.
@@ -234,7 +260,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                                     interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null,
                                     onClick = {}, onLongClick = { if (!vm.busy) menu = true },
                                 )) {
-                                    UserPanel(shown, Modifier.occupies(boundsKey), quote = com.myassistant.app.core.ReplyQuote.parse(msg.raw[com.myassistant.app.core.REPLY_KEY]))
+                                    UserPanel(shown, Modifier.occupies(boundsKey), at = msg.createdAt, quote = com.myassistant.app.core.ReplyQuote.parse(msg.raw[com.myassistant.app.core.REPLY_KEY]))
                                     LunarMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                         LunarMenuItem(text = { Text("عدّل وابعت تاني") }, leadingIcon = { Icon(NovaIcons.Edit, null) },
                                             onClick = { menu = false; vm.editMessage(msg) })
@@ -248,7 +274,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                         }
                         Role.ASSISTANT -> Column(Modifier.occupies(boundsKey), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val (words, videos) = splitVideos(msg.text)
-                            if (words.isNotBlank()) NovaText(words, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
+                            if (words.isNotBlank()) NovaText(words, at = msg.createdAt, footer = msg.providerName, thinking = msg.raw[com.myassistant.app.core.THINKING_KEY])
                             videos.forEach { VideoCard(it) { v, why, ch -> vm.excludeVideo(v, why, ch) } }
                             com.myassistant.app.core.Attachments.filesOf(msg).map { java.io.File(it.path) }.filter { it.exists() }.forEach { FileCard(it) }
                             val isLast = msg.id == vm.messages.lastOrNull { it.role == Role.ASSISTANT }?.id
@@ -272,74 +298,52 @@ internal fun ChatScreen(vm: AppViewModel) {
                     }
                 }
             }
+            if (browsing) Box(
+                Modifier.fillMaxSize().padding(padding).padding(bottom = 8.dp),
+                contentAlignment = Alignment.BottomCenter,
+            ) {
+                LunarIconButton(onClick = { scope.launch { listState.animateScrollToItem(0) } }, filled = true) {
+                    Icon(NovaIcons.ChevronDown, "آخر رسالة", tint = Lunar.colors.nova)
+                }
+            }
         }
     }
-    NavPanel(open = navOpen, onClose = { navOpen = false }, vm = vm)
-    }
-    }
 }
 
-/** Messages fade out softly as they pass under the top bar, so the sky up there stays clear for the moon. */
-private fun Modifier.fadeUnderTop(top: androidx.compose.ui.unit.Dp): Modifier = this.drawWithContent {
-    drawContent()
-    val end = top.toPx() + 18.dp.toPx()
-    drawRect(
-        Brush.verticalGradient(0f to Color.Transparent, (top.toPx() * 0.7f / end) to Color.Transparent, 1f to Color.Black, startY = 0f, endY = end),
-        blendMode = BlendMode.DstIn,
-        size = androidx.compose.ui.geometry.Size(size.width, end),
-    )
-}
-
-/**
- * The top: the NOVA wordmark in the middle (clean, no sparkle), the brain answering now under it (tap to switch),
- * and the way to every page on the start side. The end corner is left as open sky for the moon.
- */
+/** The compact header keeps the real phase, model picker, compass and journal in reach. */
 @Composable
-private fun UniverseTopBar(model: String, noKey: Boolean, onModel: () -> Unit, onMenu: () -> Unit) {
-    Box(Modifier.fillMaxWidth().statusBarsPadding().heightIn(min = 76.dp).padding(horizontal = 6.dp)) {
-        Box(Modifier.align(Alignment.CenterStart).occupies("menu")) {
-            LunarIconButton(onClick = onMenu, size = 48.dp) { Icon(NovaIcons.More, "القايمة والصفحات", tint = Lunar.colors.textMuted) }
-        }
+private fun UniverseTopBar(
+    model: String, noKey: Boolean, compact: Boolean, canToggle: Boolean,
+    onToggle: () -> Unit, onMemory: () -> Unit, onModel: () -> Unit, onMenu: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth().statusBarsPadding().occupies("toolbar")
+            .heightIn(min = if (compact) 54.dp else 74.dp).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        LunarIconButton(onClick = onMenu) { Icon(NovaIcons.Compass, "دليل نوفا") }
+        if (compact) LiveSkyPreview(Modifier.size(48.dp), miniature = true)
         Column(
-            Modifier.align(Alignment.Center).occupies("wordmark").clip(Lunar.shapes.small).clickable(onClickLabel = "اختار العقل") { onModel() }
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+            Modifier.weight(1f).clip(Lunar.shapes.small).clickable(onClickLabel = "اختار العقل", onClick = onModel)
+                .heightIn(min = 48.dp).padding(horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
         ) {
-            Text("NOVA", style = Lunar.type.title.copy(letterSpacing = 0.42.em, fontWeight = androidx.compose.ui.text.font.FontWeight.Light),
-                color = Lunar.colors.text, maxLines = 1)
+            if (!compact) Text("نوفا", style = Lunar.type.title)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    if (noKey) "مفيش مفتاح" else model,
-                    style = Lunar.type.micro, maxLines = 1,
+                    if (noKey) "إعداد المزوّد" else model,
+                    style = Lunar.type.label, maxLines = 1,
                     color = if (noKey) Lunar.colors.danger else Lunar.colors.textMuted,
                     overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
-                    modifier = Modifier.widthIn(max = 170.dp),
+                    modifier = Modifier.weight(1f, fill = false),
                 )
-                Icon(NovaIcons.ChevronDown, null, tint = Lunar.colors.textMuted, modifier = Modifier.size(13.dp))
+                Icon(NovaIcons.ChevronDown, null, tint = Lunar.colors.textMuted, modifier = Modifier.size(16.dp))
             }
         }
-    }
-}
-
-/** Empty chat: the moon takes the open sky above (drawn by the scene); a quiet greeting sits below it. */
-@Composable
-private fun EmptyState(modifier: Modifier, needsKey: Boolean, openSettings: () -> Unit) {
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Bottom,
-    ) {
-        Column(
-            Modifier.occupies("greeting").padding(bottom = 40.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            Text("أهلًا، أنا Nova", style = Lunar.type.display, color = Lunar.colors.text, textAlign = TextAlign.Center)
-            Spacer(Modifier.size(6.dp))
-            Text("رفيقك الشخصي، هنا كل ما تحتاجني.", style = Lunar.type.bodyMid, color = Lunar.colors.textMuted, textAlign = TextAlign.Center)
-            if (needsKey) {
-                Spacer(Modifier.size(20.dp))
-                LunarButton(kind = ButtonKind.Quiet, onClick = openSettings) { Text("حط مفتاح API الأول") }
-            }
+        if (canToggle) LunarIconButton(onClick = onToggle) {
+            Icon(if (compact) NovaIcons.Dawn else NovaIcons.ChevronUp, if (compact) "إظهار القمر" else "تصغير القمر")
         }
+        LunarIconButton(onClick = onMemory) { Icon(NovaIcons.Journal, "الذاكرة والتذكيرات") }
     }
 }

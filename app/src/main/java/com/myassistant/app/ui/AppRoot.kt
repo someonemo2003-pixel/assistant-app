@@ -28,14 +28,17 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
     val theme = com.myassistant.app.ui.lunar.Themes.current
     androidx.compose.runtime.key(theme) { Box(Modifier.fillMaxSize()) {
         // Pocket Universe hosts its living sky here, once, behind every screen, so it never restarts on navigation.
-        if (com.myassistant.app.ui.lunar.Themes.universe) com.myassistant.app.ui.universe.UniverseSky(vm) else AppBackdrop()
+        val haze = androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() }
+        if (Themes.universe) com.myassistant.app.ui.universe.UniverseSky(vm, haze) else AppBackdrop()
         AnimatedContent(
             targetState = vm.screen,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "screen",
         ) { screen ->
             when (screen) {
-                Screen.Chat -> state.SaveableStateProvider("chat-${theme.id}") { ChatScreen(vm) }
+                Screen.Chat -> state.SaveableStateProvider("chat-${theme.id}") {
+                    androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) { ChatScreen(vm) }
+                }
                 Screen.Settings -> SettingsScreen(vm)
                 Screen.Memory -> MemoryScreen(vm)
                 Screen.Learned -> LearnedScreen(vm)

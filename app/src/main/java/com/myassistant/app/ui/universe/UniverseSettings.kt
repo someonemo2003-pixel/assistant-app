@@ -44,10 +44,11 @@ object UniverseSettings {
     /** The phone's own battery saver is on. */
     var systemSaver by mutableStateOf(false); private set
 
-    /** Effects are lowered (static matte glass, fewer frames): this look's saver or the phone's. */
+    /** Effects are lowered (static matte glass, no animation loop): this look's saver or the phone's. */
     val saving: Boolean get() = batterySaver || systemSaver
     /** Motion is held to a minimum. */
-    val calm: Boolean get() = reducedMotion || systemStill
+    val still: Boolean get() = systemStill || saving || motion == 0f
+    val calm: Boolean get() = reducedMotion || still
 
     fun load(context: Context) {
         val c = context.applicationContext

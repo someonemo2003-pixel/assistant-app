@@ -7,7 +7,7 @@ import androidx.annotation.RequiresApi
  * The scene's AGSL shaders, compiled once per process.
  *
  * - [moon]: one complete sphere, lit per pixel. The phase comes only from the sun direction against the view
- *   direction; the surface (soft matte ceramic, shallow round craters with soft rims, faint maria) turns with the
+ *   direction; the surface (basalt plains, crater walls and pale ejecta) turns with the
  *   rotation matrix, so rotating never changes how much is lit. Low neutral ambient keeps the dark half barely visible;
  *   a faint edge light and the interactive [rimGlow] sit on the limb only.
  * - [rocket]: the Silent Voyager, ray-marched from a small signed-distance model (an ogive body, a nozzle and three
@@ -19,7 +19,7 @@ object UniverseShaders {
 
     /** Null if the phone's AGSL compiler refused a shader; the renderer then draws a plain fallback instead. */
     val sky: RuntimeShader? by lazy { compile("sky", SKY) }
-    private val moon by lazy { compile("moon", MOON)?.apply { setFloatUniform("craters", craters) } }
+    private val moon by lazy { compile("moon", MOON) { setFloatUniform("craters", craters) } }
     private val ice by lazy { compile("ice", SPHERE + ICE + LIGHT) }
     private val copper by lazy { compile("copper", SPHERE + COPPER + LIGHT) }
     private val giant by lazy { compile("giant", SPHERE + GIANT + LIGHT) }
@@ -35,9 +35,9 @@ object UniverseShaders {
     val rocket: RuntimeShader? by lazy { compile("rocket", ROCKET) }
     val flame: RuntimeShader? by lazy { compile("flame", FLAME) }
 
-    private fun compile(name: String, src: String): RuntimeShader? = try {
-        RuntimeShader(src)
-    } catch (e: IllegalArgumentException) {
+    private fun compile(name: String, src: String, init: RuntimeShader.() -> Unit = {}): RuntimeShader? = try {
+        RuntimeShader(src).apply(init)
+    } catch (e: RuntimeException) {
         android.util.Log.e("NovaUniverse", "AGSL $name shader did not compile", e)
         null
     }
@@ -56,8 +56,8 @@ object UniverseShaders {
                 a[i * 4 + 1] = r * kotlin.math.sin(t)
                 a[i * 4 + 2] = z
                 val big = rnd.nextFloat()
-                a[i * 4 + 3] = if (big > 0.85f) 0.26f + rnd.nextFloat() * 0.1f else if (big > 0.5f) 0.14f + rnd.nextFloat() * 0.07f
-                else 0.07f + rnd.nextFloat() * 0.05f
+                a[i * 4 + 3] = if (big > 0.85f) 0.14f + rnd.nextFloat() * 0.08f
+                else 0.026f + big * 0.095f
             }
         }
     }
@@ -74,24 +74,15 @@ float dither(float2 p) {
     // Composite both gradients in float before the single conversion to the display's colour depth.
     private const val SKY = DITHER + """
 uniform float2 resolution;
-uniform float2 center;
-uniform float radius;
-uniform float glow;
-uniform float time;
-uniform float motion;
 uniform float starDensity;
 uniform float bright;
-uniform float intro;
+
 
 half4 main(float2 fc) {
     float2 uv = fc / resolution;
-    float breath = sin(time * 0.68) * motion;
     float2 p = (uv - float2(0.62, 0.30)) * float2(1.1, 2.2);
-    float haze = exp(-dot(p, p) * 2.1) * (0.55 + 0.45 * starDensity) * intro;
+    float haze = exp(-dot(p, p) * 2.1) * (0.55 + 0.45 * starDensity);
     float3 sky = float3(16.0, 18.0, 22.0) + float3(8.0, 8.5, 10.0) * haze;
-    float2 q = (fc - center) / max(radius, 1.0);
-    float halo = exp(-dot(q, q) * (0.94 + 0.07 * breath)) * glow;
-    sky += float3(155.0, 160.0, 175.0) * halo;
     return half4(half3(sky * (bright / 255.0) + dither(fc)), 1.0);
 }
 """
@@ -211,8 +202,8 @@ half4 main(float2 fc) {
             float e = (d - 1.0);
             float rim = exp(-e * e / 0.045);
             float rimSlope = -2.0 * e / 0.045 * rim * 0.035;
-            tilt += g * ((bowl + rimSlope) / c.w) * 0.26;
-            floorShade += (d < 0.92 ? 0.035 * (1.0 - d * d) : 0.0) - rim * 0.01;
+            tilt += g * (bowl + rimSlope) * 1.85;
+            floorShade += (d < 0.92 ? 0.12 * (1.0 - d * d) : 0.0) - rim * 0.10;
         }
     }
     float3 nb = normalize(p - tilt);
@@ -220,14 +211,17 @@ half4 main(float2 fc) {
     // The phase: geometry alone decides lit and dark; craters only shade within the light.
     float geo = dot(p, L);
     float nl = clamp(dot(nb, L), 0.0, 1.0);
-    float terminator = ss(-0.035, 0.12, geo);
-    float dif = pow(nl, 0.9) * terminator;
+    float terminator = ss(-0.008, 0.038, geo);
+    // Lunar dust backscatters strongly. Retain detail near the limb and soften the high sun.
+    float dif = (0.42 * sqrt(nl) + 0.58 * min(1.0, 2.0 * nl / (nl + n.z + 0.035))) * terminator;
 
-    // Matte silver ceramic: faint maria, a fine speckle, darker crater floors.
-    float m = noise(p * 2.1) * 0.6 + noise(p * 4.7 + 3.1) * 0.3 + noise(p * 11.0) * 0.1;
-    float albedo = 0.76 - 0.09 * ss(0.42, 0.72, m) - floorShade + (noise(p * 38.0) - 0.5) * 0.022;
-    float3 tint = float3(0.86, 0.852, 0.836);
-    float3 col = tint * albedo;
+    // Dark basalt maria, broken highland ridges and fine ejecta, all in body space.
+    float highlands = noise(p * 3.2) + noise(p * 8.5 + 3.1) * 0.38;
+    float ridges = noise(p * 23.0) - 0.5;
+    float regolith = noise(p * 87.0) - 0.5;
+    float sea = ss(0.69, 0.83, highlands + 0.18 * ridges + 0.06 * regolith);
+    float albedo = 0.86 - 0.26 * sea - floorShade + 0.14 * ridges + 0.095 * regolith;
+    float3 col = mix(float3(1.0, 0.985, 0.955), float3(0.91, 0.93, 0.97), sea) * albedo;
 
 """ + FINISH
 

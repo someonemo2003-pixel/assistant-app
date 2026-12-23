@@ -40,12 +40,15 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.core.graphics.withTranslation
+import android.graphics.RadialGradient
+import android.graphics.Shader
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.myassistant.app.ui.AppViewModel
 import com.myassistant.app.ui.Screen
+import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
@@ -55,17 +58,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The persistent Pocket Universe sky, hosted once in AppRoot behind every screen: charcoal space, a barely visible
- * haze, three layers of twinkling stars, the moon with its real phase, and the Silent Voyager on its tilted orbit.
- *
- * Rendering: AGSL [UniverseShaders] for the sphere, the spacecraft and the flame (true per-pixel 3D lighting at full
- * quality); batched `drawPoints` for the stars; plain paths for the orbit. Everything reads [UniverseScene] inside this
- * one draw lambda, so a frame redraws this layer only and recomposes nothing. The frame loop runs only while the app
- * is started, drops to 30 fps in battery saver or reduced motion, and stops entirely when the phone's animations are off.
+ * The backdrop is a separate static layer. Only the foreground body, halo and spacecraft
+ * follow the frame clock. Battery saver and disabled motion stop the clock entirely.
  */
 @RequiresApi(33)
 @Composable
-fun UniverseSky(vm: AppViewModel) {
+fun UniverseSky(vm: AppViewModel, haze: HazeState) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val r = remember { SkyRenderer() }
@@ -105,8 +103,14 @@ fun UniverseSky(vm: AppViewModel) {
     LaunchedEffect(lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             UniverseSettings.refreshSystem(ctx)
-            snapshotFlow { UniverseSettings.systemStill }.collectLatest { still ->
+            snapshotFlow { UniverseSettings.still }.collectLatest { still ->
                 if (still) {
+                    launch {
+                        while (true) {
+                            kotlinx.coroutines.delay(60_000L)
+                            UniverseScene.refreshPhase()
+                        }
+                    }
                     snapshotFlow { UniverseScene.layoutVersion }.collect { UniverseScene.settleStill() }
                 } else {
                     // Reset the frame origin on resume. Throttling skips draws, never elapsed time.
@@ -114,7 +118,7 @@ fun UniverseSky(vm: AppViewModel) {
                     while (true) {
                         val now = withFrameNanos { it }
                         val elapsed = now - last
-                        val limited = UniverseSettings.saving || UniverseSettings.reducedMotion
+                        val limited = UniverseSettings.reducedMotion
                         if (limited && elapsed < 33_000_000L) continue
                         UniverseScene.tick(elapsed / 1e9f)
                         last = now
@@ -143,12 +147,15 @@ fun UniverseSky(vm: AppViewModel) {
                     ),
                 )
                 layout(p.width, p.height) { p.place(0, 0) }
-            }
-            .drawBehind {
-                UniverseScene.frame.longValue // redraw on every scene frame
-                r.draw(this)
             },
-    )
+    ) {
+        // Only this still layer is sampled by the floating glass.
+        Box(Modifier.fillMaxSize().hazeSource(haze).drawBehind { r.drawBackdrop(this) })
+        Box(Modifier.fillMaxSize().graphicsLayer { }.drawBehind {
+            UniverseScene.frame.longValue
+            r.draw(this)
+        })
+    }
 }
 
 /**
@@ -171,7 +178,7 @@ fun UniverseMoonTouch() {
             .graphicsLayer {
                 val s = UniverseScene
                 s.frame.longValue
-                if (!s.touching) {
+                if (!s.touching || s.mood == MoonMood.Compact || s.mood == MoonMood.Page) {
                     val r = if (s.tucked || s.mood == MoonMood.Page) 0f else s.visibleRadius()
                     frozen[0] = if (r > 0f) s.moonX + s.driftX - size.width / 2 else -size.width * 2
                     frozen[1] = s.moonY + s.driftY - size.height / 2
@@ -286,7 +293,8 @@ internal fun LiveSkyPreview(
     miniature: Boolean = false,
 ) {
     val renderer = remember { SkyRenderer() }
-    Box(modifier.drawBehind {
+    Box(modifier.graphicsLayer { }.drawBehind {
+        if (!miniature) renderer.drawBackdrop(this)
         UniverseScene.frame.longValue
         renderer.draw(this, preview = true, body = body, miniature = miniature)
     })
@@ -302,7 +310,12 @@ private class SkyRenderer {
     private val moonPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val rocketPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val flamePaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val fallback by lazy { CanvasMoon() }
+    private val halo = Paint().apply {
+        shader = RadialGradient(0f, 0f, 2f,
+            intArrayOf(0x00E4E2DE, 0x88D7D6EC.toInt(), 0x00D7D6EC),
+            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+    }
     private val back = android.graphics.Path()
     private val front = android.graphics.Path()
     private val toLocal = FloatArray(9)
@@ -312,7 +325,6 @@ private class SkyRenderer {
         basePaint.color = 0xFF101216.toInt()
         rocketPaint.shader = UniverseShaders.rocket
         flamePaint.shader = UniverseShaders.flame
-        fallbackPaint.color = 0xFFB9BEC6.toInt()
     }
 
     fun draw(
@@ -338,9 +350,16 @@ private class SkyRenderer {
             preview -> h * 0.23f * UniverseSettings.moonSize
             else -> s.visibleRadius() * (0.86f + 0.14f * ease)
         }
-        if (!miniature) drawSky(nc, s, w, h, cx, cy, R, ease, intro, bright)
         if (R <= 0f) return@drawIntoCanvas
         val groupAlpha = ease
+
+        // The glow follows speech without moving the terminator or relighting the sky.
+        val saved = nc.save()
+        nc.translate(cx, cy)
+        nc.scale(R, R)
+        halo.alpha = (255 * ease * bright * s.glow).toInt().coerceIn(0, 255)
+        nc.drawCircle(0f, 0f, 2f, halo)
+        nc.restoreToCount(saved)
 
         // Voice ripples: soft rings that follow speech.
         if (s.ripple > 0.01f) {
@@ -366,64 +385,43 @@ private class SkyRenderer {
         // The sphere.
         val moon = UniverseShaders.sphere(body)
         if (moon == null) {
-            // Only if this phone's AGSL compiler refused the shader: a plain silver disc, so nothing breaks.
-            fallbackPaint.alpha = (255 * groupAlpha).toInt()
-            nc.drawCircle(cx, cy, R, fallbackPaint)
-            orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
-            nc.drawPath(front, orbitPaint)
-            return@drawIntoCanvas
+            fallback.draw(nc, cx, cy, R, s.sun, groupAlpha, bright)
+        } else {
+            moon.setFloatUniform("center", cx, cy)
+            moon.setFloatUniform("radius", R)
+            moon.setFloatUniform("viewToBody", s.rotation)
+            moon.setFloatUniform("sun", s.sun[0], s.sun[1], s.sun[2])
+            moon.setFloatUniform("bright", bright)
+            moon.setFloatUniform("rimGlow", (s.glow - 0.12f).coerceIn(0f, 1f) + s.done * 0.4f)
+            moon.setFloatUniform("alpha", groupAlpha)
+            moonPaint.shader = moon
+            nc.drawRect(cx - R - 2f, cy - R - 2f, cx + R + 2f, cy + R + 2f, moonPaint)
         }
-        moon.setFloatUniform("center", cx, cy)
-        moon.setFloatUniform("radius", R)
-        moon.setFloatUniform("viewToBody", s.rotation)
-        moon.setFloatUniform("sun", s.sun[0], s.sun[1], s.sun[2])
-        moon.setFloatUniform("bright", bright)
-        moon.setFloatUniform("rimGlow", (s.glow - 0.12f).coerceIn(0f, 1f) + s.done * 0.4f)
-        moon.setFloatUniform("alpha", groupAlpha)
-        moonPaint.shader = moon
-        nc.drawRect(cx - R - 2f, cy - R - 2f, cx + R + 2f, cy + R + 2f, moonPaint)
 
         orbitPaint.alpha = (255 * s.orbitAlpha * groupAlpha).toInt()
         nc.drawPath(front, orbitPaint)
         if (!behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
     }
 
-    private fun drawSky(
-        nc: android.graphics.Canvas, s: UniverseScene, w: Float, h: Float, cx: Float, cy: Float,
-        R: Float, ease: Float, intro: Float, bright: Float,
-    ) {
-        val d = s.density
+    fun drawBackdrop(scope: DrawScope) = scope.drawIntoCanvas { c ->
+        val nc = c.nativeCanvas
+        val w = scope.size.width
+        val h = scope.size.height
+        if (w <= 0f || h <= 0f) return@drawIntoCanvas
+        val s = UniverseScene
+        val bright = UniverseSettings.brightness
         val sky = UniverseShaders.sky
         if (sky != null) {
-            s.skyUniforms { name, value -> sky.setFloatUniform(name, value) }
+            s.backdropUniforms { name, value -> sky.setFloatUniform(name, value) }
             sky.setFloatUniform("resolution", w, h)
-            sky.setFloatUniform("center", cx, cy)
-            sky.setFloatUniform("radius", R)
-            sky.setFloatUniform("glow", if (R > 0f) s.glow * ease else 0f)
-            sky.setFloatUniform("intro", ease)
             basePaint.shader = sky
         }
         nc.drawRect(0f, 0f, w, h, basePaint)
-
-        // Stars, layer by layer, each batch twinkling on its own slow clock.
-        val field = s.starsFor()
-        val t = s.time
-        val motion = s.motion
-        val shiftX = s.skyX
-        val shiftY = s.skyY
-        for (b in field.batches) {
-            val appear = ((intro - b.appear) / 0.4f).coerceIn(0f, 1f)
-            if (appear <= 0f) continue
-            val tw = 1f + b.depth * motion * sin(t * b.freq * 6.2831855f + b.phase)
-            val a = (b.alpha * tw * appear * bright).coerceIn(0f, 1f)
+        for (b in s.starsFor().batches) {
             starPaint.color = if (b.tint == 1) 0xFFDCE0EA.toInt() else 0xFFF1EEE8.toInt()
-            starPaint.alpha = (a * 255).toInt()
+            starPaint.alpha = (b.alpha * bright * 255).toInt().coerceIn(0, 255)
             starPaint.strokeWidth = b.size
-            val shift = StarField.PARALLAX_DP[b.layer] * d
-            val phase = t * (0.14f + b.layer * 0.035f)
-            nc.withTranslation((shiftX + motion * sin(phase)) * shift, (shiftY + motion * kotlin.math.cos(phase)) * shift) {
-                drawPoints(b.points, 0, b.count, starPaint)
-            }
+            nc.drawPoints(b.points, 0, b.count, starPaint)
         }
     }
 

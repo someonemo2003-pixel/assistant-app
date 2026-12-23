@@ -97,7 +97,9 @@ fun LunarButton(
         ButtonKind.Danger -> Color(0xFFF3E4E4)
     }
     val surface = if (Themes.universe) when (kind) {
-        ButtonKind.Primary -> Modifier.background(Lunar.brush.moonstone, shape)
+        ButtonKind.Primary -> Modifier.background(Lunar.brush.moonstone, shape).drawBehind {
+            topEdge(Color.White.copy(alpha = 0.85f))
+        }
         ButtonKind.Quiet -> Modifier.universeGlass(shape)
         ButtonKind.Soft -> Modifier.universeGlass(shape, GlassKind.Frosted)
         ButtonKind.Ghost -> Modifier
@@ -123,7 +125,7 @@ fun LunarButton(
             .pressScale(source)
             .alpha(if (enabled || !dimWhenDisabled) 1f else 0.38f)
             .defaultMinSize(minWidth = 64.dp, minHeight = if (kind == ButtonKind.Ghost && !Themes.universe) 40.dp else 48.dp)
-            .then(if (kind == ButtonKind.Primary && enabled && !Themes.universe) Modifier.floating(shape, 8.dp) else Modifier)
+            .then(if (kind == ButtonKind.Primary && enabled) Modifier.floating(shape, 8.dp) else Modifier)
             .clip(shape)
             .then(surface)
             .clickable(interactionSource = source, indication = MoonlightIndication, enabled = enabled, role = Role.Button, onClick = onClick)

@@ -46,18 +46,27 @@ import androidx.compose.ui.unit.dp
 
 /** Your message: a quiet smoked-glass panel at the end side. Long-press (in the screen) opens its actions. */
 @Composable
-internal fun UserPanel(text: String, modifier: Modifier, quote: com.myassistant.app.core.ReplyQuote.Quote? = null) {
+internal fun UserPanel(text: String, modifier: Modifier, at: Long, quote: com.myassistant.app.core.ReplyQuote.Quote? = null) {
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-        val shape = RoundedCornerShape(18.dp)
+        val shape = Lunar.shapes.card
         Column(
-            modifier.widthIn(max = 320.dp)
+            modifier.widthIn(max = 440.dp)
                 .universeGlass(shape, GlassKind.Smoked)
                 .padding(horizontal = 16.dp, vertical = 11.dp),
         ) {
+            MessageTime(at)
             if (quote != null) Quote(quote)
             Text(text, style = Lunar.type.body, color = Lunar.colors.text, literal = true)
         }
     }
+}
+
+private val messageClock = java.time.format.DateTimeFormatter.ofPattern("d MMM  ·  h:mm a", java.util.Locale.forLanguageTag("ar-EG"))
+
+@Composable
+private fun MessageTime(at: Long) {
+    val time = remember(at) { messageClock.format(java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault())) }
+    Text(time, style = Lunar.type.micro, color = Lunar.colors.textFaint, modifier = Modifier.padding(bottom = 4.dp))
 }
 
 @Composable
@@ -81,9 +90,14 @@ private fun Quote(quote: com.myassistant.app.core.ReplyQuote.Quote) {
 
 /** Streamed and finished replies share the same text-sized layout and glyph shadow. */
 @Composable
-internal fun NovaText(text: String, footer: String? = null, thinking: String? = null) {
+internal fun NovaText(text: String, at: Long? = null, footer: String? = null, thinking: String? = null) {
     var showThinking by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 640.dp).padding(2.dp)) {
+        if (at != null) Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(NovaIcons.Spark, null, Modifier.size(16.dp), tint = Lunar.colors.nova)
+            Spacer(Modifier.size(8.dp))
+            MessageTime(at)
+        }
         SelectionContainer {
             Text(
                 richText(text),
@@ -154,7 +168,7 @@ private fun OrbitMark() {
             drawOval(Lunar.colors.silver.copy(alpha = 0.35f), Offset(c.x - rx, c.y - ry), Size(rx * 2, ry * 2), style = Stroke(1.dp.toPx()))
             drawCircle(Lunar.colors.silver.copy(alpha = 0.9f), size.width * 0.12f, c)
             val p = Offset(c.x + kotlin.math.cos(a) * rx, c.y + kotlin.math.sin(a) * ry)
-            drawCircle(Color(0xFFE4E2DE), 1.8.dp.toPx(), p)
+            drawCircle(Lunar.colors.text, 1.8.dp.toPx(), p)
         }
     })
 }

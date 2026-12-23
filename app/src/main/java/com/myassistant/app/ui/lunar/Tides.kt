@@ -5,6 +5,8 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,10 +44,10 @@ fun TideRule(modifier: Modifier = Modifier) {
 @Composable
 fun SectionHeading(title: String, modifier: Modifier = Modifier) {
     if (Themes.universe) {
-        Row(modifier.fillMaxWidth().padding(start = 4.dp, top = 10.dp, bottom = 3.dp),
+        Row(modifier.fillMaxWidth().semantics { heading() }.padding(start = 4.dp, top = 14.dp, bottom = 5.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            Icon(SpaceMark.Comet.vector, null, Modifier.size(18.dp), tint = Lunar.colors.nova)
-            Text(title, style = Lunar.type.headingSmall, color = Lunar.colors.text, modifier = Modifier.weight(1f, false))
+            Icon(NovaIcons.Spark, null, Modifier.size(18.dp), tint = Lunar.colors.nova)
+            Text(title, style = Lunar.type.heading, color = Lunar.colors.text, modifier = Modifier.weight(1f, false))
             Box(Modifier.weight(0.45f).height(1.dp).background(Lunar.brush.cardRim))
         }
         return

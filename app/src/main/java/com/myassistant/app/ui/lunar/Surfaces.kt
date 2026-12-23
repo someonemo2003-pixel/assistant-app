@@ -190,7 +190,7 @@ fun LunarCard(
     // Harbor: flat, with a firmer rim.
     var m = if (Themes.universe) {
         // Pocket Universe: frosted matte glass; warnings and successes keep a visible tint.
-        val pane = modifier.universeGlass(shape, if (tone == CardTone.Matte) GlassKind.Smoked else GlassKind.Frosted)
+        val pane = modifier.fillMaxWidth().universeGlass(shape, if (tone == CardTone.Matte) GlassKind.Smoked else GlassKind.Frosted)
         when {
             tone == CardTone.Danger || tone == CardTone.Success || color != null -> pane.background(fill.copy(alpha = 0.46f)).border(1.dp, edge, shape)
             tone == CardTone.Accent -> pane.border(1.dp, Lunar.colors.nova.copy(alpha = 0.36f), shape)

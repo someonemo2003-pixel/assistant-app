@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.unit.dp
+import com.myassistant.app.ui.lunar.Lunar
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.HazeStyle
 import dev.chrisbanes.haze.HazeTint
@@ -44,21 +45,21 @@ fun Modifier.universeGlass(shape: Shape, kind: GlassKind = GlassKind.Smoked, haz
     val opacity = UniverseSettings.glassOpacity
     val saving = UniverseSettings.saving
     val tint = when (kind) {
-        GlassKind.Smoked -> Color(0xFF1C1F25).copy(alpha = 0.58f + 0.3f * opacity)
-        GlassKind.Frosted -> Color(0xFF292D33).copy(alpha = 0.55f + 0.33f * opacity)
-        GlassKind.Sheet -> Color(0xFF1A1D22).copy(alpha = 0.95f)
+        GlassKind.Smoked -> Lunar.colors.panel.copy(alpha = 0.66f + 0.27f * opacity)
+        GlassKind.Frosted -> Lunar.colors.panelHigh.copy(alpha = 0.66f + 0.26f * opacity)
+        GlassKind.Sheet -> Lunar.colors.panel.copy(alpha = 0.97f)
     }
     val style = remember(tint) {
-        HazeStyle(backgroundColor = Color(0xFF101216), tint = HazeTint(tint), blurRadius = 22.dp, noiseFactor = 0.025f)
+        HazeStyle(backgroundColor = Lunar.colors.sky, tint = HazeTint(tint), blurRadius = 16.dp, noiseFactor = 0.012f)
     }
     val base = this.clip(shape)
     val filled = if (haze != null && !saving) base.hazeEffect(state = haze, style = style) else base.background(tint)
     return filled.drawWithCache {
         val bevel = Brush.verticalGradient(
-            0f to Color.White.copy(alpha = if (kind == GlassKind.Frosted) 0.075f else 0.06f),
+            0f to Color.White.copy(alpha = if (kind == GlassKind.Frosted) 0.055f else 0.04f),
             0.22f to Color.White.copy(alpha = 0.012f),
             0.7f to Color.Transparent,
-            1f to Color.Black.copy(alpha = 0.22f),
+            1f to Color.Black.copy(alpha = 0.12f),
         )
         val outline = shape.createOutline(size, layoutDirection, this)
         val inner = Stroke(3.dp.toPx())

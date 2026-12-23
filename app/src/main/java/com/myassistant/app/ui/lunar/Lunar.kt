@@ -187,7 +187,7 @@ object Lunar {
         /** Glass rim: a faint top light fading round the sides. */
         rim = Brush.verticalGradient(0f to Color.White.copy(alpha = 0.15f), 0.5f to Color.White.copy(alpha = 0.04f), 1f to Color.White.copy(alpha = 0.03f)),
         /** Matte pearl ceramic, for the main action. */
-        moonstone = Brush.verticalGradient(0f to Color(0xFFEDEBE7), 0.55f to Color(0xFFD9D7D3), 1f to Color(0xFFB9BEC6)),
+        moonstone = Brush.verticalGradient(0f to Color(0xFFFAF8F4), 0.52f to Color(0xFFD9D7D3), 1f to Color(0xFFAFB3BF)),
         /** Smoked glass, for quiet buttons and resting chips. */
         pane = Brush.verticalGradient(0f to Color(0x9933373E), 1f to Color(0x991C1F25)),
         rose = Brush.verticalGradient(0f to Color(0x80704A4C), 1f to Color(0x80503438)),
@@ -257,8 +257,8 @@ object Lunar {
     /** Pocket Universe: light, airy weights with comfortable spacing. */
     private val universeType = TypeSet(
         display = style(28, 40, FontWeight.Light),
-        title = style(19, 28, FontWeight.Normal, 0.01),
-        heading = style(17, 26, FontWeight.Medium),
+        title = style(21, 30, FontWeight.SemiBold),
+        heading = style(18, 28, FontWeight.SemiBold),
         headingSmall = style(15, 22, FontWeight.Medium),
         body = style(16, 28, FontWeight.Normal),
         bodyMid = style(15, 25, FontWeight.Normal),

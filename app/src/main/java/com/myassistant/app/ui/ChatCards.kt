@@ -133,7 +133,7 @@ fun PendingFiles(list: List<Attachment>, onRemove: (Attachment) -> Unit) {
                 Spacer(Modifier.size(6.dp))
                 Text(a.name, style = Lunar.type.label, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.widthIn(max = 160.dp), color = Lunar.colors.text)
-                LunarIconButton(onClick = { onRemove(a) }, modifier = Modifier.size(32.dp)) { Icon(NovaIcons.Close, "شيل", modifier = Modifier.size(16.dp)) }
+                LunarIconButton(onClick = { onRemove(a) }, modifier = Modifier.size(48.dp)) { Icon(NovaIcons.Close, "شيل", modifier = Modifier.size(16.dp)) }
             }
         }
     }
@@ -145,7 +145,7 @@ fun AnswerActions(text: String, onAgain: (() -> Unit)? = null, onReply: (() -> U
     val ctx = LocalContext.current
     // Lunar Soul: small bare icons. Harbor: bigger targets on a pill.
     val harbor = com.myassistant.app.ui.lunar.Themes.harbor
-    val btn = if (harbor) 44.dp else 36.dp
+    val btn = if (harbor || com.myassistant.app.ui.lunar.Themes.universe) 48.dp else 36.dp
     Row(if (harbor) Modifier.padding(start = 4.dp).clip(Lunar.shapes.pill).background(Lunar.colors.panel) else Modifier.padding(start = 8.dp)) {
         if (onReply != null) LunarIconButton(onClick = onReply, modifier = Modifier.size(btn)) {
             Icon(NovaIcons.Reply, "رد", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)

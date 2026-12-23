@@ -60,7 +60,7 @@ fun UniverseSettingsPanel() {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeading("كوني", Modifier.padding(top = 10.dp))
         // Today's moon, in words (the look never relies on the picture alone).
-        val phase = remember { MoonPhase.at(System.currentTimeMillis()) }
+        val phase = UniverseScene.phase
         Text(
             "قمر النهارده: ${(phase.illumination * 100).roundToInt()}٪ منوّر، ${if (phase.waxing) "بيزيد" else "بيقل"}. " +
                 "الطور حقيقي ومحسوب من التاريخ والساعة، من غير موقعك.",
@@ -100,15 +100,15 @@ fun UniverseSettingsPanel() {
                 LunarDivider()
                 SwitchRow("حركة المركبة", "الصاروخ بيلف في مداره وبيطلع جولات صغيرة", s.spacecraft) { s.changeSpacecraft(it) }
                 LunarDivider()
-                SwitchRow("عمق السما", "النجوم القريبة بتتحرك سنة لما تسحب الجرم", s.parallax) { s.changeParallax(it) }
+                SwitchRow("عمق السما", "القمر بيتحرك سنة مع السحب", s.parallax) { s.changeParallax(it) }
                 LunarDivider()
-                SwitchRow("الجيروسكوب", "السما بتميل مع الموبايل (مقفول في الأول)", s.gyroscope) { s.changeGyroscope(it) }
+                SwitchRow("الجيروسكوب", "القمر بيميل مع الموبايل (مقفول في الأول)", s.gyroscope) { s.changeGyroscope(it) }
                 LunarDivider()
                 SwitchRow("اهتزاز خفيف", "لمسة خفيفة لما تمسك الجرم", s.haptics) { s.changeHaptics(it) }
                 LunarDivider()
                 SwitchRow("حركة أقل", "الجرم والنجوم شبه ثابتين، والحالة بتفضل مكتوبة", s.reducedMotion) { s.changeReducedMotion(it) }
                 LunarDivider()
-                SwitchRow("توفير البطارية", "زجاج مطفي ثابت وفريمات أقل" + if (s.systemSaver) " (شغال دلوقتي من الموبايل)" else "", s.batterySaver) { s.changeBatterySaver(it) }
+                SwitchRow("توفير البطارية", "زجاج مطفي وسما ثابتة" + if (s.systemSaver) " (شغال دلوقتي من الموبايل)" else "", s.batterySaver) { s.changeBatterySaver(it) }
             }
         }
     }
