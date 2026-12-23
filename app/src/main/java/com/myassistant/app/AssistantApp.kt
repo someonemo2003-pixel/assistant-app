@@ -128,7 +128,7 @@ class AppGraph(context: Context) {
         com.myassistant.app.mail.MarkEmailReadTool(), com.myassistant.app.mail.DraftEmailTool(), com.myassistant.app.mail.SendEmailTool(),
         // Nova's own browser is gone (the user's choice): every page opens in Edge Canary, where the protection is.
         com.myassistant.app.web.WebSearchTool(), com.myassistant.app.bridge.MediaFlowTool(),
-        com.myassistant.app.gtasks.TasksListTool(),
+        com.myassistant.app.gtasks.TasksListTool(), com.myassistant.app.tasks.TaskSaveTool(), com.myassistant.app.tasks.TaskDoneTool(), com.myassistant.app.tasks.TaskDeleteTool(),
         com.myassistant.app.reminders.AddReminderTool(), com.myassistant.app.reminders.ListRemindersTool(),
         com.myassistant.app.reminders.CancelReminderTool(), com.myassistant.app.reminders.SavePlaceTool(),
         com.myassistant.app.health.PlacesTool(),

@@ -82,7 +82,7 @@ internal object RequestShape {
     private val things = stems(
         "reminder" to "تذكير|فكر", "alarm" to "منبه|صحي", "timer" to "تايمر|موقت", "message" to "رساله|رسايل", "whatsapp" to "واتساب|واتس",
         "email" to "ايميل|ايميلات", "event" to "ميعاد|موعد|مواعيد", "weather" to "جو|طقس", "contact" to "رقم", "file" to "ملف|ملفات",
-        "location" to "مكان|موقع", "hotel" to "فندق",
+        "location" to "مكان|موقع", "hotel" to "فندق", "task tasks" to "مهام|مهمه|تاسك|تاسكات",
     )
     private val word = Regex("[\\p{L}\\p{N}]+")
 

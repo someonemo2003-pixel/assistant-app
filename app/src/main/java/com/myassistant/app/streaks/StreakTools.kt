@@ -1,6 +1,5 @@
 package com.myassistant.app.streaks
 
-import com.myassistant.app.prayer.HabitStore
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
@@ -67,8 +66,7 @@ class StreakRemoveTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val s = Streaks.find(ctx.app, args.str("habit").ifEmpty { return@withContext "Missing habit" })
             ?: return@withContext "Error: no such streak. Streaks:\n${Streaks.report(ctx.app)}"
-        HabitStore.get(ctx.app).removeStreak(s.habit)
-        Streaks.schedule(ctx.app)
+        Streaks.remove(ctx.app, s.habit)
         "Stopped the streak: ${s.title}"
     }
 }

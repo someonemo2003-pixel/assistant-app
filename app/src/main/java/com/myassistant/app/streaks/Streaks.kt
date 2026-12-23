@@ -160,15 +160,39 @@ object Streaks {
         runCatching { NotificationManagerCompat.from(ctx).notify(NOTIFICATION, b.build()) }
     }
 
+    /** Logs [amount] towards [s] now; a negative one corrects a wrong entry. Returns where it stands. */
+    fun log(ctx: Context, s: Streak, amount: Double): StreakState {
+        val now = System.currentTimeMillis()
+        HabitStore.get(ctx).log(s.habit, amount, s.unit, null, now)
+        return onLogged(ctx, s.habit, amount, now) ?: state(ctx, s)
+    }
+
+    /** Stops following a streak. What was logged stays in the habit log. */
+    fun remove(ctx: Context, habit: String) {
+        HabitStore.get(ctx).removeStreak(habit)
+        schedule(ctx)
+    }
+
+    /** The last [days] days, newest first: how much was done on each, and whether its goal was reached. */
+    fun history(ctx: Context, s: Streak, days: Int): List<StreakDay> {
+        val store = HabitStore.get(ctx)
+        val today = today()
+        val reached = store.streakDays(s.habit)
+        val prayed = if (s.habit == StreakMath.PRAYERS) store.prayedPerDay() else null
+        val rows = if (prayed != null) emptyList() else store.rowsSince(System.currentTimeMillis() - (days + 1) * 86_400_000L)
+        return (0 until days).map { ago ->
+            val day = today - ago
+            StreakDay(day, prayed?.let { (it[day] ?: 0).toDouble() } ?: StreakMath.progress(s, rows, day), day in reached)
+        }
+    }
+
     /** The "done" button: logs what's left of today's goal. A reminder left from another [day] logs nothing. */
     fun completeToday(ctx: Context, habit: String, day: Long) {
         if (day != today()) { NotificationManagerCompat.from(ctx).cancel(NOTIFICATION); return }
         val before = find(ctx, habit)?.let { state(ctx, it) } ?: return
         if (!before.doneToday) {
-            val now = System.currentTimeMillis()
-            val left = before.streak.goal - before.today
-            HabitStore.get(ctx).log(before.streak.habit, left, before.streak.unit, null, now)
-            onLogged(ctx, before.streak.habit, left, now)?.let { com.myassistant.app.data.ChatLog.post(ctx, StreakMath.line(it), "ستريك") }
+            val after = log(ctx, before.streak, before.streak.goal - before.today)
+            com.myassistant.app.data.ChatLog.post(ctx, StreakMath.line(after), "ستريك")
         }
         remind(ctx) // what's still left, or nothing
     }

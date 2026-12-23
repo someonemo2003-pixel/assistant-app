@@ -16,6 +16,9 @@ data class StreakState(val streak: Streak, val current: Int, val best: Int, val 
     val doneToday get() = StreakMath.reached(today, streak.goal)
 }
 
+/** One past day of a streak. A day reached under an older goal stays reached. */
+data class StreakDay(val day: Long, val amount: Double, val reached: Boolean)
+
 /** The counting and wording of streaks. Pure Kotlin (no Android) so it's unit-tested in CI. */
 object StreakMath {
     /** Counted from the prayer log (the "prayed" records), not from habit entries. */

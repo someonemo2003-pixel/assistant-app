@@ -12,7 +12,7 @@
 #   2. the lineage file ends with OLD -> NEW, in that order, and the OLD entry keeps the installed-data capability
 #      and does NOT have the rollback capability;
 #   3. ROTATION_MIN_SDK is unset (= 33) or one of the tested values 28 / 33;
-#   4. the signed APK verifies, embeds the same lineage, and for every Android API level from 26 (minSdk) to 37 the
+#   4. the signed APK verifies, embeds the same lineage, and for every Android API level from its own minSdk to 37 the
 #      signer Android would pick is OLD below ROTATION_MIN_SDK and NEW from it on.
 #
 # Usage: scripts/sign_rotated.sh <in.apk> <out.apk>
@@ -25,11 +25,10 @@
 #                                                                         hex, colons and case ignored)
 # Optional:
 #   ROTATION_MIN_SDK   28 or 33 (default 33 = Android 13). From this API level on, Android uses the new key.
-#   APKSIGNER, KEYTOOL paths (default: newest build-tools under ANDROID_HOME / ANDROID_SDK_ROOT, apksigner or, on
-#   Windows Git Bash, apksigner.bat; keytool on PATH)
+#   APKSIGNER, AAPT2, KEYTOOL paths (default: newest build-tools under ANDROID_HOME / ANDROID_SDK_ROOT, apksigner or, on
+#   Windows Git Bash, apksigner.bat; aapt2 beside it; keytool on PATH)
 set -euo pipefail
 
-MIN_API=26   # app minSdk
 MAX_API=37   # newest API this was checked against (compileSdk)
 
 die() { echo "sign_rotated: $*" >&2; exit 1; }
@@ -67,6 +66,12 @@ fi
 [ -x "$APKSIGNER" ] || { [[ "$APKSIGNER" == *.bat ]] && [ -f "$APKSIGNER" ]; } || usage "apksigner not found ($APKSIGNER)"
 KEYTOOL=${KEYTOOL:-keytool}
 command -v "$KEYTOOL" >/dev/null || usage "keytool not found"
+AAPT2=${AAPT2:-$(dirname "$APKSIGNER")/aapt2}
+command -v "$AAPT2" >/dev/null || usage "aapt2 not found ($AAPT2)"
+
+# The lowest Android this APK installs on. Below it apksigner writes no signature, so there is nothing to check.
+MIN_API=$("$AAPT2" dump badging "$in" 2>/dev/null | sed -nE "s/^(minSdkVersion|sdkVersion):'([0-9]+)'.*/\2/p" | head -1) || true
+[[ "$MIN_API" =~ ^[0-9]+$ ]] && [ "$MIN_API" -le "$MAX_API" ] || die "can't read the APK's minSdk (got '${MIN_API:-nothing}')"
 
 # Temporary files are removed on every exit, success or failure. $out is only written by the final mv.
 tmp="$out.tmp.$$"
@@ -143,4 +148,4 @@ for api in $(seq "$MIN_API" "$MAX_API"); do
 done
 
 mv "$tmp" "$out"
-echo "sign_rotated: $out OK (lineage OLD->NEW, rollback off; API $MIN_API-$((ROT-1)) old key, API $ROT-$MAX_API new key)."
+echo "sign_rotated: $out OK (lineage OLD->NEW, rollback off; minSdk $MIN_API, new key from API $ROT to $MAX_API)."

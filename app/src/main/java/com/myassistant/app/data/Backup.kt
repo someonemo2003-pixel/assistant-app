@@ -17,7 +17,7 @@ import java.util.zip.ZipOutputStream
 object Backup {
     private val databases = listOf(
         "memory.db", "chats.db", "experience.db", "notifications.db", "activity.db", "reminders.db", "visits.db", "habits.db", "brainlog.db",
-        "reply_memory.db",
+        "reply_memory.db", "tasks.db",
     )
     private val prefs = listOf(
         "settings", "providers", "mail", "report", "health", "accounts", "guard", "focus", "updates", "prayer", "streaks", "reading", "teacher",

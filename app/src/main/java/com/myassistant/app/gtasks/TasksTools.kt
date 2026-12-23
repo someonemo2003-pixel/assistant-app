@@ -1,10 +1,15 @@
 package com.myassistant.app.gtasks
 
+import com.myassistant.app.google.GoogleAuth
+import com.myassistant.app.tasks.TaskMath
+import com.myassistant.app.tasks.TaskStore
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.str
 import com.myassistant.app.ui.UiRequests
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /** Runs a Google Tasks call; when not connected, opens the connect screen and says so. */
@@ -21,16 +26,27 @@ private suspend fun guarded(block: suspend () -> String): String = try {
 
 class TasksListTool : Tool {
     override val name = "tasks_list"
-    override val title = "مهام جوجل"
+    override val title = "المهام"
     override val description =
-        "List the user's open tasks in Google Tasks (optionally one list by name, or 'lists' to name the lists). " +
+        "List the user's open tasks: Nova's own (with their numbers) and Google Tasks (optionally one Google list by name, or 'lists' to name the lists). " +
             "Use for 'what are my tasks', 'إيه مهامي', 'ورايا إيه'."
     override val parameters = Schema.obj(
-        "list" to Schema.string("List name, empty = all lists"),
+        "list" to Schema.string("Google list name, empty = everything"),
         "what" to Schema.string("tasks | lists (default tasks)"),
     )
 
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = guarded {
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        if (args.str("list").isNotBlank() || args.str("what").lowercase() == "lists") return google(args, ctx)
+        val today = TaskMath.today()
+        val own = withContext(Dispatchers.IO) { TaskStore.get(ctx.app).open() }
+        val mine = if (own.isEmpty()) "" else "${own.size} open in Nova:\n" + own.take(100).joinToString("\n") { "- " + TaskMath.line(it, today) }
+        // Not connected isn't a problem to fix here: Nova's own list is the user's list.
+        if (!GoogleAuth.connected(ctx.app, GoogleAuth.Service.TASKS)) return mine.ifEmpty { "No open tasks." }
+        val theirs = google(args, ctx)
+        return if (mine.isEmpty()) theirs else "$mine\n\nGoogle Tasks (read only): $theirs"
+    }
+
+    private suspend fun google(args: JSONObject, ctx: ToolContext): String = guarded {
         val app = ctx.app
         if (args.str("what").lowercase() == "lists") {
             return@guarded "Lists: " + GoogleTasks.lists(app).joinToString(", ") { it.title }

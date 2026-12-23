@@ -28,7 +28,7 @@ import kotlin.coroutines.resume
 /** How many of the latest chat messages Nova is given each turn (older ones are found by searching the chat). */
 private const val HISTORY = 300
 
-enum class Screen { Chat, Settings, Memory, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage }
+enum class Screen { Chat, Settings, Memory, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage, Daily }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -95,6 +95,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "modules" -> screen = Screen.Modules
                     "telegram" -> screen = Screen.TelegramShield
                     "health" -> openPage("health")
+                    "daily" -> screen = Screen.Daily
                     else -> if (s.startsWith("page:")) openPage(s.removePrefix("page:"))
                         else if (s.startsWith("web:")) { webUrl = s.removePrefix("web:"); screen = Screen.Web }
                         else { setupSection = s; screen = Screen.Settings }
@@ -457,7 +458,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         when (known?.command) {
             "/models" -> { modelPickerRequest = true; opened() }
             "/modules" -> { screen = Screen.Modules; opened() }
-            "/tasks" -> { setupSection = "tasks"; screen = Screen.Settings; opened() }
+            "/tasks" -> { screen = Screen.Daily; opened() }
             "/backup" -> { setupSection = "backup"; screen = Screen.Settings; opened() }
             "/memory" -> { screen = Screen.Memory; opened() }
             "/learned" -> { screen = Screen.Learned; opened() }
