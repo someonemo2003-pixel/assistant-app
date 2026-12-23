@@ -22,6 +22,10 @@ import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.streaks.HabitRow
 import com.myassistant.app.streaks.Streak
 import com.myassistant.app.streaks.StreakMath
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -71,6 +75,7 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
             // A new prayer only adds, so it never takes back a day reached under a smaller goal.
             if (StreakMath.reached((prayedPerDay()[d] ?: 0).toDouble(), s.goal)) setStreakDay(s.habit, d, true)
         }
+        changed()
     }
 
     fun status(day: String, p: Prayer): String? =
@@ -84,7 +89,7 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
     fun log(habit: String, amount: Double, unit: String?, note: String?, at: Long = System.currentTimeMillis()) =
         writableDatabase.insert("habits", null, ContentValues().apply {
             put("habit", habit.trim().lowercase()); put("amount", amount); put("unit", unit); put("at", at); put("note", note)
-        })
+        }).also { changed() }
 
     /** (habit, total, unit, entries) between [from, to). */
     fun totals(from: Long, to: Long, habit: String? = null): List<Triple<String, Double, String?>> =
@@ -107,14 +112,17 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
 
     fun saveStreak(s: Streak) {
         val values = ContentValues().apply { put("title", s.title); put("goal", s.goal); put("unit", s.unit) }
-        if (writableDatabase.update("streaks", values, "habit = ?", arrayOf(s.habit)) > 0) return
-        values.put("habit", s.habit); values.put("created", System.currentTimeMillis())
-        writableDatabase.insertOrThrow("streaks", null, values)
+        if (writableDatabase.update("streaks", values, "habit = ?", arrayOf(s.habit)) == 0) {
+            values.put("habit", s.habit); values.put("created", System.currentTimeMillis())
+            writableDatabase.insertOrThrow("streaks", null, values)
+        }
+        changed()
     }
 
     fun removeStreak(habit: String) {
         writableDatabase.delete("streaks", "habit = ?", arrayOf(habit))
         writableDatabase.delete("streak_days", "habit = ?", arrayOf(habit))
+        changed()
     }
 
     fun streakDays(habit: String): Set<Long> =
@@ -123,10 +131,11 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
         }
 
     fun setStreakDay(habit: String, day: Long, done: Boolean) {
-        if (!done) { writableDatabase.delete("streak_days", "habit = ? AND day = ?", arrayOf(habit, day.toString())); return }
-        writableDatabase.insertWithOnConflict("streak_days", null, ContentValues().apply {
+        if (!done) writableDatabase.delete("streak_days", "habit = ? AND day = ?", arrayOf(habit, day.toString()))
+        else writableDatabase.insertWithOnConflict("streak_days", null, ContentValues().apply {
             put("habit", habit); put("day", day)
         }, SQLiteDatabase.CONFLICT_IGNORE)
+        changed()
     }
 
     /** Prayers confirmed on each day (epoch day → count); "unsure" ones don't count. */
@@ -136,6 +145,11 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
         }
 
     companion object {
+        private val _changes = MutableStateFlow(0)
+        /** Moves on every change, from the chat, a notification or the page, so an open page shows it. */
+        val changes: StateFlow<Int> = _changes.asStateFlow()
+        private fun changed() = _changes.update { it + 1 }
+
         @Volatile private var instance: HabitStore? = null
         fun get(ctx: Context) = instance ?: synchronized(this) { instance ?: HabitStore(ctx.applicationContext).also { instance = it } }
     }

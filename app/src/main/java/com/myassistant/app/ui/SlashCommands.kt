@@ -6,7 +6,7 @@ object SlashCommands {
     data class Command(val command: String, val title: String, val hidden: Boolean = false)
 
     val all = listOf(
-        Command("/tasks", "Google Tasks"),
+        Command("/tasks", "العادات والمهام"),
         Command("/modules", "القطع"),
         Command("/providers", "المزوّدين والموديلات"),
         Command("/backup", "نسخة احتياطية"),

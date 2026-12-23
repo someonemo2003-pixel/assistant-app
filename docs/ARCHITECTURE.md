@@ -52,6 +52,8 @@ SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel =
 | `focus` | Focus rules, strict mode (`StrictMode`, `StrictLockActivity`), weekly report, Quran player, adult-content trigger |
 | `prayer` | Prayer times, `PrayerLockActivity`, habits |
 | `streaks` | Daily goals over the habit log: days in a row, chat tools (`streak_set`…), the evening reminder |
+| `tasks` | Nova's own to-do list (`TaskStore`, on the phone) and its chat tools (`task_save`…); Google Tasks stays read-only in `gtasks` |
+| `ui/daily` | "العادات والمهام": `DailyModel` runs it over the same stores as the chat, `DailyContent` only draws `DailyUiState`. Sample states: `app/src/debug/…/DailySamples.kt` |
 | `memory` / `semantic` | SQLite FTS memory, Arabic normalisation; EmbeddingGemma model, tokenizer, vectors, `Recall` |
 | `data` | `ChatStore` (one permanent chat), paging, `ChatLog.post`, `AppSettings`, backup/restore, fresh start |
 | `mail` | IMAP/SMTP client, Gmail API, the 3-day Nova report and daily report scheduling |
@@ -128,7 +130,7 @@ after them. Users can hide tools (`ToolUsage.hidden`).
 - **Meaning model**: `semantic/MeaningModel` downloads EmbeddingGemma 300M q4 (about 200 MB) from Hugging Face
   and runs it with ONNX Runtime. `Recall` searches memory, chats and fast-brain experience by meaning when the model
   is ready, and by keywords always. Vectors live in the same databases (`memory_vec`, `chat_vec`).
-- Other databases: `experience.db`, `notifications.db`, `reply_memory.db`, `brainlog.db`, `habits.db`,
+- Other databases: `experience.db`, `notifications.db`, `reply_memory.db`, `brainlog.db`, `habits.db`, `tasks.db`,
   `reminders.db`, `visits.db`.
 
 ## Background services
