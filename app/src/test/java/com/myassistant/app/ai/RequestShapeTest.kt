@@ -58,6 +58,50 @@ class RequestShapeTest {
         assertTrue(RequestShape.size("sys", c.history, c.tools) <= 4_000)
     }
 
+    @Test fun shortFollowUpKeepsTheHotelThatTheUserMeans() {
+        val history = listOf(user("دور على فندق سيسيل في اسكندرية"), reply("لقيت فندق سيسيل، غرفة الليلة متاحة"), user("طب احجزه"))
+        val tools = listOf(spec("find_tools", 100), spec("book_hotel", 100), spec("cancel_reminder", 100))
+        val c = RequestShape.compact("sys", history, tools, 1_200)
+        assertEquals(listOf("دور على فندق سيسيل في اسكندرية", "لقيت فندق سيسيل، غرفة الليلة متاحة", "طب احجزه"),
+            c.history.map { it.text })
+        assertEquals("book_hotel", c.tools.first { it.name != "find_tools" }.name)
+        assertTrue(RequestShape.size("sys", c.history, c.tools) <= 1_200)
+    }
+
+    @Test fun relevantToolSurvivesAnOversizedEarlierDefinition() {
+        val tools = listOf(spec("large_unrelated", 2_000), spec("find_tools", 100), spec("cancel_reminder", 180), spec("weather", 180))
+        val c = RequestShape.compact("sys", listOf(user("الغي التذكير بتاع بكرة")), tools, 500)
+        assertEquals(listOf("find_tools", "cancel_reminder"), c.tools.map { it.name })
+        assertTrue(RequestShape.size("sys", c.history, c.tools) <= 500)
+    }
+
+    @Test fun impossibleRequiredContextFailsInsteadOfExceedingLimit() {
+        try {
+            RequestShape.compact("x".repeat(1_000), listOf(user("طب احجزه")), listOf(spec("find_tools", 100)), 500)
+            fail("Accepted an over-budget request")
+        } catch (e: IllegalArgumentException) {
+            assertEquals("Required request context exceeds provider limit", e.message)
+        }
+    }
+
+    @Test fun providerWithImpossibleRememberedLimitHandsOffToBackup() = runBlocking {
+        val health = ProviderHealth()
+        health.fit("small", 2_000)
+        val small = "small" to object : LlmProvider {
+            override val name = "Small"
+            override suspend fun listModels() = emptyList<String>()
+            override suspend fun complete(system: String, history: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage =
+                error("A request above the remembered limit should not be sent")
+        }
+        val backup = "backup" to object : LlmProvider {
+            override val name = "Backup"
+            override suspend fun listModels() = emptyList<String>()
+            override suspend fun complete(system: String, history: List<ChatMessage>, tools: List<ToolSpec>): ChatMessage = reply("تمام")
+        }
+        assertEquals("Backup", ProviderRouter(health = health) { listOf(small, backup) }
+            .complete("x".repeat(2_100), listOf(user("طب احجزه")), emptyList()).providerName)
+    }
+
     @Test fun tooLargeShrinksOnceThenRemembersAndShowsShortArabic() = runBlocking {
         val health = ProviderHealth()
         val sizes = mutableListOf<Int>()

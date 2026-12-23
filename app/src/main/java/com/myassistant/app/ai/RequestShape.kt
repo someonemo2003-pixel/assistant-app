@@ -70,33 +70,73 @@ internal object RequestShape {
 
     data class Compact(val history: List<ChatMessage>, val tools: List<ToolSpec>)
 
+    private val followUp = Regex("^(?:طب|طيب|وبعدين|then|what about)(?:\\s|$)|(?:احجزه|اشتريه|افتحه|الغيه|ابعتله)", RegexOption.IGNORE_CASE)
+    private val word = Regex("[\\p{L}\\p{N}]+")
+
+    private fun terms(text: String): Set<String> = word.findAll(text.lowercase().replace('أ', 'ا').replace('إ', 'ا').replace('ة', 'ه'))
+        .map { it.value }.toSet()
+
+    private fun requestTerms(text: String): Set<String> = buildSet {
+        addAll(terms(text))
+        val q = text.lowercase().replace('أ', 'ا').replace('إ', 'ا')
+        if (listOf("الغ", "امسح", "احذف", "cancel", "delete").any { it in q }) addAll(listOf("cancel", "delete", "remove"))
+        if (listOf("تذكير", "فكرني", "reminder").any { it in q }) add("reminder")
+        if (listOf("احجز", "حجز", "book", "reserve").any { it in q }) addAll(listOf("book", "reserve"))
+        if (listOf("فندق", "hotel").any { it in q }) add("hotel")
+        if (listOf("رساله", "رسالة", "message").any { it in q }) add("message")
+        if (listOf("منبه", "alarm").any { it in q }) add("alarm")
+        if (listOf("واتساب", "whatsapp").any { it in q }) add("whatsapp")
+    }
+
     /**
-     * The current turn only (from the last user message), with tool results shortened, and as many tool
-     * definitions as fit in [maxChars]: tools already used in this turn and find_tools are always kept.
+     * Keeps the current turn and, for a short follow-up, the last meaningful exchange. Tool results are shortened;
+     * tools used in the turn and find_tools stay, then the most relevant remaining definitions fit in [maxChars].
+     * If the system and required context cannot fit, fail instead of sending an over-budget request.
      */
     fun compact(system: String, history: List<ChatMessage>, tools: List<ToolSpec>, maxChars: Int): Compact {
         val from = history.indexOfLast { it.role == Role.USER }.coerceAtLeast(0)
         val turn = history.subList(from, history.size)
+        val previous = if (turn.firstOrNull()?.role == Role.USER && followUp.containsMatchIn(turn.first().text)) {
+            val before = history.subList(0, from)
+            val priorUser = before.indexOfLast { it.role == Role.USER }
+            if (priorUser >= 0) {
+                val exchange = before.subList(priorUser, before.size)
+                listOfNotNull(exchange.first().copy(text = exchange.first().text.take(700), raw = emptyMap()),
+                    exchange.lastOrNull { it.role == Role.ASSISTANT && it.toolCalls.isEmpty() && it.text.isNotBlank() }
+                        ?.let { it.copy(text = it.text.take(700), raw = emptyMap()) })
+            } else emptyList()
+        } else emptyList()
         val toolIdx = turn.indices.filter { turn[it].role == Role.TOOL }
         val lastTwo = toolIdx.takeLast(2).toSet()
-        val shortTurn = turn.mapIndexed { i, m ->
-            val cap = if (i in lastTwo) 2_000 else 300
+        fun shortened(capRecent: Int, capOlder: Int): List<ChatMessage> = turn.mapIndexed { i, m ->
+            val cap = if (i in lastTwo) capRecent else capOlder
             if (m.role == Role.TOOL && m.text.length > cap) m.copy(text = m.text.take(cap) + " …(shortened)") else m
         }
-        val compactHistory = paired(shortTurn)
-        val used = compactHistory.flatMap { m -> m.toolCalls.map { it.name } }.toSet() + "find_tools"
+        val used = paired(turn).flatMap { m -> m.toolCalls.map { it.name } }.toSet() + "find_tools"
         val must = tools.filter { it.name in used }
+        var compactHistory = paired(previous + shortened(2_000, 300))
+        if (size(system, compactHistory, must) > maxChars) compactHistory = paired(previous + shortened(300, 120))
+        if (size(system, compactHistory, must) > maxChars) compactHistory = paired(previous + shortened(80, 80))
+        if (size(system, compactHistory, must) > maxChars && previous.isNotEmpty()) {
+            compactHistory = paired(previous.map { it.copy(text = it.text.take(240)) } + shortened(80, 80))
+        }
+        require(size(system, compactHistory, must) <= maxChars) { "Required request context exceeds provider limit" }
         var budget = maxChars - size(system, compactHistory, must)
+        val query = requestTerms(turn.firstOrNull { it.role == Role.USER }?.text.orEmpty() + " " + previous.joinToString(" ") { it.text })
+        fun relevance(t: ToolSpec): Int {
+            val nameWords = terms(t.name.replace('_', ' '))
+            return nameWords.count { it in query } * 8 + terms(t.description).count { it in query }
+        }
         val rest = mutableListOf<ToolSpec>()
-        for (t in tools) {
-            if (t.name in used) continue
+        val candidates = tools.withIndex().filter { it.value.name !in used }
+            .sortedWith(compareByDescending<IndexedValue<ToolSpec>> { relevance(it.value) }.thenBy { it.index })
+        for ((_, t) in candidates) {
             val s = size("", emptyList(), listOf(t))
-            if (s > budget) break
+            if (s > budget) continue
             rest += t
             budget -= s
         }
-        val keep = (must + rest).map { it.name }.toSet()
-        return Compact(compactHistory, tools.filter { it.name in keep })
+        return Compact(compactHistory, must + rest)
     }
 
     /** A short Arabic reason for the user; the provider's own error text stays out of the chat. */
