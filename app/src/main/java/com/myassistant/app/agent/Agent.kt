@@ -6,6 +6,7 @@ import com.myassistant.app.core.Role
 import com.myassistant.app.fast.FastBrain
 import com.myassistant.app.fast.TeachPhrase
 import com.myassistant.app.memory.MemoryStore
+import com.myassistant.app.tools.Outcome
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolArguments
 import com.myassistant.app.tools.ToolContext
@@ -222,6 +223,16 @@ class Agent(
         // Browser work needs speed, not long thinking: the action brain from the first step, Gemini as backup.
         var usedWeb = Smarts.isWebRequest(lastUser)
         val failures = mutableMapOf<String, Int>()
+        // What this request's tools really did, for checking "بعتها" before the user reads it.
+        val done = mutableListOf<Pair<com.myassistant.app.tools.Tool, Outcome>>()
+        val sent = mutableMapOf<String, String>()
+        val previousAnswer = history.dropLast(1).lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text.orEmpty()
+        fun unproven(answer: ChatMessage) = Claims.unproven(lastUser, previousAnswer, answer.text, done)
+        var heldBack: Claims.Kind? = null
+        // Once Send was pressed, "shall I try again?" could send it twice.
+        fun honest(kind: Claims.Kind) = if (kind == Claims.Kind.SENT && sent.values.any { it.startsWith(com.myassistant.app.control.WhatsAppSender.UNCONFIRMED) }) {
+            Claims.PRESSED
+        } else kind.not
         repeat(MAX_STEPS) {
             // The kind can change mid-task: once it operates the screen or a site, the fast brains take over.
             val stepKind = when {
@@ -241,16 +252,26 @@ class Agent(
             }
             // The answer the user sees streams in as it's written (when the chat asked for it).
             var selectedId: String? = null
-            val reply = kotlinx.coroutines.withContext(com.myassistant.app.ai.StreamNow) {
-                router.complete(system, trimmed(history), specs, order.firstOrNull(), order.drop(1),
+            var reply = try { kotlinx.coroutines.withContext(com.myassistant.app.ai.StreamNow) {
+                router.complete(system + heldBack?.let(Claims::note).orEmpty(), trimmed(history), specs, order.firstOrNull(), order.drop(1),
                     onResult = { id, ok, ms ->
                         if (ok) selectedId = id
                         dispatcher?.record(stepKind, id, ok, ms)
                     }) { name, failedBefore ->
                     AgentStatus.set(if (failedBefore != null) "$failedBefore مردش، بجرّب $name…" else "بيفكّر ($name)…")
                 }
+            } } catch (e: com.myassistant.app.ai.AllProvidersFailedException) {
+                // The second look failed: the user still gets the plain truth about the first.
+                ChatMessage(role = Role.ASSISTANT, text = heldBack?.let(::honest) ?: throw e)
             }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])
+            val claim = if (reply.toolCalls.isEmpty()) unproven(reply) else null
+            if (claim != null && heldBack == null) {
+                heldBack = claim
+                AgentStatus.set("بيتأكد إنها اتعملت…")
+                return@repeat
+            }
+            if (claim != null) reply = reply.copy(text = honest(claim), raw = emptyMap())
             history += reply
             emit(reply)
             if (reply.toolCalls.isEmpty()) {
@@ -259,13 +280,13 @@ class Agent(
                 val recorded = usedScreen
                 toolContext.recorder = null
                 // A screen task the big brain finished: save its steps so the same request replays in ~2 seconds.
-                if (usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed && !withFiles && !teaching) {
+                if (claim == null && usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed && !withFiles && !teaching) {
                     learnRecipe(lastUser, recipe, reply.text)
                 }
                 // Count all actions, including failed and non-learnable steps. A filtered log alone
                 // cannot distinguish a single action from a multi-step task.
                 val single = actions.singleOrNull()?.takeIf { (_, result) ->
-                    !withFiles && !recorded && !teaching && callCount == 1 && succeeded(result)
+                    claim == null && !withFiles && !recorded && !teaching && callCount == 1 && Outcome.of(result) == Outcome.DONE
                 }
                 val automatic = learnFromAi()
                 logAi(lastUser, actions, reply.text, startedAt, recorded, automatic && single != null && correction == null)
@@ -303,9 +324,12 @@ class Agent(
                     val what = runCatching { t.describe(JSONObject(call.argsJson.ifBlank { "{}" })) }.getOrNull()?.takeIf { it.isNotBlank() }
                     AgentStatus.set(t.title + (what?.let { ": " + it.take(60) } ?: "") + "…")
                 }
+                val sendKey = if (tool?.isSend == true) Claims.sendKey(call.argsJson) else null
                 val result = trace.tool(call.name) {
                     if (tool == null) {
                         "Unknown tool: ${call.name}"
+                    } else if (sendKey != null && sendKey in sent) {
+                        sent.getValue(sendKey)
                     } else if (call.name == "teach_shortcut" && (withFiles || usedScreen || callCount != 1)) {
                         "Error: اطلب تعليم الاختصار لوحده من غير ملفات."
                     } else {
@@ -336,10 +360,12 @@ class Agent(
                         }
                     }
                 }
-                val failed = failurePrefixes.any { result.startsWith(it) }
-                if (!result.startsWith("The user declined") && !result.startsWith("Permission not granted")) {
-                    selectedId?.let { router.health.tool(it, !failed) }
-                }
+                val outcome = Outcome.of(result)
+                val failed = outcome == Outcome.FAILED
+                if (outcome != Outcome.OPEN) selectedId?.let { router.health.tool(it, !failed) }
+                if (tool != null) done += tool to outcome
+                if (sendKey != null && outcome == Outcome.DONE) sent[sendKey] = Claims.ALREADY_SENT
+                if (sendKey != null && result.startsWith(com.myassistant.app.control.WhatsAppSender.UNCONFIRMED)) sent[sendKey] = result
                 val key = call.name + "|" + call.argsJson.trim()
                 val hint = if (failed && tool != null) {
                     val n = (failures[key] ?: 0) + 1
@@ -367,7 +393,7 @@ class Agent(
                     trimmed(history), specs, settings.effectiveChat().ifEmpty { null },
                 )
             }
-        }.getOrNull()?.takeIf { it.toolCalls.isEmpty() && it.text.isNotBlank() }
+        }.getOrNull()?.takeIf { it.toolCalls.isEmpty() && it.text.isNotBlank() && unproven(it) == null }
             ?: ChatMessage(role = Role.ASSISTANT, text = "المهمة طوّلت ووقفت بعد $MAX_STEPS خطوة. قولّي \"كمّل\" وأنا أكمّل من مكان ما وقفت.")
         history += wrap
         emit(wrap)
@@ -408,7 +434,7 @@ class Agent(
     ) {
         val detail = JSONObject()
             .put("eligible", eligible)
-            .put("tools", org.json.JSONArray(actions.map { (c, r) -> JSONObject().put("tool", c.name).put("args", c.argsJson.take(300)).put("ok", succeeded(r)) }))
+            .put("tools", org.json.JSONArray(actions.map { (c, r) -> JSONObject().put("tool", c.name).put("args", c.argsJson.take(300)).put("ok", Outcome.of(r) == Outcome.DONE) }))
             .put("seconds", (System.currentTimeMillis() - startedAt) / 1000)
             .put("screen", screen)
             .put("reply", reply.take(200))
@@ -421,12 +447,6 @@ class Agent(
         val args = JSONObject().put("steps", org.json.JSONArray(steps)).toString()
         withContext(Dispatchers.IO) { toolContext.experience.learn(phrase, "run_recipe", args, reply.take(200), "ai") }
     }
-
-    private fun succeeded(result: String): Boolean =
-        result.isNotBlank() && result != "null" && failurePrefixes.none { result.startsWith(it) } &&
-            !result.startsWith("Permission not granted") && !result.startsWith("Which ") &&
-            !result.startsWith("None of ") && !result.startsWith("Nothing to mark") &&
-            !result.startsWith("Gmail ") && !result.startsWith("Email error:")
 
     private suspend fun systemPrompt(userText: String, history: List<ChatMessage>, trace: TaskTrace, narrow: Boolean): String {
         // Short follow-ups ("وهو عامل إيه؟") mean little alone: recall with the previous user turn too.
@@ -551,6 +571,9 @@ class Agent(
         val result = runCatching { com.myassistant.app.control.WhatsAppSender.send(toolContext, to, text) }.getOrElse { "Error: ${it.message ?: it.javaClass.simpleName}" }
         val answer = when {
             result.startsWith("Sent") -> "بعتّ لـ $to: «$text»"
+            // Send was pressed, so the AI must not try again: it could go out twice.
+            result.startsWith(com.myassistant.app.control.WhatsAppSender.UNCONFIRMED) ->
+                Claims.PRESSED
             result.startsWith("Several contacts") ->
                 "فيه أكتر من حد بالاسم ده: " + result.substringAfter(": ").substringBefore(". Ask").trim() + ". تقصد مين؟"
             else -> return false

@@ -34,7 +34,7 @@ internal class TaskTrace : AbstractCoroutineContextElement(Key) {
         var error: String? = "exception"
         try {
             return block().also { result ->
-                error = if (result is String) failurePrefixes.firstOrNull { result.startsWith(it) } else null
+                error = if (result is String) com.myassistant.app.tools.Outcome.problem(result) else null
             }
         } finally {
             tools.put(JSONObject().put("tool", name).put("ms", elapsed() - at).put("ok", error == null)
@@ -66,7 +66,3 @@ internal class TaskTrace : AbstractCoroutineContextElement(Key) {
         }
     }
 }
-
-internal val failurePrefixes = listOf(
-    "Error", "Unknown", "Missing", "Invalid", "No ", "Cannot", "App not found", "The user declined", "Could not",
-)
