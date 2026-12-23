@@ -346,15 +346,9 @@ class ProviderRouter(
             val deadline = if (hasBackup) firstTokenMs else Long.MAX_VALUE
             // A provider that refused a request this big before gets the compact form straight away.
             val fit = health[id].fitChars
-            val rememberedLimit = fit in 1 until fullSize
-            val initialCompact = if (rememberedLimit) runCatching { RequestShape.compact(system, clean, tools, fit) }.getOrNull() else null
-            if (rememberedLimit && initialCompact == null) {
-                errors += "• ${p.name}: ${RequestShape.reason("too_large")}"
-                failed = p.name
-                continue
-            }
-            var request = initialCompact ?: RequestShape.Compact(clean, tools)
-            var compacted = initialCompact != null
+            var request = if (fit in 1 until fullSize) RequestShape.compact(system, clean, tools, fit)
+                else RequestShape.Compact(clean, tools)
+            var compacted = fit in 1 until fullSize
             while (true) {
                 val attempt = ModelAttempt(if (kotlin.coroutines.coroutineContext[StreamNowKey] != null) trace else null)
                 var failure: String? = null
@@ -399,8 +393,8 @@ class ProviderRouter(
                         failure = "too_large"
                         if (!compacted) {
                             compacted = true
-                            runCatching { RequestShape.compact(system, clean, tools, target.coerceAtLeast(2_000)) }
-                                .getOrNull()?.let { request = it; retry = true }
+                            retry = true
+                            request = RequestShape.compact(system, clean, tools, target.coerceAtLeast(2_000))
                         }
                     }
                     if (failure == null) failure = Regex("HTTP [0-9]{3}").find(e.message.orEmpty())?.value ?: when {
