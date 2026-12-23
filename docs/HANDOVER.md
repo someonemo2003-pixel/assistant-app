@@ -10,7 +10,7 @@ Start here. Each topic has its own file in `docs/`.
 | Architecture, stack, AI providers and routing, agent, tools, memory, background services, modules, updates | [ARCHITECTURE.md](ARCHITECTURE.md) |
 | Exact SDK, Kotlin, Gradle and JDK versions; Windows 11 setup; build, test, debug, install | [DEVELOPMENT.md](DEVELOPMENT.md) |
 | Permissions, secrets, sensitive data storage | [SECURITY.md](SECURITY.md) |
-| Lunar Soul design system and animation architecture | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) |
+| Pocket Universe design system and animation architecture | [DESIGN-SYSTEM.md](DESIGN-SYSTEM.md) |
 | Release workflow and GitHub Actions | [RELEASES.md](RELEASES.md) |
 | Known bugs, technical debt, performance concerns | [KNOWN-ISSUES.md](KNOWN-ISSUES.md) |
 | Test results actually run (baseline and PR #31) | [TESTING.md](TESTING.md) |

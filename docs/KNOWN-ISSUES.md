@@ -33,7 +33,7 @@ Found while preparing the handover (December 2026). Each item names where it liv
 ## Code
 11. Large files: `ui/AppViewModel.kt` (~750 lines), `agent/Agent.kt` (~620), `admin/DeviceOwner.kt` (~540). Splitting
     by concern would ease changes.
-12. The thinking line (`WorkingLine` in `ui/chat/lunar/ChatBubbles.kt`, which Harbor uses too, and in `ui/chat/universe/ChatBubbles.kt`) computes seconds from `AgentStatus.startedAt`; if it shows
+12. The thinking line (`WorkingLine` in `ui/chat/universe/ChatBubbles.kt`) computes seconds from `AgentStatus.startedAt`; if it shows
     before `AgentStatus.start()` runs, the count is measured from 0 and is huge. Seen in test renders only.
 13. Navigation is a single `vm.screen` value with no back stack (`ui/AppRoot.kt`).
 

@@ -4,7 +4,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue
-import com.myassistant.app.ui.lunar.OrbState
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.cos
@@ -14,6 +13,8 @@ import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+enum class OrbState { Idle, Listening, Thinking, Speaking }
+
 /** How the current screen wants the moon: large and central, a small companion, centre stage for voice, or tucked. */
 enum class MoonMood { Hero, Companion, Voice, Compact, Page }
 
@@ -22,7 +23,7 @@ enum class MoonMood { Hero, Companion, Voice, Compact, Page }
  * rotation), the Silent Voyager's orbit and trips, and the light that answers the assistant. It lives as long as the
  * process, so navigating between screens, or leaving and coming back, continues the same sky instead of restarting it.
  *
- * Only [frame] and [layoutVersion] are Compose state: the renderer reads [frame] inside its draw lambda, so a tick redraws
+ * The renderer reads [frame] inside its draw lambda. Only layout and minute-scale phase changes affect UI state. A tick redraws
  * the sky and recomposes nothing. [tick] allocates nothing.
  */
 object UniverseScene {
@@ -124,8 +125,8 @@ object UniverseScene {
     private fun near(a: Area, b: Area) = abs(a.left - b.left) < 2 && abs(a.top - b.top) < 2 &&
         abs(a.right - b.right) < 2 && abs(a.bottom - b.bottom) < 2
 
-    // ---- Reading and typing calm the sky ---------------------------------------------------------------------------
-    /** True while the user scrolls, types or the keyboard is open: moon and stars hold almost still. */
+    // ---- Reading and typing calm the moon ---------------------------------------------------------------------------
+    /** True while the user scrolls, types or the keyboard is open: the moon moves into the toolbar. */
     var reading = false
     private var calmK = 1f
 

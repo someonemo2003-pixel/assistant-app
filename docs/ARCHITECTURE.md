@@ -10,7 +10,7 @@ habit tracking). Everything lives in one Gradle module, `app`, about 26k lines o
 | Area | What the code uses |
 |---|---|
 | Language | Kotlin 2.4.21 (compiled by AGP 9's built-in Kotlin support), Java 17 bytecode |
-| UI | Jetpack Compose (BOM 2026.11.01): `ui`, `ui-graphics`, `animation`, `foundation`. **No Material library.** The design system is Lunar Soul in `ui/lunar` (see `DESIGN-SYSTEM.md`) |
+| UI | Jetpack Compose (BOM 2026.11.01): `ui`, `ui-graphics`, `animation`, `foundation`. **No Material library.** The design system is Pocket Universe in `ui/lunar` (see `DESIGN-SYSTEM.md`) |
 | Glass blur | `dev.chrisbanes.haze:haze:1.3.1` |
 | Lifecycle | `activity-compose` 1.9.3, `lifecycle-viewmodel-compose` / `lifecycle-runtime-compose` 2.8.7 |
 | Async | kotlinx-coroutines-android 1.9.0 |
@@ -25,7 +25,7 @@ habit tracking). Everything lives in one Gradle module, `app`, about 26k lines o
 | Tests | JUnit 4.13.2, `org.json`, desktop ONNX Runtime for the embedding test |
 
 SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel = 2 }`, `targetSdk = 35`,
-`minSdk = 26`. Only `arm64-v8a` native code is packaged.
+`minSdk = 33`. Only `arm64-v8a` native code is packaged.
 
 ## Start-up and wiring
 
@@ -61,7 +61,7 @@ SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel =
 | `update` | Self-update from GitHub Releases, on-device fault reports, fault limits, APK download |
 | `voice` | Speech recognition (`Listener`, exposes the mic level), text-to-speech (`Speaker`, exposes `speaking` and a per-word `beat`), quick settings mic tile |
 | `places`, `reminders`, `health`, `reading`, `teacher`, `proactive`, `gtasks`, `google`, `web`, `bridge`, `settings`, `setup` | Feature areas named after what they do |
-| `ui` | Screens and the Lunar Soul design system (`ui/lunar`) |
+| `ui` | Screens and the Pocket Universe design system (`ui/lunar`) |
 
 ## AI providers and model routing
 

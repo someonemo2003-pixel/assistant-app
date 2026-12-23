@@ -23,7 +23,7 @@ object UniverseSettings {
     var starDensity by mutableFloatStateOf(1f); private set
     /** Scene and moon brightness, 0.6..1.3. */
     var brightness by mutableFloatStateOf(1f); private set
-    /** Motion intensity, 0..1 (scales drift, twinkle, parallax and orbit speed). */
+    /** Motion intensity, 0..1 (scales drift, parallax and orbit speed). */
     var motion by mutableFloatStateOf(0.8f); private set
     /** Glass opacity, 0.5..1 (1 = the most solid smoked glass). */
     var glassOpacity by mutableFloatStateOf(0.8f); private set
@@ -46,10 +46,11 @@ object UniverseSettings {
 
     /** Effects are lowered (static matte glass, no animation loop): this look's saver or the phone's. */
     val saving: Boolean get() = batterySaver || systemSaver
-    /** Motion is held to a minimum. */
+    /** Direct gestures still work while the frame clock is stopped. */
     val still: Boolean get() = systemStill || saving || motion == 0f
     val calm: Boolean get() = reducedMotion || still
 
+    // The retired ui/theme preference is deliberately ignored. Keep every Universe control in place.
     fun load(context: Context) {
         val c = context.applicationContext
         ctx = c

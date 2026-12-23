@@ -15,7 +15,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.myassistant.app.ui.theme.AppBackdrop
+import com.myassistant.app.ui.universe.UniverseSky
+import com.myassistant.app.ui.universe.UniverseMoonTouch
 
 @Composable
 fun AppRoot(vm: AppViewModel = viewModel()) {
@@ -24,19 +25,17 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
     }
 
     val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-    // A new look redraws everything from scratch, so nothing keeps a colour from the old one.
-    val theme = com.myassistant.app.ui.lunar.Themes.current
-    androidx.compose.runtime.key(theme) { Box(Modifier.fillMaxSize()) {
+    Box(Modifier.fillMaxSize()) {
         // Pocket Universe hosts its living sky here, once, behind every screen, so it never restarts on navigation.
         val haze = androidx.compose.runtime.remember { dev.chrisbanes.haze.HazeState() }
-        if (Themes.universe) com.myassistant.app.ui.universe.UniverseSky(vm, haze) else AppBackdrop()
+        UniverseSky(vm, haze)
         AnimatedContent(
             targetState = vm.screen,
             transitionSpec = { fadeIn() togetherWith fadeOut() },
             label = "screen",
         ) { screen ->
             when (screen) {
-                Screen.Chat -> state.SaveableStateProvider("chat-${theme.id}") {
+                Screen.Chat -> state.SaveableStateProvider("chat-universe") {
                     androidx.compose.runtime.CompositionLocalProvider(LocalHaze provides haze) { ChatScreen(vm) }
                 }
                 Screen.Settings -> SettingsScreen(vm)
@@ -61,8 +60,8 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
             }
         }
         // The moon's own touch target floats above the screens (only over the moon itself).
-        if (com.myassistant.app.ui.lunar.Themes.universe) com.myassistant.app.ui.universe.UniverseMoonTouch()
-    } }
+        UniverseMoonTouch()
+    }
 
     // In the chat the question is a card; elsewhere (rare) a dialog.
     vm.confirmRequest?.takeIf { vm.screen != Screen.Chat }?.let { req ->

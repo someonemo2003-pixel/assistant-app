@@ -1,7 +1,6 @@
 package com.myassistant.app.ui
 
 import com.myassistant.app.ui.lunar.*
-import androidx.compose.foundation.background
 import android.annotation.SuppressLint
 import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
@@ -37,9 +36,8 @@ fun ModulePageScreen(vm: AppViewModel) {
     val scope = rememberCoroutineScope()
     // Module pages share Nova's night palette through these CSS variables.
     fun hex(x: Color) = String.format("#%06X", 0xFFFFFF and x.toArgb())
-    val universe = Themes.universe
     val css = """
-        <style>:root{--bg:${if (universe) "transparent" else hex(c.sky)};--surface:${if (universe) "#292d33df" else hex(c.panelHigh)};--text:${hex(c.text)};
+        <style>:root{--bg:transparent;--surface:${hex(c.panelHigh)}df;--text:${hex(c.text)};
         --muted:${hex(c.textMuted)};--primary:${hex(c.accent)};--on-primary:${hex(c.onLight)};--error:${hex(c.danger)};
         --line:${hex(c.line)};color-scheme:dark}</style>
         <script>window.__novaCbs={};window.__novaDone=function(k,r){var f=__novaCbs[k];delete __novaCbs[k];if(f)f(r);};
@@ -47,7 +45,7 @@ fun ModulePageScreen(vm: AppViewModel) {
         try{res(JSON.parse(r));}catch(e){res(r);}};NovaPage.callAsync(fn,JSON.stringify(args||{}),k);});};</script>
     """.trimIndent()
 
-    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().then(if (universe) Modifier else Modifier.background(c.sky))) {
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             LunarTopBar(
                 title = { Text(title, maxLines = 1) },
@@ -59,7 +57,7 @@ fun ModulePageScreen(vm: AppViewModel) {
             }
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
-                    setBackgroundColor(if (universe) android.graphics.Color.TRANSPARENT else c.sky.toArgb())
+                    setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = false
                     settings.allowFileAccess = false

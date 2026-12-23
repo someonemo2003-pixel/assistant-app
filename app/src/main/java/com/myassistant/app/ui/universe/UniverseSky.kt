@@ -104,7 +104,7 @@ fun UniverseSky(vm: AppViewModel, haze: HazeState) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             UniverseSettings.refreshSystem(ctx)
             snapshotFlow { UniverseSettings.still }.collectLatest { still ->
-                if (still) {
+                if (still) kotlinx.coroutines.coroutineScope {
                     launch {
                         while (true) {
                             kotlinx.coroutines.delay(60_000L)

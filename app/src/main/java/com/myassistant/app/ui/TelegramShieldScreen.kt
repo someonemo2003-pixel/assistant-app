@@ -72,7 +72,7 @@ fun TelegramShieldScreen(vm: AppViewModel) {
                     "• يشيل حزم الستيكرات الإباحية.\n" +
                     "مش بيقرا رسايل حد، والذكاء الاصطناعي ملوش دخل بالحساب. ولو الجلسة اتقفلت من تليجرام، تليجرام بيقف لحد ما تربطه تاني.",
                 style = Lunar.type.bodyMid, color = Lunar.colors.textMuted,
-                modifier = if (Themes.universe) Modifier.panelSurface().padding(16.dp) else Modifier,
+                modifier = Modifier.panelSurface().padding(16.dp),
             )
 
             if (!hasApi) {

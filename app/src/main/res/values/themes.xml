@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Lunar Soul: Obsidian Night, Midnight Navy, Moonlit Silver. -->
-    <color name="night">#090D16</color>
-    <color name="silver">#C5CFDA</color>
+    <!-- Match the Pocket Universe window to the first Compose frame. -->
+    <color name="night">#101216</color>
+    <color name="silver">#B9BEC6</color>
     <style name="Theme.Assistant" parent="android:Theme.DeviceDefault.NoActionBar">
         <item name="android:windowBackground">@color/night</item>
         <item name="android:colorBackground">@color/night</item>

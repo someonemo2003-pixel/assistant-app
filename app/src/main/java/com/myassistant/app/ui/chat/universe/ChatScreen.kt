@@ -57,7 +57,7 @@ import com.myassistant.app.core.Role
 /**
  * The Pocket Universe chat. The living sky, the moon and the Voyager are drawn by the scene behind every screen
  * (AppRoot); this screen lays the chat over them and tells the scene what it occupies, so the moon floats only in
- * free sky. Every feature of Lunar Soul's chat is wired the same way; only how it looks changes.
+ * free sky.
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -133,7 +133,8 @@ internal fun ChatScreen(vm: AppViewModel) {
     } }
     var folded by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val autoFold = typing || browsing || screenHeight < 510.dp || vm.confirmRequest != null
+    val autoFold = typing || browsing || screenHeight < 510.dp || vm.confirmRequest != null ||
+        vm.replyTo != null || vm.attachments.isNotEmpty()
     val compact = autoFold || folded
     LaunchedEffect(empty, voice, compact) {
         UniverseScene.reading = compact
@@ -168,7 +169,13 @@ internal fun ChatScreen(vm: AppViewModel) {
                     onMenu = { navOpen = true },
                 )
                 // Leave room for the interactive moon even when the conversation fills the screen.
-                if (!compact && !empty) Spacer(Modifier.height(minOf(220.dp, screenHeight * (if (voice) .28f else .21f))))
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !compact && !empty,
+                    enter = androidx.compose.animation.expandVertically(tween(260)),
+                    exit = androidx.compose.animation.shrinkVertically(tween(180)),
+                ) {
+                    Spacer(Modifier.height(minOf(220.dp, screenHeight * (if (voice) .28f else .21f))))
+                }
             }
         },
         bottomBar = {
@@ -182,10 +189,10 @@ internal fun ChatScreen(vm: AppViewModel) {
                             textAlign = TextAlign.Center,
                         )
                     }
-                    com.myassistant.app.ui.chat.lunar.SlashSuggestions(input) { cmd -> input = ""; vm.runCommand(cmd) }
+                    SlashSuggestions(input) { cmd -> input = ""; vm.runCommand(cmd) }
                     PendingFiles(vm.attachments) { vm.attachments.remove(it) }
-                    vm.replyTo?.let { r -> com.myassistant.app.ui.chat.lunar.ReplyBar(vm.quoteOf(r)) { vm.replyTo = null } }
-                    com.myassistant.app.ui.chat.lunar.ModeBadge(vm)
+                    vm.replyTo?.let { r -> ReplyBar(vm.quoteOf(r)) { vm.replyTo = null } }
+                    ModeBadge(vm)
                     VoiceStage(
                         listening = listen.listening,
                         partial = listen.partial,
@@ -236,7 +243,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                 verticalArrangement = Arrangement.spacedBy(14.dp, Alignment.Bottom),
             ) {
                 vm.confirmRequest?.let { req -> item(key = "confirm") { Box(Modifier.occupies("confirm")) { ConfirmCard(req.text) { req.answer(it) } } } }
-                vm.error?.let { err -> item(key = "error") { Box(Modifier.occupies("error")) { com.myassistant.app.ui.chat.lunar.ErrorCard(err) } } }
+                vm.error?.let { err -> item(key = "error") { Box(Modifier.occupies("error")) { ErrorCard(err) } } }
                 if (vm.busy && vm.streaming.isNotBlank()) item(key = "stream") { Box(Modifier.occupies("stream")) { NovaText(vm.streaming) } }
                 else if (vm.busy) item(key = "typing") { Box(Modifier.occupies("typing")) { WorkingLine() } }
                 items(rows, key = { it.first().id }) { group ->
@@ -284,7 +291,7 @@ internal fun ChatScreen(vm: AppViewModel) {
                         }
                         Role.TOOL -> Column(Modifier.occupies(boundsKey), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             val texts = group.map { it.text }
-                            com.myassistant.app.ui.chat.lunar.StepsChip(
+                            StepsChip(
                                 id = msg.id,
                                 steps = group.asReversed().map { (vm.tools[it.toolName.orEmpty()]?.title ?: it.toolName.orEmpty()) to splitVideos(it.text.substringBefore("\n" + com.myassistant.app.core.FILE_MARK)).first },
                             )

@@ -40,21 +40,21 @@ import java.io.File
 /** Nova asks before it does something: a card in the chat (like Claude's), not a pop-up. */
 @Composable
 fun ConfirmCard(text: String, onAnswer: (Boolean) -> Unit) {
-    LunarCard(Modifier.fillMaxWidth(), tone = CardTone.Accent, shape = if (com.myassistant.app.ui.lunar.Themes.harbor) Lunar.shapes.card else Lunar.shapes.panel) {
+    LunarCard(Modifier.fillMaxWidth(), tone = CardTone.Accent, shape = Lunar.shapes.panel) {
         Column(Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconWell(size = 34.dp, color = Lunar.colors.novaDeep.copy(alpha = 0.28f)) {
                     Icon(NovaIcons.ShieldCheck, null, tint = Lunar.colors.nova, modifier = Modifier.size(19.dp))
                 }
                 Spacer(Modifier.size(12.dp))
-                Text(if (com.myassistant.app.ui.lunar.Themes.harbor) "تسمح لنوفا تنفّذ ده؟" else "نوفا محتاج إذنك", style = Lunar.type.heading)
+                Text("نوفا محتاج إذنك", style = Lunar.type.heading)
             }
             Box(Modifier.heightIn(max = 260.dp).verticalScroll(rememberScrollState()).padding(top = 10.dp)) {
                 Text(text, style = Lunar.type.bodyMid, color = Lunar.colors.textMuted)
             }
             Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 LunarButton(onClick = { onAnswer(true) }, modifier = Modifier.weight(1f)) { Text("اسمح") }
-                LunarButton(kind = ButtonKind.Quiet, onClick = { onAnswer(false) }, modifier = Modifier.weight(1f)) { Text(if (com.myassistant.app.ui.lunar.Themes.harbor) "رفض" else "لأ") }
+                LunarButton(kind = ButtonKind.Quiet, onClick = { onAnswer(false) }, modifier = Modifier.weight(1f)) { Text("لأ") }
             }
         }
     }
@@ -143,20 +143,17 @@ fun PendingFiles(list: List<Attachment>, onRemove: (Attachment) -> Unit) {
 @Composable
 fun AnswerActions(text: String, onAgain: (() -> Unit)? = null, onReply: (() -> Unit)? = null) {
     val ctx = LocalContext.current
-    // Lunar Soul: small bare icons. Harbor: bigger targets on a pill.
-    val harbor = com.myassistant.app.ui.lunar.Themes.harbor
-    val btn = if (harbor || com.myassistant.app.ui.lunar.Themes.universe) 48.dp else 36.dp
-    Row(if (harbor) Modifier.padding(start = 4.dp).clip(Lunar.shapes.pill).background(Lunar.colors.panel) else Modifier.padding(start = 8.dp)) {
-        if (onReply != null) LunarIconButton(onClick = onReply, modifier = Modifier.size(btn)) {
+    Row(Modifier.padding(start = 8.dp)) {
+        if (onReply != null) LunarIconButton(onClick = onReply, modifier = Modifier.size(48.dp)) {
             Icon(NovaIcons.Reply, "رد", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
-        if (onAgain != null) LunarIconButton(onClick = onAgain, modifier = Modifier.size(btn)) {
+        if (onAgain != null) LunarIconButton(onClick = onAgain, modifier = Modifier.size(48.dp)) {
             Icon(NovaIcons.Refresh, "رد تاني", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
-        LunarIconButton(onClick = { FileActions.copy(ctx, text) }, modifier = Modifier.size(btn)) {
+        LunarIconButton(onClick = { FileActions.copy(ctx, text) }, modifier = Modifier.size(48.dp)) {
             Icon(NovaIcons.Copy, "انسخ", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
-        LunarIconButton(onClick = { FileActions.shareText(ctx, text) }, modifier = Modifier.size(btn)) {
+        LunarIconButton(onClick = { FileActions.shareText(ctx, text) }, modifier = Modifier.size(48.dp)) {
             Icon(NovaIcons.Share, "شارك", modifier = Modifier.size(18.dp), tint = Lunar.colors.textMuted)
         }
     }

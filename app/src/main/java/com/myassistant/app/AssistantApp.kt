@@ -63,7 +63,7 @@ class AssistantApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
-        com.myassistant.app.ui.lunar.Themes.load(this)
+        com.myassistant.app.ui.universe.UniverseSettings.load(this)
         // /fresh: wipe the chat, memory and logs before anything opens them.
         runCatching { com.myassistant.app.data.FreshStart.runIfAsked(this) }
         graph = AppGraph(this)

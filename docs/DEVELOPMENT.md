@@ -11,7 +11,7 @@ These are the exact versions the project builds with today. They come from `buil
 | Kotlin | 2.4.21 | `build.gradle.kts` |
 | Android SDK platform | **android-37.2** (`compileSdk = release(37) { minorApiLevel = 2 }`) | `app/build.gradle.kts` |
 | Build tools | 37.0.0 (AGP picks it) | |
-| targetSdk / minSdk | 35 / 26 | `app/build.gradle.kts` |
+| targetSdk / minSdk | 35 / 33 | `app/build.gradle.kts` |
 | ABI | `arm64-v8a` only | `app/build.gradle.kts` |
 
 ## 1. Install the tools
@@ -100,7 +100,7 @@ There are no instrumented (on-device) tests and no UI screenshot tests in the re
 
 ## 6. Everyday rules
 
-- Keep the UI on Lunar Soul components (`ui/lunar`); do not add Material (`AGENTS.md`).
+- Keep the UI on Lunar components (`ui/lunar`); do not add Material (`AGENTS.md`).
 - Keep strings short, Egyptian Arabic; the UI is forced RTL, English text lays itself out LTR.
 - Run `testDebugUnitTest` and `assembleRelease` before pushing: R8 runs only in release builds.
 - Do not push to `main` with `[release vX]` in the message unless you mean to publish (see `RELEASES.md`).
