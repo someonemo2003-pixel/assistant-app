@@ -597,7 +597,7 @@ class Agent(
         val start = windowStart(history)
         if (start <= 0) return ""
         val lines = history.subList(0, start)
-            .filter { it.role == Role.USER || (it.role == Role.ASSISTANT && it.text.isNotBlank()) }
+            .filter { it.role == Role.USER || (it.role == Role.ASSISTANT && it.text.isNotBlank() && !com.myassistant.app.ai.EmptyAnswer.matches(it.text)) }
             .map { (if (it.role == Role.USER) "User: " else "Nova: ") + it.text.replace('\n', ' ').take(180) }
         val text = lines.joinToString("\n").takeLast(RECAP_CHARS)
         return "\n\nEarlier in this conversation (older messages, shortened):\n$text\n"
