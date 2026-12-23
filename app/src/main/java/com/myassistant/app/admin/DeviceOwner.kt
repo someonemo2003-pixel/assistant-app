@@ -118,7 +118,8 @@ object DeviceOwner {
     /**
      * From the shared block list: blocks each app (a package or a name) if it isn't blocked yet, and marks it as one that
      * can never be allowed. Returns what was newly added. A name not found on the phone is saved as it is, and [onInstalled]
-     * removes that app if it ever gets installed.
+     * removes that app if it ever gets installed. Names are looked up again on every run, so an app that was there before
+     * Nova is found too, even when its name was already saved by [seedDefaults].
      */
     fun forceBlock(ctx: Context, items: List<String>): List<String> {
         val installed by lazy {
@@ -131,10 +132,15 @@ object DeviceOwner {
         for (raw in items.map { it.trim() }.filter { it.length >= 2 }.distinct().take(500)) {
             val key = raw.lowercase()
             val have = blocked(ctx)
-            val already = have.any { (it.pkg != null && it.pkg.equals(raw, true)) || it.name.equals(raw, true) }
-            if (!already) {
-                val pkg = exactPackage(raw, installed)
-                runCatching { if (pkg != null) block(ctx, raw, pkg) else save(ctx, have + BlockedApp(raw, null)) }
+            val pkgs = exactPackages(raw, installed)
+            val new = pkgs.filter { p -> p !in UNBLOCKED && have.none { it.pkg.equals(p, true) } }
+            if (new.isNotEmpty()) {
+                new.forEach { runCatching { block(ctx, raw, it) } }
+                // Its packages are saved now; the name itself keeps working through [forced] (see [blockedBy]).
+                save(ctx, blocked(ctx).filterNot { it.pkg == null && it.name.equals(raw, true) })
+                added += raw
+            } else if (pkgs.isEmpty() && have.none { it.name.equals(raw, true) }) {
+                save(ctx, have + BlockedApp(raw, null))
                 added += raw
             }
             keep += key
@@ -144,16 +150,15 @@ object DeviceOwner {
     }
 
     /**
-     * The package a shared list item means, or null if it's a name we don't know and isn't installed. Only a package or an
+     * The packages a shared list item means; none if it's a name we don't know and isn't installed. Only a package or an
      * app's whole name counts: this blocks without asking, and "Parallel Space" must never remove "Parallel Space Lite".
      */
-    internal fun exactPackage(item: String, installed: List<Pair<String, String>>): String? {
-        if ('.' in item && ' ' !in item) return item
+    internal fun exactPackages(item: String, installed: List<Pair<String, String>>): List<String> {
+        if ('.' in item && ' ' !in item) return listOf(item)
         val apps = installed.distinctBy { it.second } // an app's first launcher entry is its name; the others don't count
         val known = KNOWN.filterValues { names -> names.any { norm(it) == norm(item) } }.keys
-        return apps.firstOrNull { it.first.trim().equals(item, true) }?.second
-            ?: apps.firstOrNull { it.second in known }?.second
-            ?: known.firstOrNull()
+        return apps.filter { it.first.trim().equals(item, true) || it.second in known }.map { it.second }
+            .ifEmpty { listOfNotNull(known.firstOrNull()) }
     }
 
     /**
@@ -456,6 +461,17 @@ object DeviceOwner {
 
     private val lastHandled = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
+    /**
+     * The block a newly installed app falls under, or null: its package, a saved name, or a name on the shared list
+     * ([forced]). The package comes first, so an app never ends up in the list twice.
+     */
+    internal fun blockedBy(pkg: String, label: String?, list: List<BlockedApp>, forced: Set<String>): BlockedApp? {
+        fun means(name: String) = (label != null && label.trim().equals(name, true)) || knownPkg(name) == pkg
+        return list.firstOrNull { it.pkg == pkg }
+            ?: list.firstOrNull { it.pkg == null && means(it.name) }
+            ?: forced.firstOrNull(::means)?.let { BlockedApp(label?.trim() ?: it, null) }
+    }
+
     /** Called when an app gets installed (from the broadcast and the installer callback, so skip repeats). */
     fun onInstalled(ctx: Context, pkg: String) {
         val now = android.os.SystemClock.uptimeMillis()
@@ -474,7 +490,7 @@ object DeviceOwner {
         val pm = ctx.packageManager
         val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
         val list = blocked(ctx)
-        val hit = list.firstOrNull { it.pkg == pkg || (it.pkg == null && ((label != null && label.equals(it.name, true)) || knownPkg(it.name) == pkg)) } ?: return
+        val hit = blockedBy(pkg, label, list, forced(ctx)) ?: return
         if (hit.pkg == null) save(ctx, list - hit + hit.copy(pkg = pkg)) // learn the package for next time
         if (isAllowedNow(ctx, hit) || isAllowedNow(ctx, hit.copy(pkg = pkg))) return // allowed for now: leave it
         remove(ctx, pkg)
