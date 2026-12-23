@@ -100,7 +100,7 @@ class LogHabitTool : Tool {
         val (from, to) = periodRange(if (yesterday) "yesterday" else "today")
         val t = HabitStore.get(ctx.app).totals(from, to, h).firstOrNull()
         "Logged. ${if (yesterday) "Yesterday" else "Today"} $h: ${t?.second?.let { "%.1f".format(Locale.US, it) }} ${t?.third ?: ""}" +
-            Streaks.onLogged(ctx.app, h, at)?.let { "\n$STREAK_MARK${StreakMath.line(it)}" }.orEmpty()
+            Streaks.onLogged(ctx.app, h, amount, at)?.let { "\n$STREAK_MARK${StreakMath.line(it)}" }.orEmpty()
     }
 }
 

@@ -15,6 +15,7 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.myassistant.app.MainActivity
+import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.prayer.HabitStore
 import java.util.Calendar
 
@@ -68,13 +69,17 @@ object Streaks {
         schedule(ctx)
     }
 
-    /** Something was logged for [habit] at [at]: updates that day. Returns the streak's state, if it has one. */
-    fun onLogged(ctx: Context, habit: String, at: Long): StreakState? {
+    /**
+     * [amount] was logged for [habit] at [at]: updates that day. Returns the streak's state, if it has one.
+     * A past day may have been reached under a smaller goal, so only a correction (a negative amount) can take it back.
+     */
+    fun onLogged(ctx: Context, habit: String, amount: Double, at: Long): StreakState? {
         val s = find(ctx, habit) ?: return null
         if (s.habit != StreakMath.PRAYERS) {
             val store = HabitStore.get(ctx)
             val day = StreakMath.day(at)
-            store.setStreakDay(s.habit, day, StreakMath.reached(StreakMath.progress(s, store.rowsSince(at - 2 * 86_400_000L), day), s.goal))
+            val reached = StreakMath.reached(StreakMath.progress(s, store.rowsSince(at - 2 * 86_400_000L), day), s.goal)
+            if (reached || amount < 0 || day == today()) store.setStreakDay(s.habit, day, reached)
         }
         return state(ctx, s)
     }
@@ -145,21 +150,25 @@ object Streaks {
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(PendingIntent.getActivity(ctx, 9, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
             .setAutoCancel(true)
+            // It's about today only: gone when the streak day ends (3 AM).
+            .setTimeoutAfter((PlaceTracker.dayStart(daysAgo = -1) - System.currentTimeMillis()).coerceAtLeast(1_000L))
         // Prayers are confirmed with "صليت", each at its own time.
         left.filter { it.streak.habit != StreakMath.PRAYERS }.take(3).forEach {
-            val done = Intent(ctx, StreakReceiver::class.java).setAction(ACTION_DONE + it.streak.habit)
+            val done = Intent(ctx, StreakReceiver::class.java).setAction(ACTION_DONE + it.streak.habit).putExtra("day", today())
             b.addAction(0, "تم: ${it.streak.title}", PendingIntent.getBroadcast(ctx, NOTIFICATION, done, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
         runCatching { NotificationManagerCompat.from(ctx).notify(NOTIFICATION, b.build()) }
     }
 
-    /** The "done" button: logs what's left of today's goal. */
-    fun completeToday(ctx: Context, habit: String) {
+    /** The "done" button: logs what's left of today's goal. A reminder left from another [day] logs nothing. */
+    fun completeToday(ctx: Context, habit: String, day: Long) {
+        if (day != today()) { NotificationManagerCompat.from(ctx).cancel(NOTIFICATION); return }
         val before = find(ctx, habit)?.let { state(ctx, it) } ?: return
         if (!before.doneToday) {
             val now = System.currentTimeMillis()
-            HabitStore.get(ctx).log(before.streak.habit, before.streak.goal - before.today, before.streak.unit, null, now)
-            onLogged(ctx, before.streak.habit, now)?.let { com.myassistant.app.data.ChatLog.post(ctx, StreakMath.line(it), "ستريك") }
+            val left = before.streak.goal - before.today
+            HabitStore.get(ctx).log(before.streak.habit, left, before.streak.unit, null, now)
+            onLogged(ctx, before.streak.habit, left, now)?.let { com.myassistant.app.data.ChatLog.post(ctx, StreakMath.line(it), "ستريك") }
         }
         remind(ctx) // what's still left, or nothing
     }
@@ -170,7 +179,7 @@ class StreakReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val action = intent.action ?: return
         com.myassistant.app.core.Background.finish(ctx, "تذكير الستريكات", goAsync()) {
-            if (action.startsWith(Streaks.ACTION_DONE)) Streaks.completeToday(ctx, action.removePrefix(Streaks.ACTION_DONE))
+            if (action.startsWith(Streaks.ACTION_DONE)) Streaks.completeToday(ctx, action.removePrefix(Streaks.ACTION_DONE), intent.getLongExtra("day", -1))
             else if (action == Streaks.ACTION_REMIND) {
                 Streaks.schedule(ctx)
                 Streaks.remind(ctx)

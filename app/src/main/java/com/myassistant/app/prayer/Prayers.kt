@@ -68,7 +68,8 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
         // The prayers streak keeps the days that reached its goal, like every other streak.
         streaks().firstOrNull { it.habit == StreakMath.PRAYERS }?.let { s ->
             val d = java.time.LocalDate.parse(day).toEpochDay()
-            setStreakDay(s.habit, d, StreakMath.reached((prayedPerDay()[d] ?: 0).toDouble(), s.goal))
+            // A new prayer only adds, so it never takes back a day reached under a smaller goal.
+            if (StreakMath.reached((prayedPerDay()[d] ?: 0).toDouble(), s.goal)) setStreakDay(s.habit, d, true)
         }
     }
 
