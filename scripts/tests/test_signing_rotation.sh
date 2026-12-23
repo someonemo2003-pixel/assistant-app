@@ -9,7 +9,8 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 SIGN="$here/sign_rotated.sh"; CONT="$here/check_signing_continuity.sh"
 sdk=${ANDROID_HOME:-${ANDROID_SDK_ROOT:?set ANDROID_HOME}}
 bt=$(ls -d "$sdk"/build-tools/*/ | sort -V | tail -1)
-AS="${bt}apksigner"; A2="${bt}aapt2"
+AS="${bt}apksigner"; [ -e "$AS" ] || AS="$AS.bat"   # Windows Git Bash
+A2="${bt}aapt2"
 jar=$(ls -d "$sdk"/platforms/android-*/android.jar | sort -V | tail -1)
 export APKSIGNER="$AS"
 
@@ -42,6 +43,9 @@ cat > AndroidManifest.xml <<'X'
 X
 "$A2" link -o unsigned.apk -I "$jar" --manifest AndroidManifest.xml
 "$AS" sign --ks old.jks --ks-key-alias old --ks-pass env:TPASS --out old-only.apk unsigned.apk >/dev/null 2>&1
+sed 's/minSdkVersion="26"/minSdkVersion="33"/' AndroidManifest.xml > m33.xml
+"$A2" link -o unsigned33.apk -I "$jar" --manifest m33.xml
+"$AS" sign --ks old.jks --ks-key-alias old --ks-pass env:TPASS --out old-only33.apk unsigned33.apk >/dev/null 2>&1
 
 export OLD_KEYSTORE=old.jks OLD_KEY_ALIAS=old OLD_STORE_PASSWORD=$TPASS OLD_KEY_PASSWORD=$TPASS
 export NEW_KEYSTORE=new.jks NEW_KEY_ALIAS=new NEW_STORE_PASSWORD=$TPASS NEW_KEY_PASSWORD=$TPASS
@@ -53,7 +57,10 @@ expect "default (API 33+) rotation signs and verifies" 0 bash "$SIGN" old-only.a
 expect "API 28+ rotation signs and verifies"          0 env ROTATION_MIN_SDK=28 bash "$SIGN" old-only.apk r28.apk
 expect "fingerprints accept lowercase without colons" 0 env EXPECTED_OLD_CERT_SHA256="$(fp old | tr -d : | tr A-F a-f)" bash "$SIGN" old-only.apk r33b.apk
 
+expect "an app for Android 13+ only signs and verifies" 0 bash "$SIGN" old-only33.apk m33.apk
+
 # --- negative: inputs ---
+expect "a file that isn't an APK"          1 bash "$SIGN" AndroidManifest.xml x.apk
 expect "missing variable"                  2 env -u EXPECTED_NEW_CERT_SHA256 bash "$SIGN" old-only.apk x.apk
 expect "malformed fingerprint"             2 env EXPECTED_OLD_CERT_SHA256=abc bash "$SIGN" old-only.apk x.apk
 expect "same old and new fingerprint"      2 env EXPECTED_NEW_CERT_SHA256="$(fp old)" bash "$SIGN" old-only.apk x.apk
@@ -79,6 +86,8 @@ expect "continuity: marker, rotated APK allowed"                        0 bash "
 expect "continuity: marker, old-only APK refused"                       1 bash "$CONT" old-only.apk g/marker
 expect "continuity: API 28 marker, API 33 rotation refused"             1 bash "$CONT" r33.apk g/marker28
 expect "continuity: API 28 marker, API 28 rotation allowed"             0 bash "$CONT" r28.apk g/marker28
+expect "continuity: Android 13+ app, rotated APK allowed"              0 bash "$CONT" m33.apk g/marker
+expect "continuity: Android 13+ app, old-only APK refused"             1 bash "$CONT" old-only33.apk g/marker
 printf 'new_cert_sha256=%s\nrotation_min_sdk=33\n' "$(fp other)" > g/othermarker
 expect "continuity: rotated to an unexpected key refused"               1 bash "$CONT" r33.apk g/othermarker
 

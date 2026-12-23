@@ -45,7 +45,7 @@ that APK afterwards.
 2. **Lineage:** the lineage ends with OLD → NEW in that order; OLD keeps the installed-data capability (data survives
    the update) and does **not** have the rollback capability (old-key-only updates are refused after rotation).
 3. **Rotation SDK:** `ROTATION_MIN_SDK` is unset (33) or exactly 28 or 33, the two tested configurations.
-4. **Result:** the APK verifies; the lineage inside it equals the lineage file; and for **every API level 26–37** the
+4. **Result:** the APK verifies; the lineage inside it equals the lineage file; and for **every API level from the APK's minSdk to 37** the
    signer Android would pick (a v3.1 block covering that level, else v3.0, else v2, as `apksigner verify
    --min-sdk-version N --max-sdk-version N` reports) is OLD below the rotation level and NEW from it on.
 
