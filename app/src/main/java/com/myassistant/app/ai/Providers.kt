@@ -274,11 +274,17 @@ class ProviderRouter(
 ) {
 
     /** A reply that is gibberish: fake [[tool]] tags written as text, or Chinese/Japanese mixed in. */
-    internal fun looksBroken(text: String): Boolean {
+    internal fun looksBroken(text: String, japaneseTranslation: Boolean = false): Boolean {
         if (text.isBlank()) return false
         val fakeTags = Regex("""\[\[[a-z_]+""").findAll(text).count()
         val cjk = text.count { it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff' || it in '\uff00'..'\uffef' }
-        return fakeTags >= 2 || cjk >= 3
+        return fakeTags >= 2 || (!japaneseTranslation && cjk >= 3)
+    }
+
+    private fun requestsJapaneseTranslation(history: List<ChatMessage>): Boolean {
+        val request = history.lastOrNull { it.role == com.myassistant.app.core.Role.USER }?.text.orEmpty()
+        return Regex("ترجم|ترجمة|ترجمه|translat", RegexOption.IGNORE_CASE).containsMatchIn(request) &&
+            Regex("يابان|japan|日本語", RegexOption.IGNORE_CASE).containsMatchIn(request)
     }
 
     /** Ids of the brains that can be used now (enabled with a key). */
@@ -310,8 +316,12 @@ class ProviderRouter(
         val order = (listOfNotNull(preferred) + then).distinct()
         if (all.isEmpty()) throw NoProvidersException()
         val ordered = order.mapNotNull { id -> all.firstOrNull { it.first == id } } + all.filterNot { it.first in order }
-        val ready = ordered.filter { health.available(it.first) }
+        val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
+        val ready = ordered.filter { health.available(it.first) && !health.failedInTask(trace, it.first) }
         if (ready.isEmpty()) {
+            if (ordered.any { health.available(it.first) }) {
+                throw ProviderException("العقول المتاحة فشلت في المهمة دي. جرّب تاني بعد شوية.")
+            }
             val now = health.now()
             val wait = all.minOf { health[it.first].waitSeconds(now) }
             throw ProviderException("كل العقول في فترة انتظار. جرّب بعد $wait ثانية.")
@@ -330,13 +340,13 @@ class ProviderRouter(
         } else ready
         val errors = mutableListOf<String>()
         var failed: String? = null
-        val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
         trace?.nextStep()
         // Every provider gets complete call/result pairs; strict ones reject the request otherwise.
         // Only the answer the user sees: background jobs may ask for the word NONE.
         val inChat = kotlin.coroutines.coroutineContext[StreamNowKey] != null
         val dropNone = inChat && !EmptyAnswer.expected(history)
         val clean = RequestShape.paired(if (inChat) EmptyAnswer.without(history) else history)
+        val japaneseTranslation = requestsJapaneseTranslation(clean)
         val fullSize = RequestShape.size(system, clean, tools)
         for ((index, entry) in list.withIndex()) {
             val (id, p) = entry
@@ -373,7 +383,7 @@ class ProviderRouter(
                         response.await()
                     }
                     // Some free models break down and write fake tool tags or other languages: try the next one.
-                    if (reply.toolCalls.isEmpty() && looksBroken(reply.text)) throw ProviderException("رد مكسور")
+                    if (reply.toolCalls.isEmpty() && looksBroken(reply.text, japaneseTranslation)) throw ProviderException("رد مكسور")
                     if (dropNone && EmptyAnswer.matches(reply.text)) {
                         if (reply.toolCalls.isEmpty()) throw ProviderException("رد مكسور")
                         return reply.copy(text = "", providerName = p.name)
@@ -403,6 +413,7 @@ class ProviderRouter(
                         else -> e.javaClass.simpleName
                     }
                     if (!retry) {
+                        health.failForTask(trace, id)
                         errors += "• ${p.name}: ${RequestShape.reason(failure)}"
                         failed = p.name
                     }
