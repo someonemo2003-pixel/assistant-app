@@ -274,17 +274,22 @@ class ProviderRouter(
 ) {
 
     /** A reply that is gibberish: fake [[tool]] tags written as text, or Chinese/Japanese mixed in. */
-    internal fun looksBroken(text: String, japaneseTranslation: Boolean = false): Boolean {
+    internal fun looksBroken(text: String, cjkTranslation: Boolean = false): Boolean {
         if (text.isBlank()) return false
         val fakeTags = Regex("""\[\[[a-z_]+""").findAll(text).count()
         val cjk = text.count { it in '\u3040'..'\u30ff' || it in '\u4e00'..'\u9fff' || it in '\uff00'..'\uffef' }
-        return fakeTags >= 2 || (!japaneseTranslation && cjk >= 3)
+        val mixed = text.any { it in 'a'..'z' || it in 'A'..'Z' || it in '\u0600'..'\u06ff' }
+        return fakeTags >= 2 || (cjk >= 3 && (!cjkTranslation || mixed))
     }
 
-    private fun requestsJapaneseTranslation(history: List<ChatMessage>): Boolean {
+    private val cjkTarget = Regex(
+        "(?:لل|بال|ل)(?:يابان|صين)(?:ي(?:ه|ة)?)?|(?:الى|إلى)\\s+(?:ال)?(?:يابان|صين)(?:ي(?:ه|ة)?)?|\\b(?:to|into|in)\\s+(?:japanese|chinese)\\b",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun requestsCjkTranslation(history: List<ChatMessage>): Boolean {
         val request = history.lastOrNull { it.role == com.myassistant.app.core.Role.USER }?.text.orEmpty()
-        return Regex("ترجم|ترجمة|ترجمه|translat", RegexOption.IGNORE_CASE).containsMatchIn(request) &&
-            Regex("يابان|japan|日本語", RegexOption.IGNORE_CASE).containsMatchIn(request)
+        return cjkTarget.containsMatchIn(request)
     }
 
     /** Ids of the brains that can be used now (enabled with a key). */
@@ -317,17 +322,14 @@ class ProviderRouter(
         if (all.isEmpty()) throw NoProvidersException()
         val ordered = order.mapNotNull { id -> all.firstOrNull { it.first == id } } + all.filterNot { it.first in order }
         val trace = kotlin.coroutines.coroutineContext[com.myassistant.app.agent.TaskTrace]
-        val ready = ordered.filter { health.available(it.first) && !health.failedInTask(trace, it.first) }
+        val ready = ordered.filter { health.available(it.first) }
         if (ready.isEmpty()) {
-            if (ordered.any { health.available(it.first) }) {
-                throw ProviderException("العقول المتاحة فشلت في المهمة دي. جرّب تاني بعد شوية.")
-            }
             val now = health.now()
             val wait = all.minOf { health[it.first].waitSeconds(now) }
             throw ProviderException("كل العقول في فترة انتظار. جرّب بعد $wait ثانية.")
         }
         val now = health.now()
-        val list = if (background) ready.sortedBy { (id, _) ->
+        val ranked = if (background) ready.sortedBy { (id, _) ->
             // Preserve the foreground model and, where possible, its shared service quota.
             when {
                 id == preferred -> 4
@@ -338,6 +340,9 @@ class ProviderRouter(
                 else -> 1
             }
         } else ready
+        // A timeout or access/quota refusal is demoted for this task, but remains a last resort.
+        val list = ranked.filterNot { health.failedInTask(trace, it.first) } +
+            ranked.filter { health.failedInTask(trace, it.first) }
         val errors = mutableListOf<String>()
         var failed: String? = null
         trace?.nextStep()
@@ -346,14 +351,14 @@ class ProviderRouter(
         val inChat = kotlin.coroutines.coroutineContext[StreamNowKey] != null
         val dropNone = inChat && !EmptyAnswer.expected(history)
         val clean = RequestShape.paired(if (inChat) EmptyAnswer.without(history) else history)
-        val japaneseTranslation = requestsJapaneseTranslation(clean)
+        val cjkTranslation = requestsCjkTranslation(clean)
         val fullSize = RequestShape.size(system, clean, tools)
         for ((index, entry) in list.withIndex()) {
             val (id, p) = entry
             if (!health.available(id)) continue
             // The last provider has nobody to hand over to: let it finish under the normal call limits.
             val hasBackup = (index + 1..list.lastIndex).any { health.available(list[it].first) }
-            val deadline = if (hasBackup) firstTokenMs else Long.MAX_VALUE
+            val deadline = if (hasBackup || health.failedInTask(trace, id)) firstTokenMs else Long.MAX_VALUE
             // A provider that refused a request this big before gets the compact form straight away.
             val fit = health[id].fitChars
             var request = if (fit in 1 until fullSize) RequestShape.compact(system, clean, tools, fit)
@@ -383,7 +388,7 @@ class ProviderRouter(
                         response.await()
                     }
                     // Some free models break down and write fake tool tags or other languages: try the next one.
-                    if (reply.toolCalls.isEmpty() && looksBroken(reply.text, japaneseTranslation)) throw ProviderException("رد مكسور")
+                    if (reply.toolCalls.isEmpty() && looksBroken(reply.text, cjkTranslation)) throw ProviderException("رد مكسور")
                     if (dropNone && EmptyAnswer.matches(reply.text)) {
                         if (reply.toolCalls.isEmpty()) throw ProviderException("رد مكسور")
                         return reply.copy(text = "", providerName = p.name)
@@ -413,7 +418,9 @@ class ProviderRouter(
                         else -> e.javaClass.simpleName
                     }
                     if (!retry) {
-                        health.failForTask(trace, id)
+                        if (failure in setOf("first_token_timeout", "HTTP 401", "HTTP 403", "HTTP 429")) {
+                            health.failForTask(trace, id)
+                        }
                         errors += "• ${p.name}: ${RequestShape.reason(failure)}"
                         failed = p.name
                     }
