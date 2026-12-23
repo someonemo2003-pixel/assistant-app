@@ -62,7 +62,8 @@ object MessageIntent {
 
     private fun build(verb: String, name: String, restRaw: String): MessageRequest? {
         var rest = restRaw.trim()
-        if (notText.any { rest.contains(it, ignoreCase = true) }) return null
+        // "ابعت لأحمد الصورة على الواتس": the media word can land in the name too.
+        if (notText.any { rest.contains(it, ignoreCase = true) || name.contains(it, ignoreCase = true) }) return null
         // ":" or quotes = the exact words to send.
         val colon = rest.startsWith(":") || rest.startsWith("：")
         rest = rest.trimStart(':', '：', '،', ',', '-', ' ')
