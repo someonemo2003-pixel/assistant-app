@@ -7,6 +7,7 @@ import com.myassistant.app.fast.FastBrain
 import com.myassistant.app.fast.TeachPhrase
 import com.myassistant.app.memory.MemoryStore
 import com.myassistant.app.tools.Tool
+import com.myassistant.app.tools.ToolArguments
 import com.myassistant.app.tools.ToolContext
 import com.myassistant.app.tools.ToolRegistry
 import com.myassistant.app.tools.has
@@ -309,7 +310,8 @@ class Agent(
                         "Error: اطلب تعليم الاختصار لوحده من غير ملفات."
                     } else {
                         try {
-                            val args = runCatching { JSONObject(call.argsJson.ifBlank { "{}" }) }.getOrDefault(JSONObject())
+                            val args = ToolArguments.parse(call.argsJson, tool.parameters, tool.name,
+                                strict = tool.requiresConfirmation || tool.isSend)
                             val missing = tool.permissions.filterNot { toolContext.has(listOf(it)) }
                             if (missing.isNotEmpty()) {
                                 "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +

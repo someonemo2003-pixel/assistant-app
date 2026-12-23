@@ -13,7 +13,7 @@ class RememberTool : Tool {
     override val parameters = Schema.obj(
         "fact" to Schema.string("The fact to remember, one sentence"),
         "category" to Schema.string("One of: " + com.myassistant.app.memory.MemoryCategories.all.keys.joinToString(" | ")),
-        required = listOf("fact", "category"),
+        required = listOf("fact"),
     )
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {

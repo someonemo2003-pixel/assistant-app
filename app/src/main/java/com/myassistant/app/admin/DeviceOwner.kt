@@ -76,6 +76,7 @@ object DeviceOwner {
     fun findInstalled(ctx: Context, query: String): Pair<String, String>? {
         val pm = ctx.packageManager
         val q = query.trim()
+        if (q.isEmpty()) return null
         val apps = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
             .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }.distinctBy { it.second }
         return apps.firstOrNull { it.second.equals(q, true) }
@@ -84,6 +85,15 @@ object DeviceOwner {
     }
 
     private val KNOWN = AppLists.KNOWN
+
+    /** An unknown name is not proof that a supplied package is wrong. */
+    internal fun packageHintConflicts(name: String, hint: String, installed: List<Pair<String, String>>): Boolean {
+        val q = name.trim()
+        val exact = KNOWN.filterValues { names -> names.any { norm(it) == norm(q) } }.keys +
+            installed.filter { (label, pkg) -> label.equals(q, true) || pkg.equals(q, true) }.map { it.second }
+        val candidates = exact + listOfNotNull(q.takeIf { it.contains('.') && ' ' !in it })
+        return candidates.isNotEmpty() && candidates.none { it.equals(hint.trim(), true) }
+    }
 
     private val LIVE_NAMES = AppLists.LIVE_NAMES
 
@@ -275,8 +285,17 @@ object DeviceOwner {
 
     /** Adds an app to the block list and removes it now if it's installed. Returns what happened. */
     fun block(ctx: Context, nameOrPkg: String, pkgHint: String? = null): String {
-        val found = findInstalled(ctx, pkgHint ?: nameOrPkg) ?: knownPkg(nameOrPkg)?.let { findInstalled(ctx, it) }
-        val pkg = pkgHint?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
+        if (nameOrPkg.isBlank()) return "Error: قولّي اسم البرنامج اللي عايز تمنعه."
+        if (!pkgHint.isNullOrBlank()) {
+            val pm = ctx.packageManager
+            val installed = pm.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
+                .map { it.loadLabel(pm).toString() to it.activityInfo.packageName }.distinctBy { it.second }
+            if (packageHintConflicts(nameOrPkg, pkgHint, installed)) {
+                return "Error: الحزمة مش مطابقة لاسم البرنامج. راجع الاسم والحزمة قبل المنع."
+            }
+        }
+        val found = findInstalled(ctx, pkgHint?.trim() ?: nameOrPkg) ?: knownPkg(nameOrPkg)?.let { findInstalled(ctx, it) }
+        val pkg = pkgHint?.trim()?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
         if (pkg == ctx.packageName) return "مينفعش أمنع نفسي "
         if (pkg != null && pkg in NEVER_BLOCK) return "Edge Canary هو المتصفح الوحيد المسموح، مينفعش يتمنع"
         val name = found?.first ?: pkg?.let { KNOWN[it]?.first() } ?: nameOrPkg.trim()
