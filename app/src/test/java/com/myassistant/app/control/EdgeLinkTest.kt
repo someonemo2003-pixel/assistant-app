@@ -1,6 +1,7 @@
 package com.myassistant.app.control
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -14,4 +15,14 @@ class EdgeLinkTest {
     }
 
     @Test fun savedFilesGoToNovasDownloadsFolder() = assertEquals("Download/Nova/", NovaFiles.FOLDER)
+
+    @Test fun extensionUpdateOnlyTouchesEdgeCanary() {
+        assertTrue(EdgeUpdater.isEdge("com.microsoft.emmx.canary"))
+        listOf("com.google.android.youtube", "com.microsoft.emmx", "com.whatsapp", "", null).forEach { assertFalse(EdgeUpdater.isEdge(it)) }
+    }
+
+    @Test fun automaticExtensionUpdateStartsOnlyFromTheHomeScreen() {
+        assertTrue(EdgeUpdater.isHome("com.hihonor.android.launcher"))
+        listOf("com.google.android.youtube", "com.microsoft.emmx.canary", "").forEach { assertFalse(EdgeUpdater.isHome(it)) }
+    }
 }
