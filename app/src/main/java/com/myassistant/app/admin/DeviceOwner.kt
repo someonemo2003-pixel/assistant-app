@@ -42,10 +42,7 @@ object DeviceOwner {
 
     // ---------- block list ----------
 
-    /** Never includes an app the owner took off the list, even if an old list on the phone puts it back. */
-    fun blocked(ctx: Context): List<BlockedApp> = stored(ctx).filterNot { AppLists.isUnblocked(it.pkg, it.name) }
-
-    private fun stored(ctx: Context): List<BlockedApp> = prefs(ctx).getStringSet("blocked", emptySet()).orEmpty()
+    fun blocked(ctx: Context): List<BlockedApp> = prefs(ctx).getStringSet("blocked", emptySet()).orEmpty()
         .map { val p = it.split('\u0001'); BlockedApp(p[0], p.getOrNull(1)?.ifBlank { null }) }
         .sortedBy { it.name }
 
@@ -115,7 +112,7 @@ object DeviceOwner {
     fun forceBlock(ctx: Context, items: List<String>): List<String> {
         val added = mutableListOf<String>()
         val keep = forced(ctx).toMutableSet()
-        for (raw in items.map { it.trim() }.filter { it.length >= 2 && !AppLists.isUnblocked(it.takeIf { x -> '.' in x && ' ' !in x }, it) }.distinct().take(500)) {
+        for (raw in items.map { it.trim() }.filter { it.length >= 2 }.distinct().take(500)) {
             val key = raw.lowercase()
             val have = blocked(ctx)
             val already = have.any { (it.pkg != null && it.pkg.equals(raw, true)) || it.name.equals(raw, true) }
@@ -282,7 +279,6 @@ object DeviceOwner {
         val pkg = pkgHint?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
         if (pkg == ctx.packageName) return "مينفعش أمنع نفسي "
         if (pkg != null && pkg in NEVER_BLOCK) return "Edge Canary هو المتصفح الوحيد المسموح، مينفعش يتمنع"
-        if (AppLists.isUnblocked(pkg, nameOrPkg)) return "${found?.first ?: nameOrPkg.trim()} متشال من قايمة الحظر بطلبك، فمش هيتمنع"
         val name = found?.first ?: pkg?.let { KNOWN[it]?.first() } ?: nameOrPkg.trim()
         val list = blocked(ctx).filterNot { if (pkg != null) it.pkg == pkg else it.name.equals(name, true) } + BlockedApp(name, pkg)
         save(ctx, list)
@@ -353,7 +349,8 @@ object DeviceOwner {
     /** Never blocked, hidden or removed: Edge Canary is the only browser (a name like "Edge" used to catch it by mistake). */
     private val NEVER_BLOCK = setOf("com.microsoft.emmx.canary")
 
-    private val UNBLOCKED = AppLists.UNBLOCKED
+    /** Taken off the block list at the owner's request (Amazon Shopping: 11 Dec 2026). */
+    private val UNBLOCKED = setOf("com.amazon.mShop.android.shopping")
     private val UNBLOCKED_LOWER = UNBLOCKED.map { it.lowercase() }.toSet()
 
     fun enforce(ctx: Context) {
@@ -361,8 +358,10 @@ object DeviceOwner {
         blocked(ctx).filter { p -> p.pkg != null && (p.pkg in NEVER_BLOCK || p.pkg == ctx.packageName) }.takeIf { it.isNotEmpty() }?.let { bad -> save(ctx, blocked(ctx) - bad.toSet()) }
         if (isOwner(ctx)) NEVER_BLOCK.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
         // Apps the owner took off the block list for good (the shared list's "forced" mark too), shown again if hidden.
-        if (stored(ctx).any { AppLists.isUnblocked(it.pkg, it.name) }) save(ctx, blocked(ctx))
-        if (isOwner(ctx)) UNBLOCKED.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
+        blocked(ctx).filter { b -> b.pkg != null && b.pkg in UNBLOCKED }.takeIf { it.isNotEmpty() }?.let { gone ->
+            save(ctx, blocked(ctx) - gone.toSet())
+            if (isOwner(ctx)) gone.mapNotNull { it.pkg }.forEach { pk -> runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pk, false) } }
+        }
         forced(ctx).filter { it in UNBLOCKED_LOWER }.takeIf { it.isNotEmpty() }?.let { f ->
             prefs(ctx).edit { putStringSet("forced", forced(ctx) - f.toSet()) }
         }
