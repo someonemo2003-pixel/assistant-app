@@ -145,6 +145,7 @@ Reply with ONLY a JSON object:
                 val args = params.toString()
                 if (phrase.isEmpty() || phrase.length > 60 || tool !in allowed) { rejected++; continue }
                 if (actionKey(tool, params) !in examples || BrainLog.isBlocked(ctx, phrase)) { rejected++; continue }
+                if (com.myassistant.app.fast.InContext.only(phrase)) { rejected++; continue } // "اه" means nothing by itself
                 if (FastParser.parse(phrase) != null) { rejected++; continue } // a built-in rule already handles it
                 // must not hijack anything the user corrected, or a request the big brain solved with a different tool
                 val conflict = log.any { e ->

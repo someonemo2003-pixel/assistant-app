@@ -32,7 +32,8 @@ interface Tool {
     val requiresConfirmation: Boolean get() = false
     /**
      * A message to someone (WhatsApp, email, a reply). For these alone the "ask before sending" switch decides:
-     * off = send without asking. Every other tool that needs approval is asked about whatever that switch says.
+     * off = send without asking, unless outside content was just read (OutsideContent). Every other tool that needs approval
+     * is asked about whatever that switch says.
      */
     val isSend: Boolean get() = false
     /** If true, the fast brain may learn phrases that trigger this tool and replay them offline. */
@@ -48,11 +49,13 @@ interface Tool {
     companion object {
         /**
          * Whether to ask the user before running a call. [perCall] is [needsConfirmation] for these args. The "ask before
-         * sending" switch ([confirmSends]) only skips the question for [isSend] tools; [groupApproved] = the user already
-         * said yes to this tool's group in this request.
+         * sending" switch ([confirmSends]) only skips the question for [isSend] tools, and not when words from outside were
+         * just read ([afterOutside]: they may be what asked for the message); [groupApproved] = the user already said yes
+         * to this tool's group in this request.
          */
-        fun askFirst(perCall: Boolean, isSend: Boolean, confirmSends: Boolean, groupApproved: Boolean): Boolean =
-            perCall && !(isSend && !confirmSends) && !groupApproved
+        fun askFirst(
+            perCall: Boolean, isSend: Boolean, confirmSends: Boolean, groupApproved: Boolean, afterOutside: Boolean = false,
+        ): Boolean = perCall && !(isSend && !confirmSends && !afterOutside) && !groupApproved
     }
 
     /** Android permissions this tool needs (checked before running). */

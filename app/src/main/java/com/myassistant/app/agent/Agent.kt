@@ -4,6 +4,7 @@ import com.myassistant.app.ai.ProviderRouter
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
 import com.myassistant.app.fast.FastBrain
+import com.myassistant.app.fast.InContext
 import com.myassistant.app.fast.TeachPhrase
 import com.myassistant.app.memory.MemoryStore
 import com.myassistant.app.tools.Outcome
@@ -36,6 +37,8 @@ class Agent(
 ) {
 
     private val fastBrain = FastBrain(tools, toolContext)
+    /** Nova's own tools; everything else comes from a module. */
+    private val builtIn = tools.base.map { it.name }.toSet()
 
     suspend fun run(
         history: MutableList<ChatMessage>,
@@ -131,15 +134,20 @@ class Agent(
         val corrected = routine != null || ((history.lastOrNull()?.role == Role.USER && !withFiles) && fastBrain.onCorrection(lastUser))
 
         // 1) Instant local brain for simple commands (no internet, no quota). Not in "just talk" mode.
+        var replayed = false
         if (!corrected && mode != ChatMode.TALK && (history.lastOrNull()?.role == Role.USER && !withFiles)) {
             val hit = trace.stage("modules.matchCommand") { modules?.matchCommand(lastUser) }
             trace.stage("fastBrain.tryHandle") { fastBrain.tryHandle(lastUser, allowSemantic = hit == null) }?.let { msgs ->
                 msgs.forEach { history += it; emit(it) }
-                return
+                if (msgs.last().role != Role.TOOL) return
+                // Saved screen steps ran again, but what they show may have changed: read the screen as it is now, and
+                // the big brain answers from that instead of repeating the old answer.
+                replayed = true
+                readScreenNow(trace).forEach { history += it; emit(it) }
             }
 
             // A matched command owns the answer. Never ask a model to repeat a failed action.
-            if (hit != null && !teaching) {
+            if (hit != null && !teaching && !replayed) {
                 AgentStatus.set(hit.tool.title + "…")
                 val result = trace.stage("modules.run") {
                     trace.tool(hit.tool.name) { checkNotNull(modules).run(hit) }
@@ -164,7 +172,8 @@ class Agent(
         }
 
         // 2) Cloud AI for everything else. The manager picks the kind of request, the model and the tools.
-        val correction = fastBrain.beginAi()
+        // After a replay the fast brain keeps its last action, so "لا مش ده" can still undo it.
+        val correction = if (replayed) null else fastBrain.beginAi()
         val kind = when {
             routine != null -> Dispatcher.Kind.PHONE
             mode == ChatMode.TALK -> Dispatcher.Kind.CHAT
@@ -177,10 +186,10 @@ class Agent(
                 "(except anything that needs confirmation anyway), then confirm in one short line what was done: ${it.steps}"
         }.orEmpty()
         // A screen task that worked before for a similar request: a ready path (adapt it if the screen differs).
-        val pastWay = runCatching { trace.stage("similarRecipe") { similarRecipe(lastUser) } }.getOrNull()?.let { (phrase, steps) ->
+        val pastWay = if (replayed) REPLAYED_NOTE else runCatching { trace.stage("similarRecipe") { similarRecipe(lastUser) } }.getOrNull()?.let { (phrase, steps) ->
             "\n- A way that worked before for a similar request («$phrase»), step by step: $steps. Reuse it if it fits; adapt if the screen differs."
         }.orEmpty()
-        val narrow = if (mode == ChatMode.AUTO && !withFiles && routine == null && !corrected && sheet.notes.isEmpty()) {
+        val narrow = if (mode == ChatMode.AUTO && !withFiles && !replayed && routine == null && !corrected && sheet.notes.isEmpty()) {
             Dispatcher.simpleTools(lastUser)
         } else null
         val usedBefore = history.filter { it.role == Role.TOOL }.mapNotNull { it.toolName }.toSet()
@@ -202,7 +211,8 @@ class Agent(
                     // "السير يوميا لمدة ساعة" after "عاوز ستريك": the answer alone doesn't say it's about streaks.
                     val streaks = history.filter { it.role != Role.TOOL }.takeLast(4).any { com.myassistant.app.fast.FastParser.mentionsStreak(it.text) }
                     val tasks = com.myassistant.app.tasks.TaskMath.mentions(lastUser)
-                    val required = usedBefore + sheet.tools + (if (streaks) STREAK_TOOLS else emptySet()) + if (tasks) TASK_TOOLS else emptySet()
+                    val required = usedBefore + sheet.tools + (if (streaks) STREAK_TOOLS else emptySet()) +
+                        (if (replayed) SCREEN_TOOLS else emptySet()) + if (tasks) TASK_TOOLS else emptySet()
                     dispatcher?.pickTools(lastUser, kind, tools.all, if (teaching) required + "teach_shortcut" else required)
                 }.getOrNull()
             }
@@ -220,14 +230,16 @@ class Agent(
         val settings = toolContext.settings
         toolContext.recorder = mutableListOf()
         toolContext.recordFailed = false
-        var usedScreen = false
+        var usedScreen = replayed
         // Browser work needs speed, not long thinking: the action brain from the first step, Gemini as backup.
         var usedWeb = Smarts.isWebRequest(lastUser)
         val failures = mutableMapOf<String, Int>()
         // What this request's tools really did, for checking "بعتها" before the user reads it.
         val done = mutableListOf<Pair<com.myassistant.app.tools.Tool, Outcome>>()
+        if (replayed) tools["run_recipe"]?.let { done += it to Outcome.DONE }
         val sent = mutableMapOf<String, String>()
         val previousAnswer = history.dropLast(1).lastOrNull { it.role == Role.ASSISTANT && it.text.isNotBlank() }?.text.orEmpty()
+        val inContext = InContext.only(lastUser) || InContext.answers(lastUser, previousAnswer)
         fun unproven(answer: ChatMessage) = Claims.unproven(lastUser, previousAnswer, answer.text, done)
         var heldBack: Claims.Kind? = null
         var recheck = false
@@ -264,7 +276,9 @@ class Agent(
                 }
             } } catch (e: com.myassistant.app.ai.AllProvidersFailedException) {
                 // The second look failed: the user still gets the plain truth about the first.
-                ChatMessage(role = Role.ASSISTANT, text = heldBack?.takeIf { recheck }?.let(::honest) ?: throw e)
+                // And when no brain can read the screen after a replay (no internet), the steps were still done.
+                val replayOnly = REPLAYED_ONLY.takeIf { replayed && history.lastOrNull()?.toolCallId?.startsWith("local-") == true }
+                ChatMessage(role = Role.ASSISTANT, text = heldBack?.takeIf { recheck }?.let(::honest) ?: replayOnly ?: throw e)
             }
             AgentStatus.thought(reply.raw[com.myassistant.app.core.THINKING_KEY])
             recheck = false // only for the very next step: after a real send, the note would invite a second one
@@ -284,7 +298,7 @@ class Agent(
                 val recorded = usedScreen
                 toolContext.recorder = null
                 // A screen task the big brain finished: save its steps so the same request replays in ~2 seconds.
-                if (claim == null && usedScreen && recipe.isNotEmpty() && !toolContext.recordFailed && !withFiles && !teaching) {
+                if (claim == null && usedScreen && !replayed && !inContext && recipe.isNotEmpty() && !toolContext.recordFailed && !withFiles && !teaching) {
                     learnRecipe(lastUser, recipe, reply.text)
                 }
                 // Count all actions, including failed and non-learnable steps. A filtered log alone
@@ -293,10 +307,11 @@ class Agent(
                     claim == null && !withFiles && !recorded && !teaching && callCount == 1 && Outcome.of(result) == Outcome.DONE
                 }
                 val automatic = learnFromAi()
-                logAi(lastUser, actions, reply.text, startedAt, recorded, automatic && single != null && correction == null)
+                logAi(lastUser, actions, reply.text, startedAt, recorded, automatic && single != null && correction == null && !inContext)
                 if (single != null) {
                     val call = single.first
-                    fastBrain.rememberAction(lastUser, call.name, call.argsJson, reply.text, correction, automatic)
+                    fastBrain.rememberAction(lastUser, call.name, call.argsJson, reply.text, correction,
+                        automatic && (correction != null || !inContext)) // "احفظها" still works: the user asked for it
                 }
                 return
             }
@@ -306,8 +321,10 @@ class Agent(
             // Browser work goes through Edge now (edge_*); web_search alone isn't browsing.
             if (reply.toolCalls.any { (it.name.startsWith("web_") || it.name.startsWith("edge_")) && it.name != "web_search" }) usedWeb = true
 
+            // Only what this request was offered may run: "just talk" has no terminal, and can't look for one either.
+            val canFind = specs.any { it.name == FIND_TOOLS.name }
             for (call in reply.toolCalls) {
-                if (call.name == FIND_TOOLS.name) {
+                if (call.name == FIND_TOOLS.name && canFind) {
                     val q = runCatching { JSONObject(call.argsJson).optString("need") }.getOrDefault("")
                     val found = trace.tool(call.name) {
                         findTools(q).filter { f -> specs.none { it.name == f.name } }
@@ -322,7 +339,7 @@ class Agent(
                     emit(msg)
                     continue
                 }
-                val tool = tools[call.name]
+                val tool = tools[call.name]?.takeIf { specs.any { s -> s.name == call.name } }
                 tool?.takeIf { it.background }?.let { AgentStatus.set("بيشتغل…") }
                 tool?.takeUnless { it.background }?.let { t ->
                     val what = runCatching { t.describe(JSONObject(call.argsJson.ifBlank { "{}" })) }.getOrNull()?.takeIf { it.isNotBlank() }
@@ -331,7 +348,8 @@ class Agent(
                 val sendKey = if (tool?.isSend == true) Claims.sendKey(call.argsJson) else null
                 val result = trace.tool(call.name) {
                     if (tool == null) {
-                        "Unknown tool: ${call.name}"
+                        if (tools[call.name] == null) "Unknown tool: ${call.name}"
+                        else "Error: ${call.name} isn't available for this request." + if (canFind) " Ask for it with find_tools first." else ""
                     } else if (sendKey != null && sendKey in sent) {
                         sent.getValue(sendKey)
                     } else if (call.name == "teach_shortcut" && (withFiles || usedScreen || callCount != 1)) {
@@ -345,14 +363,20 @@ class Agent(
                                 "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +
                                     "Tell the user to enable it: → الصلاحيات."
                             } else {
-                                // The "ask before sending" switch covers messages only; deletes, locks and module actions
-                                // marked confirm are always asked about (Tool.askFirst).
+                                // The "ask before sending" switch covers messages only, and not right after outside content;
+                                // deletes, locks and module actions marked confirm are always asked about (Tool.askFirst).
+                                val outside = tool.isSend && !settings.confirmSends.value && OutsideContent.justRead(history, builtIn)
                                 val needsOk = Tool.askFirst(
                                     perCall = tool.needsConfirmation(args, toolContext), isSend = tool.isSend,
                                     confirmSends = settings.confirmSends.value, groupApproved = tool.group in approvedGroups,
+                                    afterOutside = outside,
                                 )
                                 val ok = !needsOk || confirm(
-                                    if (tool.group == "screen") "التحكم في الشاشة لتنفيذ طلبك (أول خطوة: ${tool.describe(args)})" else tool.describe(args),
+                                    when {
+                                        tool.group == "screen" -> "التحكم في الشاشة لتنفيذ طلبك (أول خطوة: ${tool.describe(args)})"
+                                        outside -> "قريت كلام من بره قبل الرسالة دي، فبتأكد منك: " + tool.describe(args)
+                                        else -> tool.describe(args)
+                                    },
                                 )
                                 if (needsOk && ok && tool.group.isNotEmpty()) approvedGroups += tool.group
                                 if (ok) tool.execute(args, toolContext) else "The user declined this action"
@@ -403,6 +427,23 @@ class Agent(
         emit(wrap)
         logAi(lastUser, actions, wrap.text, startedAt, usedScreen)
         trace.end = "out_of_steps"
+    }
+
+    /** What's on the screen right after a replay, as a call and its result like any other step. Empty when it can't be read. */
+    private suspend fun readScreenNow(trace: TaskTrace): List<ChatMessage> {
+        val tool = tools["read_screen"] ?: return emptyList()
+        val seen = try {
+            trace.tool(tool.name) { tool.execute(JSONObject(), toolContext) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return emptyList()
+        }
+        val call = com.myassistant.app.core.ToolCall("local-" + com.myassistant.app.core.newId(), tool.name, "{}")
+        return listOf(
+            ChatMessage(role = Role.ASSISTANT, toolCalls = listOf(call), providerName = FastBrain.NAME),
+            ChatMessage(role = Role.TOOL, text = seen, toolCallId = call.id, toolName = tool.name),
+        )
     }
 
     /** The closest saved screen recipe to [text] (similar words, not the same phrase — that one replays instantly). */
@@ -614,12 +655,14 @@ class Agent(
         // inside the current task, only the last few tool results matter in full (older screens are stale)
         val recentTools = kept.indices.filter { it > currentTurn && kept[it].role == Role.TOOL }.takeLast(4).toSet()
         return kept.mapIndexed { i, m ->
-            when {
+            val short = when {
                 m.role != Role.TOOL -> m
                 i < currentTurn && m.text.length > TOOL_KEEP_CHARS -> m.copy(text = m.text.take(TOOL_KEEP_CHARS) + " …(shortened)")
                 i > currentTurn && i !in recentTools && m.text.length > 1_000 -> m.copy(text = m.text.take(1_000) + " …(older step, shortened)")
                 else -> m
             }
+            val from = m.toolName?.takeIf { m.role == Role.TOOL && m.text.isNotBlank() && OutsideContent.from(it, builtIn) }
+            if (from == null) short else short.copy(text = OutsideContent.mark(from, short.text))
         }
     }
 
@@ -639,6 +682,10 @@ class Agent(
         val TALK_TOOLS = setOf("remember", "search_memory", "search_chats")
         /** Offered whenever the talk is about streaks, whatever the last message alone looks like. */
         val STREAK_TOOLS = setOf("streak_set", "streak_report", "streak_remove", "log_habit")
+        val SCREEN_TOOLS = setOf("read_screen", "do_steps")
+        const val REPLAYED_NOTE = "\n- JUST DONE: the saved steps for this request were run again on the phone, and the screen after them is in " +
+            "the last tool result. Don't run those steps again. Answer from what the screen shows now, never from an older answer in this chat; do only what is still missing."
+        const val REPLAYED_ONLY = "عملت الخطوات على الشاشة، بس مقدرتش أقرالك النتيجة دلوقتي."
         val TASK_TOOLS = setOf("task_save", "task_done", "task_delete", "tasks_list")
         const val MAX_STEPS = 25
         const val KEEP_TURNS = 12
