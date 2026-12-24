@@ -11,7 +11,6 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.PowerManager
-import androidx.annotation.RequiresApi
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -61,7 +60,6 @@ import kotlin.math.sqrt
  * The backdrop is a separate static layer. Only the foreground body, halo and spacecraft
  * follow the frame clock. Battery saver and disabled motion stop the clock entirely.
  */
-@RequiresApi(33)
 @Composable
 fun UniverseSky(vm: AppViewModel, haze: HazeState) {
     val ctx = LocalContext.current
@@ -285,7 +283,6 @@ private fun GyroParallax() {
 }
 
 /** The settings cards cover most of the sky. Reuse its clock and renderer next to the sliders. */
-@RequiresApi(33)
 @Composable
 internal fun LiveSkyPreview(
     modifier: Modifier,
@@ -301,7 +298,6 @@ internal fun LiveSkyPreview(
 }
 
 /** Holds every paint, shader and path the sky needs, made once; [draw] allocates nothing per frame. */
-@RequiresApi(33)
 private class SkyRenderer {
     private val starPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { strokeCap = Paint.Cap.ROUND }
     private val basePaint = Paint()

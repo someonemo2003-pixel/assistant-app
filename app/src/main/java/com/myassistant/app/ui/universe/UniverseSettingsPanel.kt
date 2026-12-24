@@ -50,7 +50,6 @@ import com.myassistant.app.ui.lunar.Text
 import kotlin.math.roundToInt
 
 /** Universe preferences under Settings → المظهر. */
-@androidx.annotation.RequiresApi(33)
 @Composable
 fun UniverseSettingsPanel() {
     val s = UniverseSettings
