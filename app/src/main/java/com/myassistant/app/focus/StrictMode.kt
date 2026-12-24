@@ -219,7 +219,7 @@ class StrictLockActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (!StrictMode.active(this)) { finish(); return }
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(false) }
+        // No setShowWhenLocked: the phone's own PIN/password must always come first.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = Unit })
         enterLockTask()
@@ -330,8 +330,10 @@ class StrictLockActivity : ComponentActivity() {
             val admin = DeviceOwner.admin(this)
             dpm.setLockTaskPackages(admin, StrictMode.allowed(this).toTypedArray())
             if (Build.VERSION.SDK_INT >= 28) {
+                // KEYGUARD: without it, lock task turns the PIN screen off. No NOTIFICATIONS: Android only takes it together
+                // with HOME and otherwise throws, which would drop every flag here.
                 dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
-                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_NOTIFICATIONS)
+                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD)
             }
             startLockTask()
         }
@@ -362,7 +364,9 @@ class StrictLockActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        if (!StrictMode.active(this)) done()
+        if (!StrictMode.active(this)) { done(); return }
+        // Started behind the PIN screen, lock task may have been refused: enter it once the phone is unlocked.
+        if (getSystemService(ActivityManager::class.java).lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) enterLockTask()
     }
 
     /** Not device owner: leaving brings the lock back (unless it's one of the allowed apps). */
