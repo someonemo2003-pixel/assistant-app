@@ -6,7 +6,32 @@ import com.myassistant.app.core.Role
 import com.myassistant.app.memory.ArabicText
 import com.myassistant.app.memory.MemoryStore
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+
+/**
+ * Gives new messages to [extract] a bit at a time: only those after [readTo], once the user wrote enough of them.
+ * One run at a time: two answers close together used to read the same messages twice (two model calls, double facts).
+ */
+class MemoryCatchUp(
+    private val since: (convId: Long, after: Long) -> List<ChatMessage>,
+    private val readTo: kotlin.reflect.KMutableProperty0<Long>,
+    private val extract: suspend (List<ChatMessage>) -> Int,
+) {
+    private val oneRun = Mutex()
+
+    /** Returns how many facts were saved. */
+    suspend fun run(convId: Long): Int = oneRun.withLock {
+        val fresh = since(convId, readTo.get())
+        if (fresh.count { it.role == Role.USER } < MIN_USER_MESSAGES) return 0
+        val saved = extract(fresh)
+        readTo.set(fresh.last().createdAt)
+        saved
+    }
+
+    private companion object { const val MIN_USER_MESSAGES = 6 }
+}
 
 /**
  * When a conversation ends, asks the big brain (one request) which lasting facts about the user

@@ -10,8 +10,11 @@ object AgentStatus {
     val now: StateFlow<String?> = _now.asStateFlow()
     private val _thought = MutableStateFlow<String?>(null)
     val thought: StateFlow<String?> = _thought.asStateFlow()
-    @Volatile var startedAt = 0L
-        private set
+    @Volatile private var startedAt = 0L
+
+    /** Seconds since the work began; 0 while nothing has started yet (it used to count from 1970). */
+    fun seconds(now: Long = System.currentTimeMillis()): Long = secondsBetween(startedAt, now)
+    internal fun secondsBetween(start: Long, now: Long): Long = if (start == 0L) 0 else (now - start).coerceAtLeast(0) / 1000
 
     fun start() { startedAt = System.currentTimeMillis(); _thought.value = null; _now.value = "بيفكّر…" }
     fun set(text: String) { _now.value = text }

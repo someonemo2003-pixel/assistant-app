@@ -41,8 +41,7 @@ class AddReminderTool : Tool {
             val event = if (args.str("when") == "leave") "leave" else "arrive"
             val id = store.add(text, 0, repeat, place, event)
             ReminderScheduler.schedule(ctx.app, store.get(id) ?: return@withContext "Error: the reminder wasn't saved")
-            val bg = android.os.Build.VERSION.SDK_INT < 29 ||
-                Health.granted(ctx.app, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+            val bg = Health.granted(ctx.app, android.Manifest.permission.ACCESS_BACKGROUND_LOCATION)
             return@withContext "Place reminder #$id set: when you ${if (event == "leave") "leave" else "arrive at"} ${place.name}" +
                 if (!bg) ". NOTE: needs 'location all the time' permission to work when the app is closed." else ""
         }

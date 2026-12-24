@@ -13,7 +13,6 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.graphics.Rect
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.content.Intent
@@ -33,8 +32,6 @@ class ScreenService : AccessibilityService() {
     /** Elements from the last screen read, so the AI can refer to them by number. */
     private var lastElements: List<AccessibilityNodeInfo> = emptyList()
 
-    private var installWatcher: android.content.BroadcastReceiver? = null
-
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = WeakReference(this)
@@ -45,13 +42,11 @@ class ScreenService : AccessibilityService() {
 
     override fun onDestroy() {
         if (instance?.get() === this) instance = null
-        installWatcher?.let { runCatching { unregisterReceiver(it) } }
         super.onDestroy()
     }
 
     private var lastGuardAt = 0L
 
-    /** Blocked apps: leave their store/installer page; confirm uninstalls we asked for; protect ourselves. */
     private var lastFocusAt = 0L
 
     /** Focus mode: leave apps that are blocked right now (backup for when we're not device owner). */
@@ -436,6 +431,7 @@ class ScreenService : AccessibilityService() {
         }
     }
 
+    /** Blocked apps: leave their store/installer page; confirm uninstalls we asked for; protect ourselves. */
     private fun guard(event: AccessibilityEvent) {
         // Learning the Edge path from the user's own taps.
         if (event.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED && EdgeUpdater.learning &&
@@ -694,9 +690,7 @@ class ScreenService : AccessibilityService() {
     }
     private fun reschedule() { main.postDelayed(contentRunner, 400) }
 
-    @Suppress("DEPRECATION")
-    private fun copyOf(e: AccessibilityEvent): AccessibilityEvent =
-        if (android.os.Build.VERSION.SDK_INT >= 30) AccessibilityEvent(e) else AccessibilityEvent.obtain(e)
+    private fun copyOf(e: AccessibilityEvent) = AccessibilityEvent(e)
 
     /** Waits until the screen stops changing (much faster than a fixed delay). */
     suspend fun waitIdle(minMs: Long = 120, quietMs: Long = 220, maxMs: Long = 1500) {
@@ -843,8 +837,8 @@ class ScreenService : AccessibilityService() {
         "recents" -> performGlobalAction(GLOBAL_ACTION_RECENTS)
         "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
-        "lock_screen" -> Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
-        "screenshot" -> Build.VERSION.SDK_INT >= 28 && performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+        "lock_screen" -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
+        "screenshot" -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
         else -> false
     }
 

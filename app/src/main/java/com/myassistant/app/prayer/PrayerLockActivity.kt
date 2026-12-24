@@ -5,7 +5,6 @@ import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.telecom.TelecomManager
 import android.view.WindowManager
@@ -103,11 +102,9 @@ class PrayerLockActivity : ComponentActivity() {
             val dpm = getSystemService(DevicePolicyManager::class.java)
             val admin = DeviceOwner.admin(this)
             dpm.setLockTaskPackages(admin, listOfNotNull(packageName, dialerPkg(), "com.android.server.telecom").toTypedArray())
-            if (Build.VERSION.SDK_INT >= 28) {
-                // KEYGUARD: without it, lock task turns the phone's PIN screen off.
-                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
-                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD)
-            }
+            // KEYGUARD: without it, lock task turns the phone's PIN screen off.
+            dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
+                DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD)
             startLockTask()
         }
     }

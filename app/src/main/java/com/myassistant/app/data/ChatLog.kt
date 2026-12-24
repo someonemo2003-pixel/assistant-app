@@ -4,6 +4,7 @@ import android.content.Context
 import com.myassistant.app.AssistantApp
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
+import com.myassistant.app.update.reportTo
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -38,6 +39,7 @@ object ChatLog {
         val m = ChatMessage(role = role, text = t.take(4000), providerName = from, raw = raw)
         g.appScope.launch(Dispatchers.IO) {
             runCatching { g.chats.addMessage(g.chats.mainConversation(), m) }.onSuccess { _added.tryEmit(m) }
+                .reportTo(ctx.applicationContext, "رسالة ما اتحفظتش في الشات")
         }
     }
 

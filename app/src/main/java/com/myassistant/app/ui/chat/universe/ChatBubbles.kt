@@ -130,7 +130,7 @@ internal fun WorkingLine() {
     var seconds by remember { mutableLongStateOf(0L) }
     LaunchedEffect(Unit) {
         while (true) {
-            seconds = (System.currentTimeMillis() - com.myassistant.app.agent.AgentStatus.startedAt) / 1000
+            seconds = com.myassistant.app.agent.AgentStatus.seconds()
             kotlinx.coroutines.delay(1000)
         }
     }

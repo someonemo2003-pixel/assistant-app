@@ -3,6 +3,7 @@ package com.myassistant.app.ui
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -15,6 +16,7 @@ import com.myassistant.app.core.Role
 import com.myassistant.app.fast.BrainLog
 import com.myassistant.app.fast.Experience
 import com.myassistant.app.teacher.Teacher
+import com.myassistant.app.update.reportTo
 import com.myassistant.app.memory.MemoryItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -174,7 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var voiceMode by mutableStateOf(false)
         private set
     /** Set by the activity when the app was opened from the mic shortcut/tile/assist button. */
-    var listenRequest by mutableStateOf(0)
+    var listenRequest by mutableIntStateOf(0)
     var foreground = true
 
     fun startListening() {
@@ -356,6 +358,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val memoryCatchUp by lazy {
+        com.myassistant.app.agent.MemoryCatchUp(graph.chats::since, graph.chats::extractedUpTo, graph.memoryExtractor::extract)
+    }
+
     /**
      * Lasting facts go to memory a bit at a time: only messages newer than the last read, once there are enough of
      * them, in the background.
@@ -363,11 +369,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     private fun extractMemorySoon(convId: Long) {
         if (!settings.autoMemory.value) return
         graph.appScope.launch(Dispatchers.IO) {
-            val store = graph.chats
-            val fresh = runCatching { store.since(convId, store.extractedUpTo) }.getOrNull() ?: return@launch
-            if (fresh.count { it.role == Role.USER } < 6) return@launch
-            val saved = runCatching { graph.memoryExtractor.extract(fresh) }.getOrNull() ?: return@launch
-            store.extractedUpTo = fresh.last().createdAt
+            val saved = runCatching { memoryCatchUp.run(convId) }.getOrDefault(0)
             if (saved > 0) withContext(Dispatchers.Main) { notice = "اتحفظ $saved معلومة جديدة في الذاكرة" }
         }
     }
@@ -535,7 +537,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun persist(convId: Long, m: ChatMessage) {
-        withContext(Dispatchers.IO) { runCatching { graph.chats.addMessage(convId, m) } }
+        withContext(Dispatchers.IO) { runCatching { graph.chats.addMessage(convId, m) }.reportTo(getApplication(), "رسالة ما اتحفظتش في الشات") }
     }
 
     /** True while the OpenCode model list is being read from Termux. */
@@ -675,12 +677,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun moveProvider(id: String, delta: Int) = providerStore.move(id, delta)
     fun toggleProvider(config: ProviderConfig, enabled: Boolean) = providerStore.upsert(config.copy(enabled = enabled))
 
-    /** Sends a tiny message to check the provider works; a short line for the user. */
     private fun savedKey(config: ProviderConfig): String? {
         if (providerStore.configs.value.none { it.id == config.id && it.baseUrl == config.baseUrl }) return null
         return providerStore.apiKey(config.id)
     }
 
+    /** Sends a tiny message to check the provider works; a short line for the user. */
     suspend fun testProvider(config: ProviderConfig, typedKey: String?, question: String = ""): String {
         val key = typedKey?.takeIf { it.isNotBlank() } ?: savedKey(config) ?: return "اكتب مفتاح الـ API الأول"
         if (config.model.isBlank()) return "اختار موديل الأول"

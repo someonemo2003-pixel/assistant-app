@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.edit
 import com.myassistant.app.admin.DeviceOwner
+import com.myassistant.app.core.wakeAt
 import org.json.JSONArray
 import org.json.JSONObject
 import java.util.Calendar
@@ -166,8 +167,7 @@ object Focus {
         val delta = points.map { p -> ((p - now) % 1440 + 1440) % 1440 }.map { if (it == 0) 1440 else it }.min()
         val at = Calendar.getInstance().apply { set(Calendar.SECOND, 2); set(Calendar.MILLISECOND, 0); add(Calendar.MINUTE, delta) }.timeInMillis
         runCatching {
-            if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            am.wakeAt(at, pi)
         }
     }
 }

@@ -1,20 +1,15 @@
 package com.myassistant.app.streaks
 
-import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import com.myassistant.app.MainActivity
+import com.myassistant.app.core.Notices
 import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.prayer.HabitStore
 import java.util.Calendar
@@ -132,13 +127,7 @@ object Streaks {
     fun remind(ctx: Context) {
         val left = states(ctx).filterNot { it.doneToday }
         if (left.isEmpty()) { NotificationManagerCompat.from(ctx).cancel(NOTIFICATION); return }
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "الستريكات", NotificationManager.IMPORTANCE_HIGH))
-        }
+        if (!Notices.ready(ctx, CHANNEL, "الستريكات", high = true)) return
         val text = left.joinToString("\n") {
             "${it.streak.title}: فاضل ${StreakMath.amountText(it.streak.goal - it.today, it.streak.unit)}" +
                 if (it.current > 0) " (الستريك ${StreakMath.daysText(it.current)})" else ""
@@ -157,7 +146,7 @@ object Streaks {
             val done = Intent(ctx, StreakReceiver::class.java).setAction(ACTION_DONE + it.streak.habit).putExtra("day", today())
             b.addAction(0, "تم: ${it.streak.title}", PendingIntent.getBroadcast(ctx, NOTIFICATION, done, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
         }
-        runCatching { NotificationManagerCompat.from(ctx).notify(NOTIFICATION, b.build()) }
+        Notices.post(ctx, NOTIFICATION, b.build())
     }
 
     /** Logs [amount] towards [s] now; a negative one corrects a wrong entry. Returns where it stands. */

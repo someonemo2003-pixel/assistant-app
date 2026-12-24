@@ -46,7 +46,6 @@ data class MailItem(
 
 /** Gmail address + app password (encrypted) for the "hub" inbox. */
 class MailConfig(context: Context, private val secrets: SecretStore) {
-    private val appContext = context.applicationContext
     private val prefs = context.getSharedPreferences("mail", Context.MODE_PRIVATE)
     private val _email = MutableStateFlow(prefs.getString("email", "").orEmpty())
     val email: StateFlow<String> = _email.asStateFlow()

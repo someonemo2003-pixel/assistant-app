@@ -1,29 +1,29 @@
 package com.myassistant.app.update
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.myassistant.app.ai.Http
+import com.myassistant.app.core.Notices
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -38,6 +38,7 @@ object Updater {
     private const val REPO = "someonemo2003-pixel/assistant-app"
     private const val WORK = "auto_update"
     private const val CHANNEL = "updates"
+    private const val CHANNEL_NAME = "التحديثات"
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
     fun autoOn(ctx: Context) = prefs(ctx).getBoolean("auto", true)
@@ -99,19 +100,14 @@ object Updater {
             ctx, 79, Intent(ctx, UpdateReceiver::class.java).setAction(ACTION_NOW),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "التحديثات", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(ctx, CHANNEL, CHANNEL_NAME)) return
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("نسخة نوفا جديدة ${r.version}")
             .setContentText("هتنزل لوحدها أول ما تفتح واي فاي (حوالي 100 ميجا).")
             .addAction(0, "نزّلها دلوقتي على الداتا", now)
             .setAutoCancel(true).build()
-        if (Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        ) runCatching { NotificationManagerCompat.from(ctx).notify(7071, n) }
+        Notices.post(ctx, 7071, n)
     }
 
     /** Checks and installs if there's a newer version. Returns a short status for the UI. */
@@ -120,9 +116,23 @@ object Updater {
             ?: return "مفيش نسخ منشورة"
         val cur = current(ctx)
         if (!newer(r.version, cur)) return "عندك آخر نسخة ($cur)"
-        val file = withContext(Dispatchers.IO) { download(ctx, r) }
-        withContext(Dispatchers.IO) { install(ctx, file, r.version) }
+        // The 6-hour check, the notification's button and /update write to the same file: one at a time.
+        oneAtATime.withLock {
+            val file = withContext(Dispatchers.IO) { download(ctx, r) }
+            withContext(Dispatchers.IO) { install(ctx, file, r.version) }
+        }
         return "بيتسطب ${r.version}…"
+    }
+
+    private val oneAtATime = Mutex()
+
+    /** The notification's "download now" button. A job of its own: a broadcast receiver is stopped long before 100 MB are in. */
+    fun installNow(ctx: Context) {
+        val req = OneTimeWorkRequestBuilder<UpdateNowWorker>()
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("update_now", ExistingWorkPolicy.KEEP, req)
     }
 
     /**
@@ -138,7 +148,7 @@ object Updater {
         if (ApkDownload.needsMore(part.length(), r.size)) {
             val have = part.length()
             val req = Request.Builder().url(r.apkUrl).apply { ApkDownload.range(have)?.let { header("Range", it) } }.build()
-            Http.client.newCall(req).execute().use { resp ->
+            Http.downloads.newCall(req).execute().use { resp ->
                 when {
                     resp.code == 206 -> java.io.FileOutputStream(part, true).use { out -> (resp.body ?: error("empty download")).byteStream().copyTo(out) }
                     resp.code == 416 && have > 0 -> Unit // already all there
@@ -161,7 +171,7 @@ object Updater {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(ctx.packageName)
-            if (Build.VERSION.SDK_INT >= 31) setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
+            setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = pi.createSession(params)
         pi.openSession(id).use { s ->
@@ -179,28 +189,36 @@ object Updater {
     const val ACTION_NOW = "com.myassistant.app.UPDATE_NOW"
 
     fun notify(ctx: Context, title: String, text: String, intent: Intent? = null) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "التحديثات", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(ctx, CHANNEL, CHANNEL_NAME)) return
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title).setContentText(text).setAutoCancel(true)
         if (intent != null) b.setContentIntent(
             PendingIntent.getActivity(ctx, 78, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
         )
-        runCatching { NotificationManagerCompat.from(ctx).notify(7070, b.build()) }
+        Notices.post(ctx, 7070, b.build())
     }
 }
 
 class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         if (!Updater.autoOn(applicationContext)) return Result.success()
-        runCatching { Updater.backgroundCheck(applicationContext) }
+        reportFailure { Updater.backgroundCheck(applicationContext) }
         return Result.success()
+    }
+}
+
+class UpdateNowWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        reportFailure { Updater.checkAndInstall(applicationContext) }
+        return Result.success()
+    }
+}
+
+/** A failed update is kept for the 3-day report (it used to vanish); being stopped by the system isn't a failure. */
+private suspend fun CoroutineWorker.reportFailure(update: suspend () -> Unit) {
+    try { update() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        Reporter.report(applicationContext, "تحديث نوفا فشل", e)
     }
 }
 
@@ -225,10 +243,7 @@ class UpdateReceiver : BroadcastReceiver() {
             }
             Updater.ACTION_NOW -> {
                 NotificationManagerCompat.from(ctx).cancel(7071)
-                val done = goAsync()
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                    try { runCatching { Updater.checkAndInstall(ctx.applicationContext) } } finally { done.finish() }
-                }
+                Updater.installNow(ctx.applicationContext)
             }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 val v = Updater.current(ctx)

@@ -3,7 +3,6 @@ package com.myassistant.app.admin
 import androidx.core.content.edit
 import com.myassistant.app.update.reportTo
 import android.content.Context
-import android.os.Build
 import android.provider.Settings
 import org.json.JSONObject
 
@@ -29,7 +28,6 @@ object ProtectionLock {
     /** Turns it on for good. */
     fun lock(ctx: Context): String {
         if (!DeviceOwner.isOwner(ctx)) return "Not possible: Nova isn't device owner on this phone, so it can't lock DNS."
-        if (Build.VERSION.SDK_INT < 29) return "Not possible: needs Android 10 or newer."
         prefs(ctx).edit { putBoolean("on", true).putLong("since", System.currentTimeMillis()) }
         apply(ctx)
         return "Locked for good. Tell the user (Arabic): الحماية اتقفلت نهائي: فلتر DNS عائلي على الموبايل كله، ومينفعش تغيّر الـ DNS " +
@@ -38,7 +36,7 @@ object ProtectionLock {
 
     /** Re-applies everything (called on every check, so changes made some other way get undone). */
     fun apply(ctx: Context) {
-        if (!isOn(ctx) || !DeviceOwner.isOwner(ctx) || Build.VERSION.SDK_INT < 29) return
+        if (!isOn(ctx) || !DeviceOwner.isOwner(ctx)) return
         val dpm = ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java)
         val admin = DeviceOwner.admin(ctx)
         runCatching { dpm.addUserRestriction(admin, "disallow_config_private_dns") }
@@ -72,14 +70,14 @@ object ProtectionLock {
         .put("on", isOn(ctx))
         .put("since", prefs(ctx).getLong("since", 0))
         .put("deviceOwner", DeviceOwner.isOwner(ctx))
-        // The device-owner getters exist from Android 10; older phones (and any failure) fall back to Settings.Global.
-        .put("privateDnsMode", (if (Build.VERSION.SDK_INT >= 29) runCatching {
+        // Not device owner (or any failure): Settings.Global.
+        .put("privateDnsMode", runCatching {
             val d = ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java)
             when (d.getGlobalPrivateDnsMode(DeviceOwner.admin(ctx))) { 3 -> "hostname"; 2 -> "automatic"; 1 -> "off"; else -> "unknown" }
-        }.getOrNull() else null) ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_mode") ?: ""))
-        .put("privateDnsHost", (if (Build.VERSION.SDK_INT >= 29) runCatching {
+        }.getOrNull() ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_mode") ?: ""))
+        .put("privateDnsHost", runCatching {
             ctx.getSystemService(android.app.admin.DevicePolicyManager::class.java).getGlobalPrivateDnsHost(DeviceOwner.admin(ctx))
-        }.getOrNull() else null) ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") ?: ""))
+        }.getOrNull() ?: (Settings.Global.getString(ctx.contentResolver, "private_dns_specifier") ?: ""))
         .put("lastDnsResult", prefs(ctx).getInt("dns_result", -99))
         .put("dnsError", prefs(ctx).getString("dns_error", "") ?: "")
         .put("dnsTriedAt", prefs(ctx).getLong("dns_at", 0))
@@ -120,7 +118,6 @@ class RemoveExtraUsersTool : com.myassistant.app.tools.Tool {
         if (!DeviceOwner.isOwner(app)) return "Error: Nova isn't the device owner."
         val dpm = app.getSystemService(android.app.admin.DevicePolicyManager::class.java)
         val admin = DeviceOwner.admin(app)
-        if (android.os.Build.VERSION.SDK_INT < 28) return "Error: needs Android 9+."
         val users = runCatching { dpm.getSecondaryUsers(admin) }.getOrElse { return "Error: ${it.message}" }
         if (users.isEmpty()) return "مفيش مساحات تانية على الموبايل خلاص ✅"
         val um = app.getSystemService(android.os.UserManager::class.java)

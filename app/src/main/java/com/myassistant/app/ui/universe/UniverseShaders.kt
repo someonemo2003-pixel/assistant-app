@@ -1,7 +1,6 @@
 package com.myassistant.app.ui.universe
 
 import android.graphics.RuntimeShader
-import androidx.annotation.RequiresApi
 
 /**
  * The scene's AGSL shaders, compiled once per process.
@@ -14,7 +13,6 @@ import androidx.annotation.RequiresApi
  *   curved fins, with a porthole and a coral nose), shaded as soft matte pearl and coral. Orthographic, in a small box.
  * - [flame]: a live, tapered thruster flame from time-varying noise, its length and light following thrust.
  */
-@RequiresApi(33)
 object UniverseShaders {
 
     /** Null if the phone's AGSL compiler refused a shader; the renderer then draws a plain fallback instead. */

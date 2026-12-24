@@ -6,7 +6,6 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
-import android.os.Build
 import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -35,12 +34,9 @@ object Health {
         val lm = ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager
         val provider = listOf("fused", LocationManager.NETWORK_PROVIDER, LocationManager.GPS_PROVIDER)
             .firstOrNull { runCatching { lm.isProviderEnabled(it) }.getOrDefault(false) } ?: return null
-        if (Build.VERSION.SDK_INT >= 30) {
-            val d = CompletableDeferred<Location?>()
-            lm.getCurrentLocation(provider, null, ctx.mainExecutor) { d.complete(it) }
-            return withTimeoutOrNull(timeoutMs) { d.await() } ?: lm.getLastKnownLocation(provider)
-        }
-        return lm.getLastKnownLocation(provider)
+        val d = CompletableDeferred<Location?>()
+        lm.getCurrentLocation(provider, null, ctx.mainExecutor) { d.complete(it) }
+        return withTimeoutOrNull(timeoutMs) { d.await() } ?: lm.getLastKnownLocation(provider)
     }
 }
 

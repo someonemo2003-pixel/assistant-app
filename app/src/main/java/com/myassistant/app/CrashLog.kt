@@ -31,15 +31,11 @@ object CrashLog {
         val text = "Nova $version · Android ${Build.VERSION.RELEASE} · ${Build.MANUFACTURER} ${Build.MODEL}\n" +
             "thread: ${thread.name}\n\n$trace"
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
-        if (Build.VERSION.SDK_INT >= 29) {
-            val values = ContentValues().apply {
-                put(MediaStore.Downloads.DISPLAY_NAME, "nova-crash-$stamp.txt")
-                put(MediaStore.Downloads.MIME_TYPE, "text/plain")
-            }
-            val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
-            ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
-        } else {
-            java.io.File(ctx.getExternalFilesDir(null), "nova-crash-$stamp.txt").writeText(text)
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, "nova-crash-$stamp.txt")
+            put(MediaStore.Downloads.MIME_TYPE, "text/plain")
         }
+        val uri = ctx.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values) ?: return
+        ctx.contentResolver.openOutputStream(uri)?.use { it.write(text.toByteArray()) }
     }
 }

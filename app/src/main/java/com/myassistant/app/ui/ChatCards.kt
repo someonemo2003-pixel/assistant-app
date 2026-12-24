@@ -196,7 +196,6 @@ object FileActions {
     fun copy(ctx: Context, text: String) {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("Nova", text))
-        if (android.os.Build.VERSION.SDK_INT < 33) android.widget.Toast.makeText(ctx, "اتنسخ", android.widget.Toast.LENGTH_SHORT).show()
     }
 }
 

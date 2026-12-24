@@ -7,9 +7,9 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -25,7 +25,7 @@ object QuranPlayer {
 
     var tracks by mutableStateOf<List<Track>>(emptyList())
         private set
-    var index by mutableStateOf(-1)
+    var index by mutableIntStateOf(-1)
         private set
     var playing by mutableStateOf(false)
         private set
@@ -38,7 +38,7 @@ object QuranPlayer {
     fun load(ctx: Context): List<Track> {
         val out = mutableListOf<Track>()
         val cols = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.TITLE,
-            if (android.os.Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA)
+            MediaStore.Audio.Media.RELATIVE_PATH)
         runCatching {
             ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols, null, null, MediaStore.Audio.Media.DISPLAY_NAME)?.use { c ->
                 while (c.moveToNext()) {
@@ -59,16 +59,26 @@ object QuranPlayer {
 
     fun play(ctx: Context, i: Int = maxOf(index, 0)) {
         if (tracks.isEmpty()) load(ctx)
-        val t = tracks.getOrNull(i) ?: return
+        // A file deleted since the list was read can't be opened (that used to close Nova): go on to the next one.
+        firstThatOpens(i, tracks.size) { open(ctx, it) }
+    }
+
+    /** The first track from [from] on that [open]s, or null when none does. */
+    internal fun firstThatOpens(from: Int, size: Int, open: (Int) -> Boolean): Int? = (from until size).firstOrNull(open)
+
+    private fun open(ctx: Context, i: Int): Boolean {
+        val t = tracks.getOrNull(i) ?: return false
         stop(keepIndex = true)
         index = i
-        player = MediaPlayer().apply {
+        val p = MediaPlayer()
+        player = p
+        return runCatching { p.apply {
             setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             setDataSource(ctx.applicationContext, t.uri)
             setOnCompletionListener { if (index + 1 < tracks.size) play(ctx, index + 1) else { this@QuranPlayer.playing = false } }
             setOnPreparedListener { start(); this@QuranPlayer.playing = true }
             prepareAsync()
-        }
+        } }.onFailure { stop(keepIndex = true) }.isSuccess
     }
 
     fun toggle(ctx: Context) {
@@ -106,9 +116,7 @@ object QuranPlayer {
         val a = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter ?: return false
         // Without BLUETOOTH_CONNECT (Android 12+) enable() throws, which used to end here as false anyway.
         a.isEnabled || (
-            (Build.VERSION.SDK_INT < 31 ||
-                ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) &&
-                a.enable()
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED && a.enable()
             )
     }.getOrDefault(false)
 

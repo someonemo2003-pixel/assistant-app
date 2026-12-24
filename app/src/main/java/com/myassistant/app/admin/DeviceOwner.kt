@@ -13,7 +13,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
-import android.os.Build
 import android.widget.Toast
 import androidx.core.content.ContextCompat
 
@@ -281,7 +280,7 @@ object DeviceOwner {
         // The clock can't be moved while the strict mode runs (moving it would end the lock early).
         runCatching {
             if (com.myassistant.app.focus.StrictMode.active(ctx)) {
-                if (android.os.Build.VERSION.SDK_INT >= 30) d.setAutoTimeEnabled(a, true)
+                d.setAutoTimeEnabled(a, true)
                 d.addUserRestriction(a, "no_config_date_time")
             } else d.clearUserRestriction(a, "no_config_date_time")
         }
@@ -368,7 +367,6 @@ object DeviceOwner {
 
     private const val ACTION_REMOVED = "com.myassistant.app.APP_REMOVED"
 
-    /** Checks every blocked package and removes any that is installed. */
     /**
      * Every web link opens in Edge Canary, and the default browser can't be changed (device owner: a "persistent
      * preferred activity" for http/https, plus the no-default-apps restriction on Android 14+).
@@ -400,6 +398,7 @@ object DeviceOwner {
     private val UNBLOCKED = setOf("com.amazon.mShop.android.shopping")
     private val UNBLOCKED_LOWER = UNBLOCKED.map { it.lowercase() }.toSet()
 
+    /** Checks every blocked package and removes any that is installed. */
     fun enforce(ctx: Context) {
         // Undo a block that caught Edge Canary by mistake, and show it again if it was hidden.
         blocked(ctx).filter { p -> p.pkg != null && (p.pkg in NEVER_BLOCK || p.pkg == ctx.packageName) }.takeIf { it.isNotEmpty() }?.let { bad -> save(ctx, blocked(ctx) - bad.toSet()) }
@@ -419,7 +418,7 @@ object DeviceOwner {
         // is installed it can't be uninstalled, so this can't be used to get the other browsers back.
         val canaryIn = installed(ctx, "com.microsoft.emmx.canary")
         if (canaryIn) runCatching { dpm(ctx).setUninstallBlocked(admin(ctx), "com.microsoft.emmx.canary", true) }
-        if (browsersOnly(ctx) && canaryIn) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
+        if (canaryIn) (forbiddenBrowsers(ctx) + KNOWN_BROWSERS.filter { installed(ctx, it) && isForbiddenBrowser(ctx, it) }).distinct()
             .forEach { runCatching { dpm(ctx).setApplicationHidden(admin(ctx), it, true) } } // hidden, not deleted: their data stays
         runCatching { lockProfiles(ctx) }.reportTo(ctx, "قفل البروفايلات فشل")
     }
@@ -431,10 +430,6 @@ object DeviceOwner {
     private val ALLOWED_BROWSERS = setOf("com.microsoft.emmx.canary", "com.google.android.googlequicksearchbox")
 
     private val BROWSER_NAMES = AppLists.BROWSER_NAMES
-
-    /** Always on: other browsers are never allowed. */
-    @Suppress("UNUSED_PARAMETER")
-    fun browsersOnly(ctx: Context) = true
 
     /** Apps that can open any web link = browsers. */
     fun browserPackages(ctx: Context): Set<String> = runCatching {
@@ -455,9 +450,8 @@ object DeviceOwner {
     /** Names that also match store titles that only start with them ("Firefox Fast & Private Browser"). */
     fun isPrefixName(name: String) = BROWSER_NAMES.any { it.equals(name, true) }
 
-    /** What the store guard looks for: the block list + other browsers when that rule is on. */
-    fun storeBlocked(ctx: Context): List<BlockedApp> =
-        activeBlocked(ctx) + if (browsersOnly(ctx)) BROWSER_NAMES.map { BlockedApp(it, null) } else emptyList()
+    /** What the store guard looks for: the block list + other browsers (never allowed). */
+    fun storeBlocked(ctx: Context): List<BlockedApp> = activeBlocked(ctx) + BROWSER_NAMES.map { BlockedApp(it, null) }
 
     private val lastHandled = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
@@ -479,7 +473,7 @@ object DeviceOwner {
         if (prev != null && now - prev < 5_000) return
         // A browser we manage just got installed: give it the website rules right away.
         if (BrowserPolicy.BROWSERS.any { it.first == pkg }) runCatching { BrowserPolicy.apply(ctx) }
-        if (browsersOnly(ctx) && isForbiddenBrowser(ctx, pkg)) {
+        if (isForbiddenBrowser(ctx, pkg)) {
             remove(ctx, pkg)
             ContextCompat.getMainExecutor(ctx).execute {
                 Toast.makeText(ctx, "المتصفح الوحيد المسموح هو Edge Canary — اتشال", Toast.LENGTH_LONG).show()
@@ -563,7 +557,6 @@ object DeviceOwner {
         d.setUninstallBlocked(a, ctx.packageName, true)
         val requested = ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
         for (p in requested) {
-            if (p == "android.permission.ACCESS_BACKGROUND_LOCATION" && Build.VERSION.SDK_INT < 29) continue
             runCatching { d.setPermissionGrantState(a, ctx.packageName, p, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) }
         }
     }

@@ -2,6 +2,7 @@ package com.myassistant.app.control
 
 import android.content.Context
 import androidx.core.content.edit
+import com.myassistant.app.core.Notices
 import com.myassistant.app.tools.Schema
 import com.myassistant.app.tools.Tool
 import com.myassistant.app.tools.ToolContext
@@ -135,8 +136,8 @@ object AutoReply {
         return null
     }
 
-    /** Sends through the notification's Reply box. Returns a result line. */
     /**
+     * Sends through the notification's Reply box. Returns a result line.
      * [inApp]: when the notification is gone, a way to send inside WhatsApp itself (opens the chat and presses
      * Send). Only used when the phone is unlocked; if the user is using the phone it waits for a pause in their
      * typing, then puts them back where they were.
@@ -271,16 +272,7 @@ object AutoReply {
     /** Shows "sending to X… [إلغاء]" for [seconds]; false if the user cancelled. */
     private fun waitForCancel(ctx: Context, conversation: String, msg: String, seconds: Int): Boolean {
         val id = 7000 + ((conversation.hashCode() xor System.nanoTime().toInt()) and 0xffff)
-        val canNotify = android.os.Build.VERSION.SDK_INT < 33 ||
-            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) ==
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (!canNotify) return true
-        val nm = ctx.getSystemService(android.app.NotificationManager::class.java)
-        if (nm.getNotificationChannel(CANCEL_CHANNEL) == null) {
-            nm.createNotificationChannel(
-                android.app.NotificationChannel(CANCEL_CHANNEL, "الرد التلقائي قبل ما يتبعت", android.app.NotificationManager.IMPORTANCE_HIGH),
-            )
-        }
+        if (!Notices.ready(ctx, CANCEL_CHANNEL, "الرد التلقائي قبل ما يتبعت", high = true)) return true
         val cancelIntent = android.app.PendingIntent.getBroadcast(
             ctx, id, android.content.Intent(ACTION_CANCEL).setPackage(ctx.packageName).putExtra("id", id),
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
@@ -294,10 +286,10 @@ object AutoReply {
             .setOngoing(true)
             .setTimeoutAfter(seconds * 1000L + 2000)
             .build()
-        runCatching { androidx.core.app.NotificationManagerCompat.from(ctx).notify(id, n) }
+        Notices.post(ctx, id, n)
         val until = System.currentTimeMillis() + seconds * 1000L
         while (System.currentTimeMillis() < until && id !in cancelled) Thread.sleep(250)
-        runCatching { nm.cancel(id) }
+        runCatching { androidx.core.app.NotificationManagerCompat.from(ctx).cancel(id) }
         return !cancelled.remove(id)
     }
 

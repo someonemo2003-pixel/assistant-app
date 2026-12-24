@@ -8,7 +8,6 @@ import android.content.Intent
 import android.location.Geocoder
 import android.location.LocationManager
 import android.net.Uri
-import android.os.Build
 import android.provider.CalendarContract
 import android.provider.Settings
 import androidx.core.net.toUri
@@ -137,8 +136,8 @@ class OpenSettingsTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         val page = args.str("page").lowercase()
         val action = when (page) {
-            "wifi" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_WIFI else Settings.ACTION_WIFI_SETTINGS
-            "internet", "mobile_data" -> if (Build.VERSION.SDK_INT >= 29) Settings.Panel.ACTION_INTERNET_CONNECTIVITY else Settings.ACTION_DATA_ROAMING_SETTINGS
+            "wifi" -> Settings.Panel.ACTION_WIFI
+            "internet", "mobile_data" -> Settings.Panel.ACTION_INTERNET_CONNECTIVITY
             "bluetooth" -> Settings.ACTION_BLUETOOTH_SETTINGS
             "location" -> Settings.ACTION_LOCATION_SOURCE_SETTINGS
             "display" -> Settings.ACTION_DISPLAY_SETTINGS

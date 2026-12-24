@@ -1,16 +1,12 @@
 package com.myassistant.app.modules
 
 import androidx.core.content.edit
+import com.myassistant.app.core.Notices
 import com.myassistant.app.update.reportTo
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.myassistant.app.ai.ProviderRouter
 import com.myassistant.app.core.ChatMessage
@@ -75,7 +71,6 @@ class ModuleHost(
     data class Info(val manifest: ModuleManifest, val enabled: Boolean, val error: String?)
 
     private val loaded = ConcurrentHashMap<String, Loaded>()
-    private val errors = ConcurrentHashMap<String, String>()
     private val _list = MutableStateFlow<List<Info>>(emptyList())
     /** Installed modules, for the /modules screen. */
     val list: StateFlow<List<Info>> = _list.asStateFlow()
@@ -88,14 +83,15 @@ class ModuleHost(
     fun setEnabled(id: String, on: Boolean) {
         if (id in REQUIRED && !on) return
         prefs.edit { putBoolean("on_$id", on) }
-        reload()
+        _list.value = _list.value.map { if (it.manifest.id == id) it.copy(enabled = on) else it }
+        jobs.launch { reload() } // reads and compiles every module: not on the screen's thread
     }
 
     /** Reads every installed module from disk and (re)registers the enabled ones' tools. */
     @Synchronized
     fun reload() {
         val previous = loaded.mapValues { it.value.manifest.version }
-        loaded.clear(); errors.clear()
+        val next = HashMap<String, Loaded>()
         val infos = mutableListOf<Info>()
         dir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.forEach { d ->
             val cur = File(d, "current")
@@ -106,14 +102,17 @@ class ModuleHost(
                 runCatching {
                     val l = Loaded(m, File(cur, "main.js").readText())
                     l.script(bridge) // compile now so a broken module is reported, not used
-                    loaded[m.id] = l
+                    next[m.id] = l
                 }.onFailure {
-                    val why = it.message ?: "خطأ"; err = why; errors[m.id] = why
+                    err = it.message ?: "خطأ"
                     com.myassistant.app.update.Reporter.report(context, "قطعة ${m.id} ${m.version} مش شغالة", it)
                 }
             }
             infos += Info(m, on, err)
         }
+        // Swapped in one step per module, so a call or event that comes meanwhile still finds its module.
+        loaded.keys.retainAll(next.keys)
+        loaded.putAll(next)
         _list.value = infos
         val core = tools.base.map { it.name }.toSet()
         tools.setExtra(
@@ -542,13 +541,7 @@ class ModuleHost(
      * running the module's act_<fn> with {value}; tag → one notification per tag (a new one replaces the old).
      */
     private fun notify(m: ModuleManifest, title: String, text: String, opts: JSONObject? = null) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = context.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "القطع", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(context, CHANNEL, "القطع")) return
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title.ifBlank { m.name }.take(80))
@@ -573,7 +566,7 @@ class ModuleHost(
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
             n.addAction(0, act.optString("label").take(30), pi)
         }
-        runCatching { NotificationManagerCompat.from(context).notify(nid, n.build()) }
+        Notices.post(context, nid, n.build())
     }
 
     companion object {

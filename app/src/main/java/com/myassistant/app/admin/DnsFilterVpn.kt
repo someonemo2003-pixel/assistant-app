@@ -4,7 +4,6 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.content.edit
 import java.io.FileInputStream
@@ -12,6 +11,7 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -36,7 +36,7 @@ class DnsFilterVpn : VpnService() {
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("dns_vpn", Context.MODE_PRIVATE)
 
         /** True when the phone-wide family DNS (Private DNS) is set: then this VPN must NOT run (with both, every lookup failed). */
-        fun phoneWideDnsOn(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 29 && runCatching {
+        fun phoneWideDnsOn(ctx: Context): Boolean = runCatching {
             val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
             val a = DeviceOwner.admin(ctx)
             dpm.getGlobalPrivateDnsMode(a) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME && dpm.getGlobalPrivateDnsHost(a) == ProtectionLock.DNS_HOST
@@ -75,8 +75,7 @@ class DnsFilterVpn : VpnService() {
     }
 
     private var tun: ParcelFileDescriptor? = null
-    private var reader: Thread? = null
-    private val pool = Executors.newFixedThreadPool(6)
+    private val workers = Workers(6)
     private val writeLock = Any()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -92,7 +91,7 @@ class DnsFilterVpn : VpnService() {
             .addRoute(DNS, 32) // only DNS comes in here; every other packet goes the normal way
             .setBlocking(true)
         runCatching { b.addDisallowedApplication(packageName) } // Nova's own lookups go straight out
-        if (android.os.Build.VERSION.SDK_INT >= 29) b.setMetered(false)
+        b.setMetered(false)
         val t = runCatching { b.establish() }.getOrNull() ?: run { problem("establish failed"); stopSelf(); return }
         tun = t
         running = true
@@ -101,7 +100,8 @@ class DnsFilterVpn : VpnService() {
         val fd = t.fileDescriptor
         val input = FileInputStream(fd)
         val output = FileOutputStream(fd)
-        reader = Thread {
+        val pool = workers.open()
+        Thread {
             val buf = ByteArray(32767)
             while (running) {
                 val n = try { input.read(buf) } catch (e: Exception) { if (running) problem("read: ${e.message}"); break }
@@ -190,12 +190,30 @@ class DnsFilterVpn : VpnService() {
         running = false
         runCatching { tun?.close() }
         tun = null
-        runCatching { pool.shutdownNow() }
+        workers.close()
         stopSelf()
     }
 
     override fun onRevoke() { stopAll(); super.onRevoke() }
     override fun onDestroy() { stopAll(); super.onDestroy() }
+}
+
+/**
+ * The filter's threads. Android keeps the same service object between a stop and the next start while it's the
+ * always-on VPN, so each start needs new threads: the old ones were gone for good, and no question got an answer.
+ */
+internal class Workers(private val size: Int) {
+    private var pool: ExecutorService? = null
+
+    @Synchronized fun open(): ExecutorService {
+        close()
+        return Executors.newFixedThreadPool(size).also { pool = it }
+    }
+
+    @Synchronized fun close() {
+        pool?.shutdownNow()
+        pool = null
+    }
 }
 
 /** Puts the DNS filter back once its rest is over and the internet is back (it never stays off). */

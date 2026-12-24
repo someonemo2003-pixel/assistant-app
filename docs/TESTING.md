@@ -3,6 +3,21 @@
 Results of checks actually run. Each entry says where, on which commit, and the exact commands. Add new entries at
 the top; keep old ones as history.
 
+## 2026-12-24: cleanup branch `claude/nova-cleanup` against v7.7.48 (`3fc4e41`)
+
+**Environment**: the owner's PC, Windows 11, JDK 21.0.13, Gradle 9.9.4 (CI uses 9.9.3), TDLib unpacked into `app/tdlib`, no
+signing key. No emulator or phone.
+
+**Command**: `gradle clean :app:testDebugUnitTest :app:assembleRelease :app:lintDebug --no-build-cache --rerun-tasks`
+
+| Check | v7.7.48 | Cleanup branch |
+|---|---|---|
+| Unit tests | 240 run, 0 failed, 2 skipped | 255 run, 0 failed, 2 skipped |
+| Lint (debug) | 0 errors, 100 warnings, 4 hints | 0 errors, 35 warnings |
+| Release APK, unsigned | 22,819,872 bytes | 22,819,728 bytes |
+
+The two skipped tests are `GemmaModelTest`: they need `GEMMA_TEST_DIR`, which only CI prepares.
+
 ## 2026-12-19: Phase 2 baseline (main) and Phase 3 validation (PR #31)
 
 **Environment**: Claude cloud container, Linux x86_64, OpenJDK 21.0.13.1, Gradle 9.9.3 (same as CI), AGP 9.5.3,

@@ -86,7 +86,6 @@ fun BrowserScreen(vm: AppViewModel) {
                             when {
                                 !installed -> "مش متثبّت، القواعد هتتحط أول ما يتثبّت"
                                 applied -> "القواعد شغالة"
-                                sites.isEmpty() && !BrowserPolicy.noIncognito(ctx) -> "مفيش قواعد لسه"
                                 else -> "القواعد لسه ما اتحطتش"
                             },
                             style = Lunar.type.label, color = Lunar.colors.textMuted,
@@ -104,7 +103,7 @@ fun BrowserScreen(vm: AppViewModel) {
                     listOf(
                         Triple("ad_block", "مانع الإعلانات", "يمنع الإعلانات في كل البرامج والمتصفحات عن طريق AdGuard DNS" +
                             BrowserPolicy.adBlockStatus(ctx).let { if (it.isNotBlank() && BrowserPolicy.adBlock(ctx)) " · $it" else "" }) to BrowserPolicy.adBlock(ctx),
-                        Triple("no_incognito", "اقفل التصفح المتخفي", "علشان المواقع المحظورة متتفتحش من Incognito أو InPrivate") to BrowserPolicy.noIncognito(ctx),
+                        Triple("no_incognito", "اقفل التصفح المتخفي", "علشان المواقع المحظورة متتفتحش من Incognito أو InPrivate") to true,
                         Triple("safe_search", "البحث الآمن في جوجل", "يخفي النتايج الخادشة من البحث") to BrowserPolicy.safeSearch(ctx),
                         Triple("yt_restrict", "يوتيوب الوضع المقيّد", "يخفي الفيديوهات غير المناسبة على يوتيوب من المتصفح") to BrowserPolicy.youtubeRestricted(ctx),
                     ).forEach { (info, on) ->

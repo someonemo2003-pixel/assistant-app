@@ -69,7 +69,7 @@ object TdCrypto {
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
             .setRandomizedEncryptionRequired(true)
-            .apply { if (strongBox && android.os.Build.VERSION.SDK_INT >= 28) setIsStrongBoxBacked(true) }
+            .apply { if (strongBox) setIsStrongBoxBacked(true) }
             .build()
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
         return runCatching { gen.init(spec(true)); gen.generateKey() }

@@ -1,6 +1,7 @@
 package com.myassistant.app.focus
 
 import androidx.core.content.edit
+import com.myassistant.app.core.wakeAt
 import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -8,7 +9,6 @@ import android.app.ActivityManager
 import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
 import android.telecom.TelecomManager
@@ -151,8 +151,7 @@ object StrictMode {
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
         if (b == null) { am.cancel(pi); return }
         runCatching {
-            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, b.first, pi)
-            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, b.first, pi)
+            am.wakeAt(b.first, pi)
         }
     }
 
@@ -329,12 +328,10 @@ class StrictLockActivity : ComponentActivity() {
             val dpm = getSystemService(DevicePolicyManager::class.java)
             val admin = DeviceOwner.admin(this)
             dpm.setLockTaskPackages(admin, StrictMode.allowed(this).toTypedArray())
-            if (Build.VERSION.SDK_INT >= 28) {
-                // KEYGUARD: without it, lock task turns the PIN screen off. No NOTIFICATIONS: Android only takes it together
-                // with HOME and otherwise throws, which would drop every flag here.
-                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
-                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD)
-            }
+            // KEYGUARD: without it, lock task turns the PIN screen off. No NOTIFICATIONS: Android only takes it together
+            // with HOME and otherwise throws, which would drop every flag here.
+            dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
+                DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD)
             startLockTask()
         }
     }

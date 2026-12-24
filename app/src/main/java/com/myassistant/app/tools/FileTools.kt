@@ -1,7 +1,6 @@
 package com.myassistant.app.tools
 
 import android.content.Intent
-import android.os.Build
 import android.os.Environment
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
@@ -15,8 +14,7 @@ import java.util.Locale
 
 private val ROOT: File get() = Environment.getExternalStorageDirectory()
 
-private fun canReadFiles(): Boolean =
-    if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager() else true
+private fun canReadFiles(): Boolean = Environment.isExternalStorageManager()
 
 private const val NO_FILES = "File access is OFF. Tell the user: → الصلاحيات → الوصول لكل الملفات."
 

@@ -35,9 +35,6 @@ object BrowserPolicy {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("browser_policy", Context.MODE_PRIVATE)
 
     fun sites(ctx: Context): List<String> = prefs(ctx).getStringSet("sites", emptySet()).orEmpty().sorted()
-    /** Always on now (the user asked for it for good): no InPrivate / incognito, no extra profiles or guest mode. */
-    @Suppress("UNUSED_PARAMETER")
-    fun noIncognito(ctx: Context) = true
     fun safeSearch(ctx: Context) = prefs(ctx).getBoolean("safe_search", false)
     fun youtubeRestricted(ctx: Context) = prefs(ctx).getBoolean("yt_restrict", false)
     fun adBlock(ctx: Context) = prefs(ctx).getBoolean("ad_block", false)
@@ -46,12 +43,11 @@ object BrowserPolicy {
     /** Ad blocker for the whole phone: the device's Private DNS set to AdGuard's public ad-blocking DNS. */
     const val AD_DNS = "dns.adguard-dns.com"
 
-    /** Applies the phone-wide ad blocker (Android 10+, device owner). Runs off the main thread; result saved for the UI. */
+    /** Applies the phone-wide ad blocker (device owner). Runs off the main thread; result saved for the UI. */
     fun applyAdBlock(ctx: Context) {
         val app = ctx.applicationContext
         com.myassistant.app.core.Background.run(app, "مانع الإعلانات") {
             val msg = when {
-                android.os.Build.VERSION.SDK_INT < 29 -> "محتاج أندرويد 10 أو أحدث"
                 !DeviceOwner.isOwner(app) -> "التحكم الكامل مش شغال"
                 else -> runCatching {
                     val dpm = app.getSystemService(android.app.admin.DevicePolicyManager::class.java)
@@ -135,16 +131,15 @@ object BrowserPolicy {
                 }
             }
             if (list.isNotEmpty()) putList("URLBlocklist", list)
-            if (noIncognito(ctx)) {
-                putInt("IncognitoModeAvailability", 1)
-                putBool("BrowserGuestModeEnabled", false)
-                putBool("BrowserAddProfileEnabled", false)
-                if (pkg.startsWith("com.microsoft.")) {
-                    putInt("InPrivateModeAvailability", 1)
-                    // Edge for phones reads these app-config keys too.
-                    b.putString("com.microsoft.intune.mam.managedbrowser.disableInPrivateBrowsing", "true")
-                    b.putString("com.microsoft.intune.mam.managedbrowser.disableShareUsageData", "true")
-                }
+            // Always (the user asked for it for good): no InPrivate / incognito, no extra profiles or guest mode.
+            putInt("IncognitoModeAvailability", 1)
+            putBool("BrowserGuestModeEnabled", false)
+            putBool("BrowserAddProfileEnabled", false)
+            if (pkg.startsWith("com.microsoft.")) {
+                putInt("InPrivateModeAvailability", 1)
+                // Edge for phones reads these app-config keys too.
+                b.putString("com.microsoft.intune.mam.managedbrowser.disableInPrivateBrowsing", "true")
+                b.putString("com.microsoft.intune.mam.managedbrowser.disableShareUsageData", "true")
             }
             // The browser must ask the phone's (filtered) DNS, not its own "secure DNS" server.
             if (ProtectionLock.isOn(ctx)) b.putString("DnsOverHttpsMode", "off")

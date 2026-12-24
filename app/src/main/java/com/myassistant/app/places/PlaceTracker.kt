@@ -2,28 +2,19 @@ package com.myassistant.app.places
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Notification
-import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.Service
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.pm.ServiceInfo
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.location.Geocoder
 import android.location.Location
-import android.location.LocationListener
 import android.location.LocationManager
-import android.os.Build
-import android.os.IBinder
-import android.os.Looper
-import androidx.core.app.NotificationCompat
-import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import com.myassistant.app.core.wakeAt
 import com.myassistant.app.reminders.ReminderStore
 import com.myassistant.app.reminders.SavedPlace
 import java.text.SimpleDateFormat
@@ -232,7 +223,6 @@ object PlaceTracker {
     @SuppressLint("MissingPermission")
     fun start(ctx: Context) {
         val app = ctx.applicationContext
-        runCatching { app.stopService(Intent(app, PlaceService::class.java)) } // the old always-on service, if still running
         runCatching {
             val nm = app.getSystemService(NotificationManager::class.java)
             nm.deleteNotificationChannel("nova_bg"); nm.deleteNotificationChannel("nova_bg_hidden")
@@ -251,11 +241,11 @@ object PlaceTracker {
         }
         if (!canTrack(ctx)) return
         val lm = app.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) android.app.PendingIntent.FLAG_MUTABLE else 0)
+        val flags = android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_MUTABLE
         val fixes = android.app.PendingIntent.getBroadcast(app, 6163, Intent(app, PlaceFixReceiver::class.java).setAction(PlaceFixReceiver.FIX), flags)
         runCatching { lm.removeUpdates(fixes) }
-        val every = PlaceService.intervalNow()
-        val main = if (Build.VERSION.SDK_INT >= 31 && runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false))
+        val every = PlaceRate.intervalNow()
+        val main = if (runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false))
             LocationManager.FUSED_PROVIDER else LocationManager.NETWORK_PROVIDER
         runCatching { lm.requestLocationUpdates(main, every, 0f, fixes) }
         if (every <= 5 * 60_000L) runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 60_000L, 0f, fixes) }
@@ -265,9 +255,8 @@ object PlaceTracker {
                 app, 6162, Intent(app, PlaceFixReceiver::class.java).setAction(PlaceFixReceiver.RATE),
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            val at = System.currentTimeMillis() + PlaceService.msToNextPeriod() + 5_000L
-            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+            val at = System.currentTimeMillis() + PlaceRate.msToNextPeriod() + 5_000L
+            am.wakeAt(at, pi)
         }
     }
 }
@@ -292,123 +281,29 @@ class PlaceFixReceiver : android.content.BroadcastReceiver() {
     }
 }
 
-/** Runs all day, balanced power (Wi-Fi/cell, GPS only when needed): every hour at night, 30 min in the early morning, 5 min the rest of the day. */
-class PlaceService : Service(), LocationListener {
-    override fun onBind(intent: Intent?): IBinder? = null
-    private var started = false
+/** How often places are checked: every hour at night, 30 minutes in the early morning, 5 minutes the rest of the day. */
+object PlaceRate {
+    /** 12 AM–7 AM: every hour · 7–10 AM: every 30 min · 10 AM–12 AM: every 5 min. */
+    fun intervalAt(hour: Int): Long = when (hour) {
+        in 0 until 7 -> 60 * 60_000L
+        in 7 until 10 -> 30 * 60_000L
+        else -> 5 * 60_000L
+    }
 
-    private val handler by lazy { android.os.Handler(Looper.getMainLooper()) }
-    private val reschedule = Runnable { requestUpdates() }
-    private var currentEvery = 0L
-    private var unlockWatcher: android.content.BroadcastReceiver? = null
+    fun intervalNow(): Long = intervalAt(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION else 0
-        runCatching { ServiceCompat.startForeground(this, NOTE_ID, note(), type) }.onFailure { stopSelf(); return START_NOT_STICKY }
-        if (intent?.action == ACTION_RATE) { started = true; requestUpdates(); return START_STICKY }
-        if (started) return START_STICKY
-        started = true
-        requestUpdates()
-        unlockWatcher = object : android.content.BroadcastReceiver() {
-            override fun onReceive(c: Context, i: Intent) {
-                com.myassistant.app.core.Background.run(applicationContext, "فتح القفل") {
-                    runCatching { com.myassistant.app.prayer.Prayers.onUserPresent(applicationContext) }
-                    runCatching { com.myassistant.app.reading.Reading.onUnlock(applicationContext) }
-                }
+    /** Milliseconds until the next change of rate (7 AM, 10 AM or midnight). */
+    fun msToNextPeriod(): Long {
+        val now = java.util.Calendar.getInstance()
+        val h = now.get(java.util.Calendar.HOUR_OF_DAY)
+        val next = (now.clone() as java.util.Calendar).apply {
+            set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+            when {
+                h < 7 -> set(java.util.Calendar.HOUR_OF_DAY, 7)
+                h < 10 -> set(java.util.Calendar.HOUR_OF_DAY, 10)
+                else -> { set(java.util.Calendar.HOUR_OF_DAY, 0); add(java.util.Calendar.DAY_OF_MONTH, 1) }
             }
         }
-        runCatching { ContextCompat.registerReceiver(this, unlockWatcher, android.content.IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED) }
-        return START_STICKY
-    }
-
-    /** (Re)asks for fixes at the rate for this time of day, and again when the next period starts. */
-    @SuppressLint("MissingPermission")
-    private fun requestUpdates() {
-        val lm = getSystemService(Context.LOCATION_SERVICE) as LocationManager
-        runCatching { lm.removeUpdates(this) }
-        val every = intervalNow()
-        currentEvery = every
-        val main = if (Build.VERSION.SDK_INT >= 31 && runCatching { lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) }.getOrDefault(false))
-            LocationManager.FUSED_PROVIDER else LocationManager.NETWORK_PROVIDER
-        runCatching { lm.requestLocationUpdates(main, every, 0f, this, Looper.getMainLooper()) }
-        // Free fixes other apps already asked for — only in the daytime period, so nights stay quiet.
-        if (every <= 5 * 60_000L) runCatching { lm.requestLocationUpdates(LocationManager.PASSIVE_PROVIDER, 60_000L, 0f, this, Looper.getMainLooper()) }
-        // Switch rate at 7 AM / 10 AM / midnight. An alarm wakes us even in deep sleep (the handler is a backup).
-        handler.removeCallbacks(reschedule)
-        handler.postDelayed(reschedule, msToNextPeriod() + 5_000L)
-        runCatching {
-            val am = getSystemService(android.app.AlarmManager::class.java)
-            val pi = android.app.PendingIntent.getForegroundService(
-                this, 6162, Intent(this, PlaceService::class.java).setAction(ACTION_RATE),
-                android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            val at = System.currentTimeMillis() + msToNextPeriod() + 5_000L
-            if (Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
-        }
-    }
-
-    override fun onLocationChanged(loc: Location) {
-        if (intervalNow() != currentEvery) handler.post { requestUpdates() } // the rate period changed while asleep
-        val acc = if (loc.hasAccuracy()) loc.accuracy else 100f
-        com.myassistant.app.core.Background.run(applicationContext, "المكان ما اتسجلش") { PlaceTracker.onFix(applicationContext, loc.latitude, loc.longitude, acc, loc.time.takeIf { it > 0 } ?: System.currentTimeMillis()) }
-    }
-
-    override fun onDestroy() {
-        unlockWatcher?.let { runCatching { unregisterReceiver(it) } }
-        handler.removeCallbacks(reschedule)
-        runCatching { (getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeUpdates(this) }
-        super.onDestroy()
-    }
-
-    private fun note(): Notification {
-        val nm = getSystemService(NotificationManager::class.java)
-        // The owner didn't want to see it at all (17 Dec 2026, 7.7.23): a channel that is off from the start, so the
-        // always-running notification isn't shown anywhere (the service keeps running; Android 13+ lists it only in
-        // its "active apps" panel). The old, visible channel goes.
-        runCatching { nm.deleteNotificationChannel("nova_bg") }
-        if (nm.getNotificationChannel(CHANNEL) == null)
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Nova (مخفي)", NotificationManager.IMPORTANCE_NONE).apply {
-                setShowBadge(false); lockscreenVisibility = Notification.VISIBILITY_SECRET
-            })
-        return NotificationCompat.Builder(this, CHANNEL)
-            .setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("Nova")
-            .setPriority(NotificationCompat.PRIORITY_MIN)
-            .setVisibility(NotificationCompat.VISIBILITY_SECRET)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_DEFERRED)
-            .setOngoing(true)
-            .setSilent(true)
-            .build()
-    }
-
-    companion object {
-        private const val CHANNEL = "nova_bg_hidden"
-        private const val NOTE_ID = 6161
-        private const val ACTION_RATE = "rate"
-
-        /** 12 AM–7 AM: every hour · 7–10 AM: every 30 min · 10 AM–12 AM: every 5 min. */
-        fun intervalAt(hour: Int): Long = when (hour) {
-            in 0 until 7 -> 60 * 60_000L
-            in 7 until 10 -> 30 * 60_000L
-            else -> 5 * 60_000L
-        }
-
-        fun intervalNow(): Long = intervalAt(java.util.Calendar.getInstance().get(java.util.Calendar.HOUR_OF_DAY))
-
-        /** Milliseconds until the next change of rate (7 AM, 10 AM or midnight). */
-        fun msToNextPeriod(): Long {
-            val now = java.util.Calendar.getInstance()
-            val h = now.get(java.util.Calendar.HOUR_OF_DAY)
-            val next = (now.clone() as java.util.Calendar).apply {
-                set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
-                when {
-                    h < 7 -> set(java.util.Calendar.HOUR_OF_DAY, 7)
-                    h < 10 -> set(java.util.Calendar.HOUR_OF_DAY, 10)
-                    else -> { set(java.util.Calendar.HOUR_OF_DAY, 0); add(java.util.Calendar.DAY_OF_MONTH, 1) }
-                }
-            }
-            return (next.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
-        }
+        return (next.timeInMillis - now.timeInMillis).coerceAtLeast(60_000L)
     }
 }
