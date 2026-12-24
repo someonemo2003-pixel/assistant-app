@@ -31,10 +31,17 @@ object NovaIcons {
 
     val Bell = icon("bell", false, "M5 16l1.5-3V9a5.5 5.5 0 0 1 11 0v4l1.5 3v1H5zM10 20q2 2 4 0")
     val Compass = icon("compass", false, "M12 2.5a9.5 9.5 0 1 0 0 19 9.5 9.5 0 1 0 0-19", "M16.5 7.5L13.6 13.6 7.5 16.5 10.4 10.4Z")
+    val Streaks = icon(
+        "streaks", false,
+        "M10 13a4.6 4.6 0 0 0 6.5 0l3.2-3.2a4.6 4.6 0 0 0-6.5-6.5l-2 2",
+        "M14 11a4.6 4.6 0 0 0-6.5 0l-3.2 3.2a4.6 4.6 0 0 0 6.5 6.5l2-2",
+    )
     val Journal = icon("journal", false, "M5 3.5H17a2 2 0 0 1 2 2v15H7a2 2 0 0 1-2-2zM5 18.5a2 2 0 0 1 2-2h12M9 3.5v8l2.5-2 2.5 2v-8")
     val Dawn = icon("dawn", false, "M2 15h20M6 15a6 6 0 0 1 12 0M6 18h12M10 21h4M12 3v2M4 6l1.5 1.5M20 6l-1.5 1.5")
     val Back = icon("back", true, "M19 12H5.5", "M11 6l-6 6 6 6")
     val Close = icon("close", false, "M6.5 6.5l11 11M17.5 6.5l-11 11")
+    val Minus = icon("minus", false, "M5 12h14")
+    val Calendar = icon("calendar", false, "M6 5h12q3 0 3 3v10q0 3-3 3H6q-3 0-3-3V8q0-3 3-3M8 3v4m8-4v4M3 10h18M7 15h3m3 0h3")
     val Add = icon("add", false, "M12 5v14M5 12h14")
     val Check = icon("check", false, "M5 12.5l4.5 4.5L19 7.5")
     val CheckCircle = icon("check_circle", false, "M12 3a9 9 0 1 0 0 18a9 9 0 1 0 0-18z", "M8 12.3l2.8 2.8L16 9.6")

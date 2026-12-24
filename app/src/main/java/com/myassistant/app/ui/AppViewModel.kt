@@ -77,7 +77,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var error by mutableStateOf<String?>(null)
     var confirmRequest by mutableStateOf<ConfirmRequest?>(null)
         private set
-    var screen by mutableStateOf(Screen.Chat)
+    private var shown by mutableStateOf(Screen.Chat)
+    var screen: Screen
+        get() = shown
+        set(value) {
+            if (value == Screen.Permissions && shown != Screen.Permissions) permissionsFrom = shown
+            shown = value
+        }
+
+    /** The page that opened the permissions, so going back returns to it with what was typed there. */
+    var permissionsFrom = Screen.Chat
+        private set
 
     /** Which setup panel the Settings screen shows: providers | gmail | backup. */
     var setupSection by mutableStateOf("providers")

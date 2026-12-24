@@ -55,7 +55,7 @@ fun PermissionsScreen(vm: AppViewModel) {
             LunarTopBar(
                 title = { Text("الصلاحيات", fontWeight = FontWeight.Bold) },
                 navigationIcon = {
-                    LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") }
+                    LunarIconButton(onClick = { vm.screen = vm.permissionsFrom }) { Icon(NovaIcons.Back, "رجوع") }
                 },
             )
         },
