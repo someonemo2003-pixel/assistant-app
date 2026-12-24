@@ -50,7 +50,7 @@ class PrayerLockActivity : ComponentActivity() {
         val minMs = intent.getIntExtra("min", 7) * 60_000L
         val maxMs = intent.getIntExtra("max", 20) * 60_000L
 
-        if (Build.VERSION.SDK_INT >= 27) { setShowWhenLocked(true); setTurnScreenOn(false) }
+        // No setShowWhenLocked: the phone's own PIN/password must always come first.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) { override fun handleOnBackPressed() = Unit })
         enterLockTask()
@@ -104,7 +104,9 @@ class PrayerLockActivity : ComponentActivity() {
             val admin = DeviceOwner.admin(this)
             dpm.setLockTaskPackages(admin, listOfNotNull(packageName, dialerPkg(), "com.android.server.telecom").toTypedArray())
             if (Build.VERSION.SDK_INT >= 28) {
-                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO)
+                // KEYGUARD: without it, lock task turns the phone's PIN screen off.
+                dpm.setLockTaskFeatures(admin, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS or
+                    DevicePolicyManager.LOCK_TASK_FEATURE_SYSTEM_INFO or DevicePolicyManager.LOCK_TASK_FEATURE_KEYGUARD)
             }
             startLockTask()
         }
@@ -127,6 +129,13 @@ class PrayerLockActivity : ComponentActivity() {
             if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
         }
         finishAndRemoveTask()
+    }
+
+    /** Started behind the PIN screen, lock task may have been refused: enter it once the phone is unlocked. */
+    override fun onResume() {
+        super.onResume()
+        if (!finished && ::prayer.isInitialized &&
+            getSystemService(ActivityManager::class.java).lockTaskModeState == ActivityManager.LOCK_TASK_MODE_NONE) enterLockTask()
     }
 
     /** Not device owner: if the user leaves, bring the lock back. */
