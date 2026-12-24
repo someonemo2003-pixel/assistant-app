@@ -50,6 +50,7 @@ class TeachShortcutTool(private val actions: Map<String, String>) : Tool {
 /** Lets the big brain look things up in past conversations stored on the phone. */
 class SearchChatsTool : Tool {
     override val name = "search_chats"
+    override val readOnly = true
     override val title = "بحث في الشاتات"
     override val description = "Search the user's past conversations (stored on the phone) for messages about a topic."
     override val parameters = Schema.obj(

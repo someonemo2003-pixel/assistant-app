@@ -80,6 +80,16 @@ signatures, command guard, report schedule, update download, typewriter and more
 on-device embedding code with reference data; it needs `GEMMA_TEST_DIR` (CI prepares it with
 `tools/ci/gemma_ref.py`) and is skipped without it.
 
+`BenchTest` (`app/src/test/.../bench`) is Nova's benchmark: Egyptian Arabic requests through the real agent, tool choice,
+router and memory, with a made-up model and tools, so it needs no internet, key or phone. Every case is a test, so a change
+that breaks one fails the pull request. The test output ends with the score. Add a case to `Fixes.kt` with each fix. It
+doesn't measure how good a real model's answers are. Android's SQLite is replaced there by stand-ins in
+`app/src/test/java/android` on top of `sqlite-jdbc`.
+
+```powershell
+gradle :app:testDebugUnitTest --tests "*Bench*"
+```
+
 There are no instrumented (on-device) tests and no UI screenshot tests in the repo.
 
 ## 5. Install and debug on a phone

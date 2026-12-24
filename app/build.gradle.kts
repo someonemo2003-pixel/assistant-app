@@ -76,6 +76,7 @@ android {
         }
     }
     testOptions {
+        unitTests.isReturnDefaultValues = true // the benchmark runs the real agent: Android's own calls do nothing there
         unitTests.all {
             // The module tests read these files: without this, a change in modules/ alone reuses the old test result.
             it.inputs.dir(rootProject.file("modules")).withPathSensitivity(PathSensitivity.RELATIVE)
@@ -122,6 +123,7 @@ dependencies {
     implementation("org.mozilla:rhino:1.7.15")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    testImplementation("org.xerial:sqlite-jdbc:3.41.2.2") // a real SQLite for the benchmark's chat and memory
     // Desktop ONNX Runtime so CI can check the on-device model code on a normal computer.
     testImplementation("com.microsoft.onnxruntime:onnxruntime:1.22.0")
 }

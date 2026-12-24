@@ -117,18 +117,24 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
 
     /**
      * Only the tools related to this request (plus a core set and any used earlier in the chat); null = send all
-     * (when the meaning model isn't ready). The model can always ask for more with find_tools.
+     * (the meaning model isn't ready and the words don't tell). The model can always ask for more with find_tools.
      */
     suspend fun pickTools(text: String, kind: Kind, all: List<Tool>, alwaysInclude: Set<String>): List<ToolSpec>? {
-        val m = meaning?.takeIf { it.isReady } ?: return null
         if (all.size <= MAX_TOOLS) return null
-        // During cold warm-up keep all capabilities available instead of embedding the corpus inline.
-        val candidates = all.map { it to (vectors.get(toolKey(it)) ?: return null) }
+        val m = meaning?.takeIf { it.isReady } ?: return pickByWords(text, kind, all, alwaysInclude)
+        // During cold warm-up go by the words instead of embedding the corpus inline.
+        val candidates = all.map { it to (vectors.get(toolKey(it)) ?: return pickByWords(text, kind, all, alwaysInclude)) }
         val q = m.embed(text, EmbedKind.QUERY) ?: return null
         val scored = candidates.map { (tool, v) -> tool to Vectors.dot(q, v) }
         val wanted = CORE + alwaysInclude + KIND_TOOLS[kind].orEmpty()
         val top = scored.sortedByDescending { it.second }.take(MAX_TOOLS).map { it.first.name }.toSet()
         return all.filter { it.name in top || it.name in wanted }.map { ToolSpec(it.name, it.description, it.parameters) }
+    }
+
+    private fun pickByWords(text: String, kind: Kind, all: List<Tool>, alwaysInclude: Set<String>): List<ToolSpec>? {
+        if (kind == Kind.WEB) return null
+        val wanted = (ToolTopics.pick(text, all) ?: return null) + CORE + alwaysInclude + KIND_TOOLS[kind].orEmpty()
+        return all.filter { it.name in wanted }.map { ToolSpec(it.name, it.description, it.parameters) }
     }
 
     companion object {
@@ -202,7 +208,7 @@ class Dispatcher(context: Context, private val meaning: MeaningModel?) {
         }
 
         const val MAX_TOOLS = 22
-        val CORE = setOf("remember", "search_memory", "search_chats", "web_search", "open_app", "change_setting", "app_settings", "make_file", "read_attachment", "tools_report", "tools_put_away")
+        val CORE = setOf("remember", "forget_memory", "search_memory", "search_chats", "web_search", "open_app", "change_setting", "app_settings", "make_file", "read_attachment", "tools_report", "tools_put_away")
         val KIND_TOOLS = mapOf(
             Kind.WEB to setOf("edge_open", "edge_read_page", "edge_click", "edge_fill", "edge_tabs", "edge_history", "edge_bookmarks"),
             Kind.PHONE to setOf("read_screen", "tap", "type_text", "do_steps", "press_button", "scroll"),

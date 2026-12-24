@@ -6,6 +6,7 @@ import com.myassistant.app.core.Role
 import com.myassistant.app.fast.FastBrain
 import com.myassistant.app.fast.InContext
 import com.myassistant.app.fast.TeachPhrase
+import com.myassistant.app.memory.CoreFacts
 import com.myassistant.app.memory.MemoryStore
 import com.myassistant.app.tools.Outcome
 import com.myassistant.app.tools.Tool
@@ -15,6 +16,9 @@ import com.myassistant.app.tools.ToolRegistry
 import com.myassistant.app.tools.has
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.text.SimpleDateFormat
@@ -198,7 +202,7 @@ class Agent(
         val understood = if (sheet.notes.isNotEmpty()) "\n- UNDERSTOOD FROM THE CHAT (use it; if it doesn't fit, ask): " + sheet.notes.joinToString(" ") else ""
         val system = trace.stage("systemPrompt") { systemPrompt(lastUser, history, trace, narrow != null) } + recap(history) + Smarts.guidance(lastUser) + routineLine + pastWay + understood +
             (if (moduleLines.isNotBlank()) "\nFROM YOUR MODULES:\n$moduleLines\n" else "") + when (mode) {
-            ChatMode.TALK -> "\n- MODE: the user chose \"just talk\". Only converse and answer; do not operate the phone, apps, the terminal or OpenCode. You may only remember or look up memories and past chats."
+            ChatMode.TALK -> "\n- MODE: the user chose \"just talk\". Only converse and answer; do not operate the phone, apps, the terminal or OpenCode. You may only remember, forget or look up memories and past chats."
             ChatMode.PHONE -> "\n- MODE: the user chose \"phone\": carry out the request on the phone with your tools (not OpenCode)."
             else -> ""
         } + (if (kind == Dispatcher.Kind.PHONE && narrow == null) withContext(Dispatchers.IO) {
@@ -220,7 +224,7 @@ class Agent(
         var specs = when (mode) {
             ChatMode.TALK -> tools.specs().filter { it.name in TALK_TOOLS }
             ChatMode.PHONE -> tools.specs().filter { !it.name.startsWith("opencode") }
-            else -> picked?.plus(FIND_TOOLS) ?: tools.specs()
+            else -> picked?.let { it + findToolsFor(it) } ?: tools.specs()
         }
 
         val actions = mutableListOf<Pair<com.myassistant.app.core.ToolCall, String>>()
@@ -323,7 +327,8 @@ class Agent(
 
             // Only what this request was offered may run: "just talk" has no terminal, and can't look for one either.
             val canFind = specs.any { it.name == FIND_TOOLS.name }
-            for (call in reply.toolCalls) {
+            val lookups = lookUpTogether(reply.toolCalls, specs.map { it.name }.toSet(), trace)
+            for ((i, call) in reply.toolCalls.withIndex()) {
                 if (call.name == FIND_TOOLS.name && canFind) {
                     val q = runCatching { JSONObject(call.argsJson).optString("need") }.getOrDefault("")
                     val found = trace.tool(call.name) {
@@ -346,7 +351,7 @@ class Agent(
                     AgentStatus.set(t.title + (what?.let { ": " + it.take(60) } ?: "") + "…")
                 }
                 val sendKey = if (tool?.isSend == true) Claims.sendKey(call.argsJson) else null
-                val result = trace.tool(call.name) {
+                val result = lookups?.get(i) ?: trace.tool(call.name) {
                     if (tool == null) {
                         if (tools[call.name] == null) "Unknown tool: ${call.name}"
                         else "Error: ${call.name} isn't available for this request." + if (canFind) " Ask for it with find_tools first." else ""
@@ -358,11 +363,7 @@ class Agent(
                         try {
                             val args = ToolArguments.parse(call.argsJson, tool.parameters, tool.name,
                                 strict = tool.requiresConfirmation || tool.isSend)
-                            val missing = tool.permissions.filterNot { toolContext.has(listOf(it)) }
-                            if (missing.isNotEmpty()) {
-                                "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). " +
-                                    "Tell the user to enable it: → الصلاحيات."
-                            } else {
+                            notGranted(tool) ?: run {
                                 // The "ask before sending" switch covers messages only, and not right after outside content;
                                 // deletes, locks and module actions marked confirm are always asked about (Tool.askFirst).
                                 val outside = tool.isSend && !settings.confirmSends.value && OutsideContent.justRead(history, builtIn)
@@ -429,6 +430,43 @@ class Agent(
         trace.end = "out_of_steps"
     }
 
+    /**
+     * "My day" asks for the calendar, the mail and the tasks in one step: they run at the same time instead of one after
+     * the other. Only when every call just looks something up ([Tool.readOnly]) and may run without a question; else null.
+     */
+    private suspend fun lookUpTogether(calls: List<com.myassistant.app.core.ToolCall>, offered: Set<String>, trace: TaskTrace): List<String>? {
+        if (calls.size < 2) return null
+        val found = calls.map { c -> tools[c.name]?.takeIf { it.readOnly && !it.requiresConfirmation && c.name in offered } ?: return null }
+        AgentStatus.set(found.map { it.title }.distinct().joinToString("، ") + "…")
+        return coroutineScope {
+            calls.zip(found) { call, tool ->
+                async {
+                    trace.tool(call.name) {
+                        try {
+                            val args = ToolArguments.parse(call.argsJson, tool.parameters, tool.name)
+                            notGranted(tool) ?: tool.execute(args, toolContext)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            "Error: ${e.message ?: e.javaClass.simpleName}"
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+    }
+
+    /** What to answer when [tool] lacks an Android permission, or null when it has them all. */
+    private fun notGranted(tool: Tool): String? = tool.permissions.filterNot { toolContext.has(listOf(it)) }.takeIf { it.isNotEmpty() }
+        ?.let { missing -> "Permission not granted (${missing.joinToString { it.substringAfterLast('.') }}). Tell the user to enable it: → الصلاحيات." }
+
+    /** find_tools, saying which tools exist beside the [shown] ones, so the model knows what it can ask for. */
+    private fun findToolsFor(shown: List<com.myassistant.app.ai.ToolSpec>): com.myassistant.app.ai.ToolSpec {
+        val names = shown.map { it.name }.toSet()
+        val others = tools.all.map { it.name }.filterNot { it in names }
+        return if (others.isEmpty()) FIND_TOOLS else FIND_TOOLS.copy(description = FIND_TOOLS.description + com.myassistant.app.ai.RequestShape.NOT_SHOWN + others.joinToString(", "))
+    }
+
     /** What's on the screen right after a replay, as a call and its result like any other step. Empty when it can't be read. */
     private suspend fun readScreenNow(trace: TaskTrace): List<ChatMessage> {
         val tool = tools["read_screen"] ?: return emptyList()
@@ -466,7 +504,7 @@ class Agent(
         val words = need.lowercase().split(Regex("[^\\p{L}\\p{N}_]+")).filter { it.length >= 3 }
         if (words.isEmpty()) return emptyList()
         return tools.all.map { t ->
-            val hay = (t.name.replace('_', ' ') + " " + t.title + " " + t.description).lowercase()
+            val hay = (t.name + " " + t.name.replace('_', ' ') + " " + t.title + " " + t.description).lowercase()
             t to words.count { hay.contains(it) }
         }.filter { it.second > 0 }.sortedByDescending { it.second }.take(8)
             .map { (t, _) -> com.myassistant.app.ai.ToolSpec(t.name, t.description, t.parameters) }
@@ -500,8 +538,7 @@ class Agent(
             trace.stage("memories") { withContext(Dispatchers.IO) { memory.recent(ALWAYS_INCLUDE) } }
         } else {
             // Who the user is (name, people, tastes) always matters; the rest only when related.
-            val core = trace.stage("memories") { withContext(Dispatchers.IO) { memory.recent(300) } }
-                .filter { it.category in CORE_CATEGORIES }.take(CORE_LIMIT)
+            val core = CoreFacts.pick(trace.stage("memories") { withContext(Dispatchers.IO) { memory.recent(2000) } }, CORE_LIMIT)
             (core + trace.stage("recall") { toolContext.recall.memories(query, 10) }).distinctBy { it.id }
         }
         // The user points at an earlier chat ("فاكر لما قلتلك…") → bring the closest bits in without being asked.
@@ -515,6 +552,7 @@ class Agent(
             appendLine("- Reports, summaries, lists, plans or anything long the user would keep or send: give it as a file with make_file (it shows a card with share), and keep the chat reply to a line or two. Files the user attaches arrive in their message as [Attached file: …]; pictures and PDF pages are attached for you to see.")
             appendLine("- Prefer doing things with your tools over explaining how to do them.")
             appendLine("- When the user shares a lasting fact about themselves, save it with the remember tool and the right category (personal, people, work, health, money, places, dates, preferences, general).")
+            appendLine("- When the user asks to forget or correct something you know about them, use forget_memory (it asks them first).")
             appendLine("- If the user asks about something from earlier conversations, use search_chats.")
             appendLine("- Chat messages that reached the phone are in its notifications: read_notifications / missed_messages; reply with reply_message.")
             appendLine("- Email: the user's accounts all forward into one Gmail hub. Use check_email / search_email / read_email (each email says which account it was sent to), mark_email_read, draft_email (safe default for replies) or send_email (asks the user first).")
@@ -559,8 +597,10 @@ class Agent(
             }
             if (memories.isNotEmpty()) {
                 appendLine()
-                appendLine("Things you know about the user (from memory). Use them to tailor answers and resolve who/what they mean; don't recite them:")
-                (if (narrow) memories.take(CORE_LIMIT) else memories).forEach { appendLine("- [${it.category}] ${it.text}") }
+                appendLine("Things you know about the user (from memory). Use them to tailor answers and resolve who/what they mean; don't recite them. Newest first, with the day each was saved: if two disagree, the one higher up is right now:")
+                val day = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                (if (narrow) (CoreFacts.pick(memories.sortedByDescending { it.id }, CORE_LIMIT) + memories).distinctBy { it.id }.take(CORE_LIMIT) else memories).sortedByDescending { it.id }
+                    .forEach { appendLine("- [${it.category}] ${it.text} (${day.format(Date(it.createdAt))})") }
             }
             if (pastChats.isNotEmpty()) {
                 val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
@@ -679,7 +719,7 @@ class Agent(
 
     private companion object {
         /** The only tools allowed in "just talk" mode: memory and past chats. */
-        val TALK_TOOLS = setOf("remember", "search_memory", "search_chats")
+        val TALK_TOOLS = setOf("remember", "forget_memory", "search_memory", "search_chats")
         /** Offered whenever the talk is about streaks, whatever the last message alone looks like. */
         val STREAK_TOOLS = setOf("streak_set", "streak_report", "streak_remove", "log_habit")
         val SCREEN_TOOLS = setOf("read_screen", "do_steps")
@@ -699,7 +739,6 @@ class Agent(
                 "files, settings), call this with what you need; the matching tools become available next step.",
             com.myassistant.app.tools.Schema.obj("need" to com.myassistant.app.tools.Schema.string("What you need to do, in a few words"), required = listOf("need")),
         )
-        val CORE_CATEGORIES = setOf("personal", "people", "preferences")
         const val CORE_LIMIT = 12
     }
 }

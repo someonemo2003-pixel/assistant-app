@@ -14,6 +14,7 @@ private suspend fun safe(block: suspend () -> String): String = try {
 
 class WebSearchTool : Tool {
     override val name = "web_search"
+    override val readOnly = true
     override val title = "بحث على النت"
     override val description =
         "Search the web in the background (nothing opens on screen). Use for current facts, news, dates, prices, " +

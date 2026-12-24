@@ -3,6 +3,7 @@ package com.myassistant.app.agent
 import com.myassistant.app.ai.ProviderRouter
 import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
+import com.myassistant.app.core.SHOWN_KEY
 import com.myassistant.app.memory.ArabicText
 import com.myassistant.app.memory.MemoryStore
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +46,8 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
             .filter { (it.role == Role.USER || it.role == Role.ASSISTANT) && it.text.isNotBlank() }
             .filterNot { it.role == Role.ASSISTANT && com.myassistant.app.ai.EmptyAnswer.matches(it.text) }
             .takeLast(40)
-            .joinToString("\n") { (if (it.role == Role.USER) "User: " else "Assistant: ") + it.text.take(500) }
+            // What the user typed, without the text of files they attached or a message they quoted: that isn't about them.
+            .joinToString("\n") { (if (it.role == Role.USER) "User: " else "Assistant: ") + (it.raw[SHOWN_KEY] ?: it.text).take(500) }
             .takeLast(8000)
         if (messages.count { it.role == Role.USER } < 2 || lines.isBlank()) return 0
 
@@ -56,6 +58,8 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
             appendLine("Keep only durable facts the user stated: their name, people in their life, preferences,")
             appendLine("work, routines, important dates, ongoing plans. Skip small talk, one-off requests, and anything")
             appendLine("already known. Never include passwords, card numbers, or ID numbers.")
+            appendLine("The Assistant lines are only context: what they say about a file, an email, a page or another person is not a fact about the user.")
+            appendLine("If the user asked to forget something, never write it again.")
             appendLine("Write each fact as one short sentence in the user's language, one per line, starting with '- [category] '.")
             appendLine("category is one of: " + com.myassistant.app.memory.MemoryCategories.all.keys.joinToString(", ") + ".")
             appendLine("If the conversation shows that a known fact is no longer true (moved, changed job, new phone number, changed")

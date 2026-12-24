@@ -23,6 +23,7 @@ import java.util.TimeZone
 
 class ListEventsTool : Tool {
     override val name = "list_events"
+    override val readOnly = true
     override val title = "المواعيد"
     override val description = "List calendar events from now for the next N days (default 7)."
     override val parameters = Schema.obj("days" to Schema.integer("How many days ahead, default 7"))
