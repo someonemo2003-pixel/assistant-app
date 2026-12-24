@@ -135,7 +135,9 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
             is LocalIntent.AskTime -> listOf(reply("الساعة دلوقتي ${clock(nowHour(), nowMinute())}"))
             is LocalIntent.AskDate -> listOf(reply("النهارده ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.forLanguageTag("ar-EG")).format(Date())}"))
             is LocalIntent.Alarm, is LocalIntent.Timer, is LocalIntent.OpenApp,
-            is LocalIntent.Prayed, is LocalIntent.Habit -> perform(intent)
+            is LocalIntent.Prayed -> perform(intent)
+            // "مشيت ساعة" with a streak called "المشي": the big brain records it where it belongs.
+            is LocalIntent.Habit -> if (aboutStreak(text, intent.habit)) null else perform(intent)
             is LocalIntent.Remember -> run(
                 "remember", JSONObject().put("fact", intent.fact),
                 ok = { RememberTool.isSaved(it) },
@@ -169,9 +171,9 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
                 listOf(reply("البطارية $level%" + if (bm.isCharging) " وبتشحن " else ""))
             }
             is LocalIntent.Streaks -> {
-                val tool = tools["streak_report"] ?: return null
+                val tool = tools["streak_list"] ?: return null
                 val r = execute(tool, JSONObject())
-                actionMessages("streak_report", JSONObject(), r, r)
+                actionMessages("streak_list", JSONObject(), r, r)
             }
             is LocalIntent.CheckUpdate -> {
                 val tool = tools["check_update"] ?: return null
@@ -229,8 +231,14 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         return actionMessages(exp.tool, args, result, withStreak(result, reply))
     }
 
-    /** "اه" learned by an older version stays in the notebook but no longer runs anything. */
-    private fun usable(exp: Experience, text: String) = exp.source == "user" || !(InContext.only(text) || InContext.only(exp.phrase))
+    /** "اه" learned by an older version stays in the notebook but no longer runs anything. A habit learned before its streak was made isn't replayed either. */
+    private suspend fun usable(exp: Experience, text: String) = exp.source == "user" ||
+        !(InContext.only(text) || InContext.only(exp.phrase) || (exp.tool == "log_habit" && aboutStreak(text, null)))
+
+    private suspend fun aboutStreak(text: String, habit: String?): Boolean = withContext(Dispatchers.IO) {
+        val titles = runCatching { com.myassistant.app.cycles.CycleStore.get(ctx.app).titles() }.getOrDefault(emptyList())
+        com.myassistant.app.cycles.CycleTalk.named(text, titles) || (habit != null && com.myassistant.app.cycles.CycleTalk.sameHabit(habit, titles))
+    }
 
     /** Screen steps learned from the big brain: their saved answer may hold what the screen said that day (a balance). */
     private fun needsFreshAnswer(exp: Experience) = exp.tool == "run_recipe" && exp.source != "user"

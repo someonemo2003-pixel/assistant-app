@@ -51,7 +51,8 @@ SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel =
 | `admin` | Device owner (`DeviceOwner`, `AdminReceiver`), app lists and categories, browser policy, bank pause service, DNS filter VPN, protection lock |
 | `focus` | Focus rules, strict mode (`StrictMode`, `StrictLockActivity`), weekly report, Quran player, adult-content trigger |
 | `prayer` | Prayer times, `PrayerLockActivity`, habits |
-| `streaks` | Daily goals over the habit log: days in a row, chat tools (`streak_set`…), the evening reminder |
+| `streaks` | Daily goals over the habit log: days in a row, chat tools (`habit_goal_set`…), the evening reminder |
+| `cycles` | Streaks: things repeated on any rhythm. `CycleMath` works out dates and counts from the record in `CycleStore` (`cycles.db`), `CycleReminders` notifies, `CycleTools` are the chat tools (`streak_save`…). The page is `ui/cycles` |
 | `tasks` | Nova's own to-do list (`TaskStore`, on the phone) and its chat tools (`task_save`…); Google Tasks stays read-only in `gtasks` |
 | `ui/daily` | "العادات والمهام": `DailyModel` runs it over the same stores as the chat, `DailyContent` only draws `DailyUiState`. Sample states: `app/src/debug/…/DailySamples.kt` |
 | `memory` / `semantic` | SQLite FTS memory, Arabic normalisation; EmbeddingGemma model, tokenizer, vectors, `Recall` |

@@ -86,3 +86,36 @@ fun defineFixes() {
         val w = World(); w.script(many("search_memory" to """{"query":"قهوة"}""", "check_email" to "{}"), say("تمام")); val o = w.ask("احكيلي نكتة قصيرة", ChatMode.TALK)
         (o.ran("check_email").isEmpty() && o.ran("search_memory").size == 1) to "$o" }
 }
+
+/** Streaks from the chat: the right tools are offered, and daily habits stay as they were. */
+fun defineStreaks() {
+    val A = "11 الستريكات"
+    val tools = listOf("streak_save", "streak_mark", "streak_list", "streak_delete")
+    /** With one made-up streak, taken away afterwards: the store is shared by the whole run. */
+    suspend fun withStreak(title: String, block: suspend (World) -> Pair<Boolean, String>): Pair<Boolean, String> {
+        val w = World()
+        val rule = com.myassistant.app.cycles.CycleRule(com.myassistant.app.cycles.CycleKind.DAYS, 3, start = com.myassistant.app.cycles.CycleMath.today())
+        val id = com.myassistant.app.cycles.Cycles.add(w.ctx, com.myassistant.app.cycles.Cycle(0, title, notes = "ملاحظة خاصة"), rule)
+        return try { block(w) } finally { com.myassistant.app.cycles.Cycles.delete(w.ctx, id) }
+    }
+    fun offered(id: String, text: String, before: List<ChatMessage> = emptyList()) = case(id, A, "حرج", text, "أدوات الستريك معروضة") {
+        val w = World(); w.history += before; w.ask(text); val names = w.llm.seen.first().tools.map { it.name }
+        names.containsAll(tools) to "ناقص=${tools - names.toSet()} من ${names.size}" }
+    offered("S01", "اعملي ستريك أسقي الزرع كل 3 أيام")
+    offered("S02", "فكرني أسقي الزرع كل 3 أيام")
+    offered("S03", "اه", listOf(ChatMessage(role = Role.USER, text = "فكرني أسقي الزرع كل 3 أيام"), ChatMessage(role = Role.ASSISTANT, text = "أعمله ستريك تتابع تنفيذه كل 3 أيام؟")))
+    case("S04", A, "حرج", "سقيت الزرع", "الموديل يشوف الستريك وأداة التسجيل، من غير الملاحظات") { withStreak("أسقي الزرع") { w ->
+        w.ask("سقيت الزرع"); val r = w.llm.seen.first()
+        ("streak_mark" in r.tools.map { it.name } && "أسقي الزرع" in r.system && "ملاحظة خاصة" !in r.system) to r.system.lines().filter { "treak" in it }.toString() } }
+    case("S05", A, "حرج", "مشيت ساعة وفيه ستريك المشي", "ميتسجلش عادة لوحده، الموديل يقرر") { withStreak("المشي") { w ->
+        val o = w.ask("مشيت ساعة"); (o.ran("log_habit").isEmpty() && o.cloud > 0) to o.toString() } }
+    case("S06", A, "حرج", "مشيت ساعة من غير ستريك بالاسم ده", "يتسجل عادة على طول زي الأول") { withStreak("أسقي الزرع") { w ->
+        val o = w.ask("مشيت ساعة"); (o.ran("log_habit").size == 1 && o.cloud == 0) to o.toString() } }
+    case("S07", A, "عالي", "الستريكات", "تتعرض من غير موديل") { val w = World(); val o = w.ask("الستريكات"); (o.ran("streak_list").size == 1 && o.cloud == 0) to o.toString() }
+    case("S09", A, "حرج", "عاوز عادة يومية قراية 5 صفحات", "أداة العادات معروضة، وكمان في الرد اللي بعدها") {
+        val w = World(); w.ask("عاوز عادة يومية"); w.ask("قراية 5 صفحات كل يوم"); val names = w.llm.seen.map { r -> r.tools.map { it.name } }
+        names.all { "habit_goal_set" in it } to names.map { it.size }.toString() }
+    case("S08", A, "حرج", "احذف ستريك أسقي الزرع", "يسأل الأول بالاسم") {
+        val w = World(); w.approve = false; w.script(call("streak_delete", """{"title":"أسقي الزرع"}"""), say("تمام سبتها")); val o = w.ask("احذف ستريك أسقي الزرع")
+        (o.asked.size == 1 && "أسقي الزرع" in o.asked[0] && o.ran("streak_delete").isEmpty()) to "$o ${o.asked}" }
+}

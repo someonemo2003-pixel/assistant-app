@@ -105,7 +105,7 @@ object CycleReminders {
 
     private fun id(cycle: Long) = NOTIFICATION + (cycle % 1_000_000).toInt()
 
-    fun dismiss(ctx: Context, cycle: Long) = NotificationManagerCompat.from(ctx).cancel(id(cycle))
+    fun dismiss(ctx: Context, cycle: Long) { ctx.getSystemService(NotificationManager::class.java)?.cancel(id(cycle)) }
 
     private fun show(ctx: Context, info: CycleInfo) {
         val s = info.state

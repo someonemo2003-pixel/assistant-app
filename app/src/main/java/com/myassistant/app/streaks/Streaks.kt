@@ -81,7 +81,7 @@ object Streaks {
 
     fun report(ctx: Context): String {
         val all = states(ctx)
-        if (all.isEmpty()) return "مفيش ستريكات لسه. قولّي مثلًا: اعملي ستريك للمشي ساعة كل يوم."
+        if (all.isEmpty()) return "مفيش عادات يومية لسه. قولّي مثلًا: اعملي عادة يومية للمشي ساعة كل يوم."
         return all.joinToString("\n") { StreakMath.line(it) }
     }
 
@@ -127,14 +127,14 @@ object Streaks {
     fun remind(ctx: Context) {
         val left = states(ctx).filterNot { it.doneToday }
         if (left.isEmpty()) { NotificationManagerCompat.from(ctx).cancel(NOTIFICATION); return }
-        if (!Notices.ready(ctx, CHANNEL, "الستريكات", high = true)) return
+        if (!Notices.ready(ctx, CHANNEL, "العادات اليومية", high = true)) return
         val text = left.joinToString("\n") {
             "${it.streak.title}: فاضل ${StreakMath.amountText(it.streak.goal - it.today, it.streak.unit)}" +
-                if (it.current > 0) " (الستريك ${StreakMath.daysText(it.current)})" else ""
+                if (it.current > 0) " (${StreakMath.daysText(it.current)})" else ""
         }
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_popup_reminder)
-            .setContentTitle("ستريك النهارده")
+            .setContentTitle("عادات النهارده")
             .setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(PendingIntent.getActivity(ctx, 9, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE))
@@ -181,7 +181,7 @@ object Streaks {
         val before = find(ctx, habit)?.let { state(ctx, it) } ?: return
         if (!before.doneToday) {
             val after = log(ctx, before.streak, before.streak.goal - before.today)
-            com.myassistant.app.data.ChatLog.post(ctx, StreakMath.line(after), "ستريك")
+            com.myassistant.app.data.ChatLog.post(ctx, StreakMath.line(after), "عادة")
         }
         remind(ctx) // what's still left, or nothing
     }
@@ -191,7 +191,7 @@ object Streaks {
 class StreakReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
         val action = intent.action ?: return
-        com.myassistant.app.core.Background.finish(ctx, "تذكير الستريكات", goAsync()) {
+        com.myassistant.app.core.Background.finish(ctx, "تذكير العادات", goAsync()) {
             if (action.startsWith(Streaks.ACTION_DONE)) Streaks.completeToday(ctx, action.removePrefix(Streaks.ACTION_DONE), intent.getLongExtra("day", -1))
             else if (action == Streaks.ACTION_REMIND) {
                 Streaks.schedule(ctx)

@@ -18,7 +18,8 @@ class AddReminderTool : Tool {
     override val title = "تذكير"
     override val description =
         "Create a reminder that notifies the user even if the app is closed. Either at a time ('at' as yyyy-MM-dd HH:mm in " +
-            "local time, or 'in_minutes'), optionally repeating; or at a saved place (place name + when: arrive|leave)."
+            "local time, or 'in_minutes'), optionally repeating daily, weekly or monthly only; or at a saved place (place name + when: arrive|leave). " +
+            "Any other repeat (every 3 days, every 2 weeks) is a streak: streak_save, after asking."
     override val parameters = Schema.obj(
         "text" to Schema.string("What to remind about, in the user's words"),
         "at" to Schema.string("Local date-time 'yyyy-MM-dd HH:mm'"),
@@ -32,7 +33,10 @@ class AddReminderTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val store = ReminderStore.get(ctx.app)
         val text = args.str("text").ifEmpty { return@withContext "Missing text" }
-        val repeat = args.str("repeat").lowercase().takeIf { it in setOf("daily", "weekly", "monthly") } ?: "none"
+        val repeat = args.str("repeat").lowercase().let { if (it in setOf("", "no", "once", "never", "null", "false")) "none" else it }
+        // It used to be saved as a reminder that comes only once.
+        if (repeat !in setOf("none", "daily", "weekly", "monthly")) return@withContext "Which way? Nothing saved: reminders repeat daily, weekly or monthly only. " +
+            "Ask once whether to make it a streak that also follows whether it was done (أعمله ستريك تتابع تنفيذه؟), then use streak_save"
         val placeName = args.str("place")
         if (placeName.isNotEmpty()) {
             val place = store.place(placeName)
