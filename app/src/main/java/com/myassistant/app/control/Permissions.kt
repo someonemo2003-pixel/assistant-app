@@ -5,7 +5,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
@@ -56,24 +55,14 @@ object Permissions {
                 isGranted = { NotificationManagerCompat.getEnabledListenerPackages(it).contains(it.packageName) },
             ),
         )
-        if (Build.VERSION.SDK_INT >= 30) {
-            add(
-                PermItem(
-                    "files", "الوصول لكل الملفات",
-                    "يشوف الفولدرات والملفات ويدوّر فيها ويقراها.",
-                    settingsIntent = { Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkgUri(it)) },
-                    isGranted = { Environment.isExternalStorageManager() },
-                ),
-            )
-        } else {
-            add(
-                PermItem(
-                    "files", "الملفات", "يشوف الملفات ويقراها.",
-                    runtime = listOf(Manifest.permission.READ_EXTERNAL_STORAGE),
-                    isGranted = { granted(it, listOf(Manifest.permission.READ_EXTERNAL_STORAGE)) },
-                ),
-            )
-        }
+        add(
+            PermItem(
+                "files", "الوصول لكل الملفات",
+                "يشوف الفولدرات والملفات ويدوّر فيها ويقراها.",
+                settingsIntent = { Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, pkgUri(it)) },
+                isGranted = { Environment.isExternalStorageManager() },
+            ),
+        )
         add(
             PermItem(
                 "usage", "بيانات الاستخدام",
@@ -88,27 +77,21 @@ object Permissions {
         runtime("sms", "الرسايل SMS", "يبعت SMS (بعد موافقتك) ويقرا الرسايل.", Manifest.permission.SEND_SMS, Manifest.permission.READ_SMS)
         runtime("calendar", "الكالندر", "يقرا مواعيدك ويضيف مواعيد جديدة.", Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
         runtime("location", "الموقع", "يعرف إنت فين.", Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-        if (Build.VERSION.SDK_INT >= 29) {
-            runtime("steps", "النشاط البدني", "صلاحية الحركة والمشي (موجودة لو احتاجها نوفا).", Manifest.permission.ACTIVITY_RECOGNITION)
-            runtime(
-                "bg_location", "الموقع طول الوقت",
-                "عشان يسجّل الأماكن اللي رحتها ويرسملك خريطة. فعّل \"الموقع\" الأول، وبعدين اختار \"السماح طول الوقت\".",
-                Manifest.permission.ACCESS_BACKGROUND_LOCATION,
-            )
-        }
-        if (Build.VERSION.SDK_INT >= 33) {
-            runtime("post_notif", "إظهار إشعارات", "يبعتلك تنبيهات وتقارير.", Manifest.permission.POST_NOTIFICATIONS)
-        }
-        if (Build.VERSION.SDK_INT >= 31) {
-            add(
-                PermItem(
-                    "exact_alarms", "تذكيرات في ميعادها بالظبط",
-                    "عشان التذكير ييجي في الدقيقة نفسها مش متأخر.",
-                    settingsIntent = { Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri(it)) },
-                    isGranted = { com.myassistant.app.reminders.ReminderScheduler.canExact(it) },
-                ),
-            )
-        }
+        runtime("steps", "النشاط البدني", "صلاحية الحركة والمشي (موجودة لو احتاجها نوفا).", Manifest.permission.ACTIVITY_RECOGNITION)
+        runtime(
+            "bg_location", "الموقع طول الوقت",
+            "عشان يسجّل الأماكن اللي رحتها ويرسملك خريطة. فعّل \"الموقع\" الأول، وبعدين اختار \"السماح طول الوقت\".",
+            Manifest.permission.ACCESS_BACKGROUND_LOCATION,
+        )
+        runtime("post_notif", "إظهار إشعارات", "يبعتلك تنبيهات وتقارير.", Manifest.permission.POST_NOTIFICATIONS)
+        add(
+            PermItem(
+                "exact_alarms", "تذكيرات في ميعادها بالظبط",
+                "عشان التذكير ييجي في الدقيقة نفسها مش متأخر.",
+                settingsIntent = { Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, pkgUri(it)) },
+                isGranted = { com.myassistant.app.reminders.ReminderScheduler.canExact(it) },
+            ),
+        )
         add(
             PermItem(
                 "write_settings", "تعديل إعدادات النظام",

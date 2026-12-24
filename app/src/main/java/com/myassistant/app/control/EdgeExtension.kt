@@ -5,7 +5,6 @@ import android.content.Context
 import androidx.core.content.edit
 import kotlinx.coroutines.launch
 import android.content.Intent
-import android.os.Build
 import android.provider.MediaStore
 import com.myassistant.app.terminal.Termux
 import com.myassistant.app.tools.Schema
@@ -60,7 +59,6 @@ object EdgeExtension {
                 }
             }
         }.toByteArray()
-        if (Build.VERSION.SDK_INT < 29) throw IllegalArgumentException("needs Android 10+")
         val r = ctx.contentResolver
         // Replace an earlier copy of ours with the same name (otherwise Android makes "name (1).zip").
         runCatching {

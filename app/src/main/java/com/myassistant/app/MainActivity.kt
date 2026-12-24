@@ -13,7 +13,7 @@ import androidx.core.content.edit
 import com.myassistant.app.core.SharedFiles
 import com.myassistant.app.ui.AppRoot
 import com.myassistant.app.ui.AppViewModel
-import com.myassistant.app.ui.theme.AssistantTheme
+import com.myassistant.app.ui.lunar.LunarTheme
 
 class MainActivity : ComponentActivity() {
 
@@ -27,7 +27,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) handle(intent)
         setContent {
-            AssistantTheme {
+            LunarTheme {
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                     AppRoot(vm)
                 }

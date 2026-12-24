@@ -16,7 +16,7 @@ import java.net.URLEncoder
 object WebSearch {
     suspend fun search(ctx: Context, query: String): String {
         gemini(ctx, query)?.let { return it }
-        return duck(ctx, query)
+        return duck(query)
     }
 
     private suspend fun gemini(ctx: Context, query: String): String? {
@@ -48,7 +48,7 @@ object WebSearch {
         }.getOrNull()
     }
 
-    private suspend fun duck(ctx: Context, query: String): String = withContext(Dispatchers.IO) {
+    private suspend fun duck(query: String): String = withContext(Dispatchers.IO) {
         val req = Request.Builder().url("https://html.duckduckgo.com/html/?q=" + URLEncoder.encode(query, "UTF-8"))
             .header("User-Agent", "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131 Mobile Safari/537.36")
             .build()

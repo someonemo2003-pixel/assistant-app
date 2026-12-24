@@ -110,7 +110,6 @@ class AppGraph(context: Context) {
         com.myassistant.app.admin.RemoveExtraUsersTool(), com.myassistant.app.admin.ListBlockedTool(),
         com.myassistant.app.admin.TelegramAllowTool(), com.myassistant.app.admin.TelegramAllowedTool(),
         com.myassistant.app.admin.TelegramShieldTool(),
-       
         com.myassistant.app.terminal.TerminalTool(), com.myassistant.app.terminal.OpenCodePlanTool(), com.myassistant.app.terminal.OpenCodeDoTool(), com.myassistant.app.terminal.OpenCodeModelsTool(),
         com.myassistant.app.settings.AppStatusTool(), com.myassistant.app.settings.ChangeSettingTool(),
         com.myassistant.app.settings.CheckUpdateTool(), com.myassistant.app.settings.OpenSetupTool(),

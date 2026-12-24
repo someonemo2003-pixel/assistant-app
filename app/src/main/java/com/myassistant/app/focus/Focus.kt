@@ -166,7 +166,7 @@ object Focus {
         val delta = points.map { p -> ((p - now) % 1440 + 1440) % 1440 }.map { if (it == 0) 1440 else it }.min()
         val at = Calendar.getInstance().apply { set(Calendar.SECOND, 2); set(Calendar.MILLISECOND, 0); add(Calendar.MINUTE, delta) }.timeInMillis
         runCatching {
-            if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
             else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
         }
     }

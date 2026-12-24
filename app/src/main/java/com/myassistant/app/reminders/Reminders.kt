@@ -115,7 +115,7 @@ object ReminderScheduler {
 
     private fun pending(ctx: Context, id: Long, place: Boolean): PendingIntent {
         val i = Intent(ctx, ReminderAlarmReceiver::class.java).setAction(if (place) "place" else "time").putExtra("id", id)
-        val mutability = if (place && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+        val mutability = if (place) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
         return PendingIntent.getBroadcast(ctx, (id * 2 + if (place) 1 else 0).toInt(), i, mutability or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
@@ -123,7 +123,7 @@ object ReminderScheduler {
     @SuppressLint("MissingPermission")
     private fun dropOld(ctx: Context, r: Reminder) {
         val i = Intent(ctx, ReminderReceiver::class.java).setAction(if (r.isPlace) "place" else "time").putExtra("id", r.id)
-        val mutability = if (r.isPlace && Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
+        val mutability = if (r.isPlace) PendingIntent.FLAG_MUTABLE else PendingIntent.FLAG_IMMUTABLE
         val old = PendingIntent.getBroadcast(ctx, (r.id * 2 + if (r.isPlace) 1 else 0).toInt(), i, mutability or PendingIntent.FLAG_NO_CREATE) ?: return
         if (r.isPlace) runCatching { (ctx.getSystemService(Context.LOCATION_SERVICE) as LocationManager).removeProximityAlert(old) }
         else ctx.getSystemService(AlarmManager::class.java).cancel(old)
@@ -132,7 +132,7 @@ object ReminderScheduler {
 
     fun canExact(ctx: Context): Boolean {
         val am = ctx.getSystemService(AlarmManager::class.java)
-        return Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()
+        return am.canScheduleExactAlarms()
     }
 
     @SuppressLint("MissingPermission")

@@ -135,8 +135,8 @@ object AutoReply {
         return null
     }
 
-    /** Sends through the notification's Reply box. Returns a result line. */
     /**
+     * Sends through the notification's Reply box. Returns a result line.
      * [inApp]: when the notification is gone, a way to send inside WhatsApp itself (opens the chat and presses
      * Send). Only used when the phone is unlocked; if the user is using the phone it waits for a pause in their
      * typing, then puts them back where they were.

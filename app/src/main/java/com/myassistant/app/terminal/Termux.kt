@@ -98,8 +98,7 @@ object Termux {
         val done = CompletableDeferred<Result>()
         waiting[id] = done
         val back = Intent(ctx, TermuxResultReceiver::class.java).putExtra(EXTRA_ID, id)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or (if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0)
-        val pi = PendingIntent.getBroadcast(ctx, id, back, flags)
+        val pi = PendingIntent.getBroadcast(ctx, id, back, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
         // $0 = seconds, $1 = script, rest = script args. The tag lets Nova stop the job.
         val launcher = "T=\"\$0\"; S=\"\$1\"; shift; exec $BIN/timeout -k 5 \"\$T\" $BASH -c \"\$S\" $tag \"\$@\""
         val intent = Intent(ACTION).setClassName(PKG, SERVICE)

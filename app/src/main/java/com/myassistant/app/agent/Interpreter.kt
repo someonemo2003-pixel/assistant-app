@@ -38,7 +38,7 @@ object Interpreter {
             tools += listOfNotNull(via, "send_whatsapp", "reply_message").toSet()
             shown += "تقصد $who"
         }
-        repeatLast(ctx, t, text)?.let { (req, used) ->
+        repeatLast(ctx, t)?.let { (req, used) ->
             notes += "\"Like last time / the same\" most likely means doing again: «$req»" + (if (used.isNotEmpty()) " (last time it used: ${used.joinToString()})" else "") + "."
             tools += used
             shown += "زي آخر مرة: ${req.take(40)}"
@@ -108,7 +108,7 @@ object Interpreter {
 
     private val REPEAT = Regex("(زي امبارح|زي المره اللي فاتت|زي المره الي فاتت|زي اخر مره|نفس اللي فات|نفس الي فات|نفس الحاجه|نفس اللي عملته|كرر اللي|اعمل نفس|زي ما عملت|تاني زي)")
 
-    private fun repeatLast(ctx: Context, t: String, raw: String): Pair<String, List<String>>? {
+    private fun repeatLast(ctx: Context, t: String): Pair<String, List<String>>? {
         if (!REPEAT.containsMatchIn(t)) return null
         val log = runCatching { com.myassistant.app.control.TaskLog.recent(ctx, 15) }.getOrNull() ?: return null
         for (i in log.length() - 1 downTo 0) {

@@ -676,12 +676,12 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun moveProvider(id: String, delta: Int) = providerStore.move(id, delta)
     fun toggleProvider(config: ProviderConfig, enabled: Boolean) = providerStore.upsert(config.copy(enabled = enabled))
 
-    /** Sends a tiny message to check the provider works; a short line for the user. */
     private fun savedKey(config: ProviderConfig): String? {
         if (providerStore.configs.value.none { it.id == config.id && it.baseUrl == config.baseUrl }) return null
         return providerStore.apiKey(config.id)
     }
 
+    /** Sends a tiny message to check the provider works; a short line for the user. */
     suspend fun testProvider(config: ProviderConfig, typedKey: String?, question: String = ""): String {
         val key = typedKey?.takeIf { it.isNotBlank() } ?: savedKey(config) ?: return "اكتب مفتاح الـ API الأول"
         if (config.model.isBlank()) return "اختار موديل الأول"

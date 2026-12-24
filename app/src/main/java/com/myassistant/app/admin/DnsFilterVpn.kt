@@ -4,7 +4,6 @@ import android.app.admin.DevicePolicyManager
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import androidx.core.content.edit
 import java.io.FileInputStream
@@ -37,7 +36,7 @@ class DnsFilterVpn : VpnService() {
         private fun prefs(ctx: Context) = ctx.getSharedPreferences("dns_vpn", Context.MODE_PRIVATE)
 
         /** True when the phone-wide family DNS (Private DNS) is set: then this VPN must NOT run (with both, every lookup failed). */
-        fun phoneWideDnsOn(ctx: Context): Boolean = Build.VERSION.SDK_INT >= 29 && runCatching {
+        fun phoneWideDnsOn(ctx: Context): Boolean = runCatching {
             val dpm = ctx.getSystemService(DevicePolicyManager::class.java)
             val a = DeviceOwner.admin(ctx)
             dpm.getGlobalPrivateDnsMode(a) == DevicePolicyManager.PRIVATE_DNS_MODE_PROVIDER_HOSTNAME && dpm.getGlobalPrivateDnsHost(a) == ProtectionLock.DNS_HOST
@@ -76,7 +75,6 @@ class DnsFilterVpn : VpnService() {
     }
 
     private var tun: ParcelFileDescriptor? = null
-    private var reader: Thread? = null
     private val workers = Workers(6)
     private val writeLock = Any()
 
@@ -93,7 +91,7 @@ class DnsFilterVpn : VpnService() {
             .addRoute(DNS, 32) // only DNS comes in here; every other packet goes the normal way
             .setBlocking(true)
         runCatching { b.addDisallowedApplication(packageName) } // Nova's own lookups go straight out
-        if (android.os.Build.VERSION.SDK_INT >= 29) b.setMetered(false)
+        b.setMetered(false)
         val t = runCatching { b.establish() }.getOrNull() ?: run { problem("establish failed"); stopSelf(); return }
         tun = t
         running = true
@@ -103,7 +101,7 @@ class DnsFilterVpn : VpnService() {
         val input = FileInputStream(fd)
         val output = FileOutputStream(fd)
         val pool = workers.open()
-        reader = Thread {
+        Thread {
             val buf = ByteArray(32767)
             while (running) {
                 val n = try { input.read(buf) } catch (e: Exception) { if (running) problem("read: ${e.message}"); break }

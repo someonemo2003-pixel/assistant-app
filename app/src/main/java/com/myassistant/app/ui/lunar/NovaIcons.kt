@@ -106,7 +106,6 @@ object NovaIcons {
         "M18.5 15.5v4M16.5 17.5h4",
     )
     val Attach = icon("attach", false, "M15.5 7.5l-6.4 6.4a1.8 1.8 0 0 0 2.5 2.5l6.6-6.6a3.6 3.6 0 0 0-5.1-5.1L6.4 11.4a5.4 5.4 0 0 0 7.6 7.6l5-5")
-    val Person = icon("person", false, "M12 4a3.6 3.6 0 1 0 0 7.2a3.6 3.6 0 1 0 0-7.2z", "M5 20c0.8-3.6 3.6-5.5 7-5.5s6.2 1.9 7 5.5")
     /** Send rises like the moon: an arrow up, the same in both directions. */
     val Send = icon("send", false, "M12 19V5.5", "M6 11l6-6 6 6")
     val OpenOut = icon(

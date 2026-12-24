@@ -7,7 +7,6 @@ import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
-import android.os.Build
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -38,7 +37,7 @@ object QuranPlayer {
     fun load(ctx: Context): List<Track> {
         val out = mutableListOf<Track>()
         val cols = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.TITLE,
-            if (android.os.Build.VERSION.SDK_INT >= 29) MediaStore.Audio.Media.RELATIVE_PATH else MediaStore.Audio.Media.DATA)
+            MediaStore.Audio.Media.RELATIVE_PATH)
         runCatching {
             ctx.contentResolver.query(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, cols, null, null, MediaStore.Audio.Media.DISPLAY_NAME)?.use { c ->
                 while (c.moveToNext()) {
@@ -116,9 +115,7 @@ object QuranPlayer {
         val a = ctx.getSystemService(android.bluetooth.BluetoothManager::class.java).adapter ?: return false
         // Without BLUETOOTH_CONNECT (Android 12+) enable() throws, which used to end here as false anyway.
         a.isEnabled || (
-            (Build.VERSION.SDK_INT < 31 ||
-                ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) &&
-                a.enable()
+            ContextCompat.checkSelfPermission(ctx, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED && a.enable()
             )
     }.getOrDefault(false)
 

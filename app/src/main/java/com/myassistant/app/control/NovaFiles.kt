@@ -2,7 +2,6 @@ package com.myassistant.app.control
 
 import android.content.ContentValues
 import android.content.Context
-import android.os.Build
 import android.provider.MediaStore
 import androidx.core.content.edit
 import org.json.JSONArray
@@ -16,11 +15,6 @@ object NovaFiles {
 
     /** Saves [bytes] as Download/Nova/[name] (replacing an earlier copy of ours); returns where it went. */
     fun saveToDownloads(ctx: Context, name: String, bytes: ByteArray, mime: String = "application/json"): String {
-        if (Build.VERSION.SDK_INT < 29) {
-            val f = File(ctx.getExternalFilesDir(null), name)
-            f.writeBytes(bytes)
-            return f.absolutePath
-        }
         val r = ctx.contentResolver
         runCatching {
             r.delete(MediaStore.Downloads.EXTERNAL_CONTENT_URI,
