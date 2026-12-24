@@ -22,6 +22,7 @@ private fun line(n: SavedNotification, fmt: SimpleDateFormat, app: String = n.ap
 
 class ReadNotificationsTool : Tool {
     override val name = "read_notifications"
+    override val readOnly = true
     override val title = "الإشعارات"
     override val description =
         "Search the user's saved notifications: messages (WhatsApp, Messenger, Telegram, SMS...), emails (Gmail and other " +
@@ -58,6 +59,7 @@ class ReadNotificationsTool : Tool {
 
 class MissedMessagesTool : Tool {
     override val name = "missed_messages"
+    override val readOnly = true
     override val title = "اللي فاتك"
     override val description =
         "Collect messages and emails received in the last N hours (default 12), grouped by app and conversation, so you can " +

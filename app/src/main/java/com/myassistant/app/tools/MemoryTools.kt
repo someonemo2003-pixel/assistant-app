@@ -1,6 +1,7 @@
 package com.myassistant.app.tools
 
 import com.myassistant.app.memory.addOnce
+import com.myassistant.app.memory.forget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -32,8 +33,45 @@ class RememberTool : Tool {
     }
 }
 
+class ForgetMemoryTool : Tool {
+    override val name = "forget_memory"
+    override val title = "نسيان معلومة"
+    override val description =
+        "Delete a fact from the user's long-term memory, or correct it (replace_with), when the user asks to forget or change " +
+            "something. fact must be the saved sentence word for word: find it with search_memory first."
+    override val parameters = Schema.obj(
+        "fact" to Schema.string("The saved fact, exactly as search_memory shows it (without the [category])"),
+        "replace_with" to Schema.string("Optional: the corrected fact, one sentence. Empty = only forget it"),
+        required = listOf("fact"),
+    )
+    override val requiresConfirmation = true
+    override fun describe(args: JSONObject): String {
+        val new = args.str("replace_with")
+        return "أنسى «${fact(args)}»" + if (new.isEmpty()) "" else " وأحفظ بدالها «$new»"
+    }
+
+    /** The sentence alone: models copy the "- [folder]" and the day that stand around it in the prompt. */
+    private fun fact(args: JSONObject) =
+        args.str("fact").replace(Regex("^(?:- )?\\[[a-z]+]\\s*"), "").replace(Regex("\\s*\\(\\d{4}-\\d\\d-\\d\\d\\)$"), "").trim()
+
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
+        val fact = fact(args)
+        if (fact.isEmpty()) return "Error: missing fact"
+        return when (withContext(Dispatchers.IO) { ctx.memory.forget(fact, args.str("replace_with")) }) {
+            true -> if (args.str("replace_with").isEmpty()) "Forgotten" else "Corrected"
+            false -> "Error: the fact could not be changed"
+            null -> {
+                val close = ctx.recall.memories(fact, 5)
+                "Error: no saved fact says exactly that. " +
+                    if (close.isEmpty()) "Nothing similar is saved." else "The closest saved facts:\n" + close.joinToString("\n") { "- ${it.text}" }
+            }
+        }
+    }
+}
+
 class SearchMemoryTool : Tool {
     override val name = "search_memory"
+    override val readOnly = true
     override val title = "بحث في الذاكرة"
     override val description = "Search the user's long-term memory for facts related to a query, optionally only in one category."
     override val parameters = Schema.obj(

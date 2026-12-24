@@ -40,6 +40,7 @@ private suspend fun <T> mail(ctx: ToolContext, block: (MailBackend) -> T): Any? 
 
 class CheckEmailTool : Tool {
     override val name = "check_email"
+    override val readOnly = true
     override val title = "الإيميل"
     override val description =
         "List emails from the user's Gmail hub inbox (all their accounts forward here). Each line shows which original " +
@@ -65,6 +66,7 @@ class CheckEmailTool : Tool {
 
 class SearchEmailTool : Tool {
     override val name = "search_email"
+    override val readOnly = true
     override val title = "بحث في الإيميل"
     override val description = "Search the Gmail hub for emails by sender, subject or words in the body."
     override val parameters = Schema.obj(
@@ -83,6 +85,7 @@ class SearchEmailTool : Tool {
 
 class ReadEmailTool : Tool {
     override val name = "read_email"
+    override val readOnly = true
     override val title = "قراءة إيميل"
     override val description = "Read one full email by its uid (from check_email/search_email)."
     override val parameters = Schema.obj("uid" to Schema.integer("Email uid"), required = listOf("uid"))

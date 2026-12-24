@@ -26,6 +26,7 @@ private suspend fun guarded(block: suspend () -> String): String = try {
 
 class TasksListTool : Tool {
     override val name = "tasks_list"
+    override val readOnly = true
     override val title = "المهام"
     override val description =
         "List the user's open tasks: Nova's own (with their numbers) and Google Tasks (optionally one Google list by name, or 'lists' to name the lists). " +

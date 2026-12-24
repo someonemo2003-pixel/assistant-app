@@ -40,6 +40,8 @@ interface Tool {
     val learnable: Boolean get() = false
     /** Works quietly: no step shown in the chat and no status line naming it (the user only sees the answer). */
     val background: Boolean get() = false
+    /** Only looks something up: several such calls in one step may run at the same time. Never for one that changes or opens anything. */
+    val readOnly: Boolean get() = false
     /** Tools in the same group share one approval per request (e.g. "screen"). Empty = ask each time. */
     val group: String get() = ""
 

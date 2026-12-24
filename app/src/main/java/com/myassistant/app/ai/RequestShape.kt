@@ -69,9 +69,14 @@ internal object RequestShape {
         return if (limit in 1 until requested) limit to requested else null
     }
 
+    /** Starts the list of hidden tools in find_tools' description: the first thing to go when a request is too large. */
+    const val NOT_SHOWN = " Not shown now: "
+
     data class Compact(val history: List<ChatMessage>, val tools: List<ToolSpec>)
 
     private const val PREVIOUS_CHARS = 700
+    /** Both the action and the thing named in the tool's own name (12 + 8 in [relevance]). */
+    private const val NEEDED = 20
 
     /** Tool words and the Arabic for them: what the user wants done, and what it is about. */
     private val actions = stems(
@@ -133,7 +138,8 @@ internal object RequestShape {
      * then the most relevant ones. [maxChars] is an estimate, so when even the current turn is over it, the smallest form
      * is returned anyway and the provider decides.
      */
-    fun compact(system: String, history: List<ChatMessage>, tools: List<ToolSpec>, maxChars: Int): Compact {
+    fun compact(system: String, history: List<ChatMessage>, allTools: List<ToolSpec>, maxChars: Int): Compact {
+        val tools = allTools.map { if (NOT_SHOWN in it.description) it.copy(description = it.description.substringBefore(NOT_SHOWN)) else it }
         val from = history.indexOfLast { it.role == Role.USER }.coerceAtLeast(0)
         val turn = history.subList(from, history.size)
         val lastTwo = turn.indices.filter { turn[it].role == Role.TOOL }.takeLast(2).toSet()
@@ -154,9 +160,12 @@ internal object RequestShape {
         val looked = calls.filter { it.name == "find_tools" }.joinToString(" ") { it.argsJson }
         val fits = relevance(turn.firstOrNull()?.text.orEmpty() + " " + looked, before.joinToString(" ") { it.text })
         val keep = used.toMutableSet()
-        for (t in tools.filter { it.name !in used }.sortedByDescending(fits)) {
+        for ((i, t) in tools.filter { it.name !in used }.sortedByDescending(fits).withIndex()) {
             val s = size("", emptyList(), listOf(t))
-            if (s > budget) continue
+            // The one tool that does what was asked, to what was asked about, comes even with no room left (a little over the
+            // estimate): without it the model can only say it can't.
+            val needed = i == 0 && fits(t) >= NEEDED && s <= maxChars / 10
+            if (s > budget && !needed) continue
             keep += t.name
             budget -= s
         }

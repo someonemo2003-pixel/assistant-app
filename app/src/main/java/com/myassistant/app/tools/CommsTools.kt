@@ -31,6 +31,7 @@ internal suspend fun findContacts(ctx: ToolContext, query: String, limit: Int = 
 
 class FindContactTool : Tool {
     override val name = "find_contact"
+    override val readOnly = true
     override val title = "جهات الاتصال"
     override val description =
         "The phone's contacts (the same ones Truecaller and the dialer show). Give a name to find someone's number, " +

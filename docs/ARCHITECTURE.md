@@ -103,11 +103,13 @@ SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel =
    - `MessageIntent`: "send X on WhatsApp" is done by `WhatsAppSender`; the model only writes the words.
 4. **Dispatcher**: classifies the request (`PHONE`, `WEB`, `HARD`, `CHAT`) with the on-device meaning model when
    downloaded (word rules otherwise), learns which models worked before, and narrows the tool list to the 22 most
-   related (`MAX_TOOLS`).
+   related (`MAX_TOOLS`). Without the model, `ToolTopics` picks the tools of plain topics (mail, messages, calendar…) by
+   words; an unknown topic still sends them all. `find_tools` names the ones left out.
 5. **Agent loop**: ask the model, run the tools it calls, feed results back, repeat, for at most `MAX_STEPS = 25`
    steps. Context is trimmed to `MAX_CONTEXT_CHARS = 40_000` (last `KEEP_TURNS = 12` turns kept whole, older tool
    results cut to 300 chars, a recap of older chat). Tools with `requiresConfirmation` (or `needsConfirmation(args)`)
-   wait for the user through a confirm card in the chat.
+   wait for the user through a confirm card in the chat. When a step only looks things up (`Tool.readOnly`), its calls run
+   at the same time.
 6. **After the chat**: `MemoryExtractor` asks the model once which lasting facts to store in memory.
 
 ## Tools
@@ -118,14 +120,16 @@ SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel =
 The full list is in `AppGraph.actionTools` (about 100 tools): alarms and timers, screen reading and tapping, routines,
 notifications and replies, WhatsApp, contacts, calendar, location, files, mail, web search, Google Tasks, reminders,
 places, screen time, settings, blocking and protection, Telegram shield, Termux and OpenCode, prayer and habits,
-reports. Memory tools (`RememberTool`, `SearchMemoryTool`, `SearchChatsTool`, `TeachShortcutTool`) are added
+reports. Memory tools (`RememberTool`, `ForgetMemoryTool`, `SearchMemoryTool`, `SearchChatsTool`, `TeachShortcutTool`) are added
 after them. Users can hide tools (`ToolUsage.hidden`).
 
 ## Memory and recall
 
 - **Chat**: one permanent conversation in `chats.db` (`ChatStore.mainConversation()`), loaded 100 messages at a
   time (`ChatStore.PAGE`). Messages from outside the chat screen go through `data/ChatLog.post`.
-- **Long-term memory**: `memory.db`, `SqliteMemoryStore` with FTS4 and categories (`MemoryCategories`).
+- **Long-term memory**: `memory.db`, `SqliteMemoryStore` with categories (`MemoryCategories`). Every request carries the
+  user's name and the newest facts of the personal folders (`CoreFacts`), with the day each was saved; the rest is found by
+  meaning, and by words (`FactWords`).
   Shown and edited in the Memory screen ("بياناتي").
 - **Meaning model**: `semantic/MeaningModel` downloads EmbeddingGemma 300M q4 (about 200 MB) from Hugging Face
   and runs it with ONNX Runtime. `Recall` searches memory, chats and fast-brain experience by meaning when the model

@@ -59,6 +59,7 @@ class AddReminderTool : Tool {
 
 class ListRemindersTool : Tool {
     override val name = "list_reminders"
+    override val readOnly = true
     override val title = "التذكيرات"
     override val description = "List the user's reminders (upcoming by default) and saved places."
     override val parameters = Schema.obj("include_done" to Schema.string("'true' to include finished ones"))

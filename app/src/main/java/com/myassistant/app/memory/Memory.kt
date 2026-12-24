@@ -30,7 +30,7 @@ object MemoryCategories {
 
 /**
  * Long-term memory, stored only on the phone.
- * Full-text search (SQLite FTS4), plus meaning fingerprints from the on-device model when it's downloaded.
+ * Search by words (FactWords), plus meaning fingerprints from the on-device model when it's downloaded.
  * All methods are blocking — call them off the main thread.
  */
 interface MemoryStore {
@@ -71,6 +71,24 @@ fun MemoryStore.addOnce(text: String, category: String = MemoryCategories.GENERA
     }
 } catch (_: RuntimeException) { // a database error: everything above was undone
     null
+}
+
+/**
+ * Forgets the fact that says [text] (every copy of it), and saves [replacement] in the same folder unless it's blank.
+ * Null = no such fact is saved; false = the change failed and nothing was touched.
+ */
+fun MemoryStore.forget(text: String, replacement: String = ""): Boolean? = try {
+    atomically {
+        val copies = copiesOf(text)
+        copies.forEach { delete(it.id) }
+        when {
+            copies.isEmpty() -> null
+            replacement.isBlank() -> true
+            else -> true.also { check(addOnce(replacement, copies.first().category) != null) { "not saved" } }
+        }
+    }
+} catch (_: RuntimeException) { // a database error: everything above was undone
+    false
 }
 
 private val spaces = Regex("\\s+")
@@ -173,23 +191,14 @@ class SqliteMemoryStore(context: Context) :
         }
     }
 
+    /** Reads every fact's words once (see [FactWords]): the full-text index alone misses "بنتي" for "لبنتي". */
     override fun search(query: String, limit: Int): List<MemoryItem> {
-        val terms = ArabicText.terms(query)
-        if (terms.isEmpty()) return emptyList()
-        val match = terms.joinToString(" OR ") { "$it*" }
-        val found = readableDatabase.rawQuery(
-            "SELECT docid, text, created_at, norm FROM memories WHERE norm MATCH ? ORDER BY docid DESC LIMIT 200",
-            arrayOf(match),
-        ).use { c ->
-            buildList {
-                while (c.moveToNext()) {
-                    val norm = c.getString(3).orEmpty()
-                    val score = terms.count { t -> norm.split(' ').any { it.startsWith(t) } }
-                    add(score to MemoryItem(c.getLong(0), c.getString(1), c.getLong(2)))
-                }
-            }
-        }
-        return withCategories(found.sortedByDescending { it.first }.take(limit).map { it.second })
+        if (ArabicText.terms(query).isEmpty()) return emptyList()
+        return readableDatabase.rawQuery("SELECT docid, text, created_at, norm FROM memories", null).use { c ->
+            FactWords.rank(query, generateSequence {
+                if (c.moveToNext()) MemoryItem(c.getLong(0), c.getString(1), c.getLong(2)) to c.getString(3).orEmpty() else null
+            }, limit)
+        }.let { withCategories(it) }
     }
 
     override fun recent(limit: Int): List<MemoryItem> =

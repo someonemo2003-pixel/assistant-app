@@ -37,8 +37,8 @@ internal class TaskTrace : AbstractCoroutineContextElement(Key) {
                 error = if (result is String) com.myassistant.app.tools.Outcome.problem(result) else null
             }
         } finally {
-            tools.put(JSONObject().put("tool", name).put("ms", elapsed() - at).put("ok", error == null)
-                .put("error", error))
+            val row = JSONObject().put("tool", name).put("ms", elapsed() - at).put("ok", error == null).put("error", error)
+            synchronized(tools) { tools.put(row) } // lookups may end at the same time
         }
     }
 

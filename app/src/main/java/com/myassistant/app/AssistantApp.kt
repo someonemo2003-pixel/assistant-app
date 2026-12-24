@@ -137,6 +137,7 @@ class AppGraph(context: Context) {
     val tools = ToolRegistry(
         actionTools + listOf(
             RememberTool(),
+            com.myassistant.app.tools.ForgetMemoryTool(),
             SearchMemoryTool(),
             SearchChatsTool(),
             TeachShortcutTool(actionTools.filter { it.learnable && it.name != "run_recipe" }.associate { it.name to it.description }),
