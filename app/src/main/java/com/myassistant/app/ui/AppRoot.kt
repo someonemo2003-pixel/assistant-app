@@ -22,7 +22,11 @@ import com.myassistant.app.ui.universe.UniverseMoonTouch
 @Composable
 fun AppRoot(vm: AppViewModel = viewModel()) {
     BackHandler(enabled = vm.screen != Screen.Chat) {
-        vm.screen = if (vm.screen == Screen.ModuleSettings) Screen.Modules else Screen.Chat
+        vm.screen = when (vm.screen) {
+            Screen.ModuleSettings -> Screen.Modules
+            Screen.Permissions -> vm.permissionsFrom
+            else -> Screen.Chat
+        }
     }
 
     val state = androidx.compose.runtime.saveable.rememberSaveableStateHolder()

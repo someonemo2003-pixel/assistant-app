@@ -52,7 +52,7 @@ private fun IndexLine(icon: ImageVector, title: String, onClick: () -> Unit) {
         .heightIn(min = 54.dp).padding(horizontal = 6.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Icon(icon, null, tint = Lunar.colors.accent, modifier = Modifier.size(21.dp))
-        Text(title, Modifier.weight(1f).padding(horizontal = 14.dp), style = Lunar.type.bodyMid)
+        Text(title, Modifier.weight(1f).padding(horizontal = 14.dp).wrapContentWidth(Alignment.Start), style = Lunar.type.bodyMid)
         Icon(NovaIcons.OpenOut, null, tint = Lunar.colors.textFaint, modifier = Modifier.size(17.dp))
     }
     LunarDivider()
@@ -72,6 +72,7 @@ internal fun CompassSheet(vm: AppViewModel, dismiss: () -> Unit, models: () -> U
             Text("دليل نوفا", style = Lunar.type.title)
             SectionHeading("يومك")
             IndexLine(NovaIcons.CheckCircle, "العادات والمهام") { open(Screen.Daily) }
+            IndexLine(NovaIcons.Streaks, "Streaks") { open(Screen.Streaks) }
             IndexLine(NovaIcons.Journal, "الذاكرة والتذكيرات") { open(Screen.Memory) }
             IndexLine(NovaIcons.Document, "البريد") { open(Screen.Settings, "gmail") }
             SectionHeading("المساعد")
