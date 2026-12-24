@@ -39,10 +39,12 @@ content and force slash commands LTR. Directional icons mirror in RTL.
 ## One chat
 
 `ui/chat/universe/` contains the conversation, composer, message actions, shared extras and compass.
-The compass sheet groups daily tools, assistant settings, privacy and appearance. The journal opens
-memory and reminders. Tapping the model opens the picker or provider setup. The header folds for
-typing, browsing older messages, small windows, pending attachments, replies and confirmations.
-The live miniature remains visible and a down arrow returns to the newest message.
+The compass sheet groups daily tools, assistant settings, privacy and appearance, including memory and
+reminders. Tapping the model opens the picker or provider setup. The top bar never folds: the compass and
+the NOVA wordmark are its only parts, and its end corner stays empty. The moon floats in the largest free
+gap between messages, and falls back to that corner when the conversation fills the screen, so it is always
+in view while scrolling and typing. Don't add a control to that corner or a panel that hides the moon.
+A down arrow returns to the newest message.
 
 Keep the single permanent chat and older-message paging. Preserve streamed replies, file and video
 cards, quote, edit, copy, share, regenerate, tool steps, error, permission and confirmation cards.

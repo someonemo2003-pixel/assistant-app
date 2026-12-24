@@ -178,7 +178,7 @@ fun UniverseMoonTouch() {
             .graphicsLayer {
                 val s = UniverseScene
                 s.frame.longValue
-                if (!s.touching || s.mood == MoonMood.Compact || s.mood == MoonMood.Page) {
+                if (!s.touching || s.mood == MoonMood.Page) {
                     val r = if (s.tucked || s.mood == MoonMood.Page) 0f else s.visibleRadius()
                     frozen[0] = if (r > 0f) s.moonX + s.driftX - size.width / 2 else -size.width * 2
                     frozen[1] = s.moonY + s.driftY - size.height / 2

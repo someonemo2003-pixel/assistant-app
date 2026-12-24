@@ -59,6 +59,32 @@ class UniverseSceneTest {
         }
     }
 
+    /** A 360 dp phone, text from edge to edge: the open corner of the chat's top bar still holds the moon. */
+    @Test fun aFullChatKeepsTheMoonInTheTopCorner() {
+        val screen = Area(0f, 0f, 1080f, 2200f)
+        val held = mapOf(
+            "menu" to Area(918f, 42f, 1062f, 186f),
+            "wordmark" to Area(223f, 30f, 857f, 198f),
+            "message" to Area(0f, 228f, 1080f, 1900f),
+            "composer" to Area(0f, 1900f, 1080f, 2200f),
+        )
+        scene.setViewport(screen.width, screen.height, 3f, screen)
+        scene.setChatMood(MoonMood.Companion)
+        try {
+            held.forEach { (key, area) -> scene.occupy(key, area) }
+            for (reading in listOf(false, true)) {
+                scene.reading = reading
+                repeat(120) { scene.tick(0.016f) }
+                assertTrue(scene.visibleRadius() > 12f * scene.density)
+                assertTrue(scene.moonX < 223f && scene.moonY < 228f)
+            }
+        } finally {
+            scene.reading = false
+            held.keys.forEach { scene.occupy(it, null) }
+            scene.setChatMood(MoonMood.Hero)
+        }
+    }
+
     @Test fun settingsReachTheNextDrawAndControlTheOrbit() {
         val before = uniforms()
         settings.changeStarDensity(1.5f)
