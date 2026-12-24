@@ -25,4 +25,10 @@ class AskFirstTest {
     @Test fun oneOkCoversTheGroup() {
         assertFalse(Tool.askFirst(perCall = true, isSend = false, confirmSends = true, groupApproved = true))
     }
+
+    @Test fun a_message_right_after_outside_content_is_asked_about_even_with_the_switch_off() {
+        assertTrue(Tool.askFirst(perCall = true, isSend = true, confirmSends = false, groupApproved = false, afterOutside = true))
+        // Nothing else changes: a tool that never asks still doesn't.
+        assertFalse(Tool.askFirst(perCall = false, isSend = false, confirmSends = false, groupApproved = false, afterOutside = true))
+    }
 }

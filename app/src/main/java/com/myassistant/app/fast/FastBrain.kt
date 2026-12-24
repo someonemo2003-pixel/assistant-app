@@ -50,7 +50,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         val now = SystemClock.elapsedRealtime()
         if (correction != null && now - correction.at > FIVE_MINUTES) return@withContext
         val phrase = correction?.phrase ?: request
-        if (phrase.isBlank() || TeachPhrase.saveLast(phrase) || TeachPhrase.looksLikeLesson(phrase)) return@withContext
+        if (phrase.isBlank() || InContext.only(phrase) || TeachPhrase.saveLast(phrase) || TeachPhrase.looksLikeLesson(phrase)) return@withContext
         val json = runCatching { JSONObject(args.ifBlank { "{}" }) }.getOrNull() ?: return@withContext
         val action = Action(name, json, reply.take(200).ifBlank { "تمام ✓" })
         recent = Recent(phrase, action, now)
@@ -66,6 +66,8 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         return trace?.tool(tool.name) { tool.execute(args, ctx) } ?: tool.execute(args, ctx)
     }
 
+    /** The messages of a quick answer, or null when the cloud AI should take it. When the last one is a tool result, the steps
+     *  are done but the answer is still to be written from what they show. */
     suspend fun tryHandle(text: String, allowSemantic: Boolean = true): List<ChatMessage>? {
         if (withContext(Dispatchers.IO) { BrainLog.isBlocked(ctx.app, text) }) return null // the user said a fast answer to this was wrong
         val out = handle(text, allowSemantic)
@@ -183,12 +185,14 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
     private suspend fun fromExperience(text: String, userOnly: Boolean): List<ChatMessage>? {
         val exp = withContext(Dispatchers.IO) { ctx.experience.find(text) } ?: return null
         if (userOnly && exp.source != "user") return null
+        if (!usable(exp, text)) return null
         val tool = tools[exp.tool]?.takeIf { it.learnable } ?: return null
         val args = runCatching { JSONObject(exp.args) }.getOrNull() ?: return null
         val result = execute(tool, args)
         if (com.myassistant.app.tools.Outcome.of(result) != com.myassistant.app.tools.Outcome.DONE) return null // let the big brain try instead
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
         lastExperienceId = exp.id; lastHow = "exact"
+        if (needsFreshAnswer(exp)) return stepsOnly(exp.tool, args, result)
         return actionMessages(exp.tool, args, result, withStreak(result, exp.reply))
     }
 
@@ -198,7 +202,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
      */
     private suspend fun fromTemplate(text: String): List<ChatMessage>? {
         val all = withContext(Dispatchers.IO) { ctx.experience.all() }
-        val candidates = all.mapNotNull { e -> Templates.adapt(e.phrase, e.args, text, requireChange = true)?.let { e to it } }
+        val candidates = all.filter { usable(it, text) }.mapNotNull { e -> Templates.adapt(e.phrase, e.args, text, requireChange = true)?.let { e to it } }
             .sortedByDescending { it.first.uses }
         val (exp, argsJson) = candidates.firstOrNull() ?: return null
         // two different learned actions fit → not sure, let the big brain decide
@@ -208,7 +212,7 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
 
     /** Same request said differently: matched by the on-device meaning model. Never replays with a different name/number. */
     private suspend fun fromMeaning(text: String): List<ChatMessage>? {
-        val exp = ctx.recall.similarExperience(text) ?: return null
+        val exp = ctx.recall.similarExperience(text)?.takeIf { usable(it, text) } ?: return null
         val argsJson = Templates.adapt(exp.phrase, exp.args, text, requireChange = false) ?: return null
         return replay(exp, argsJson, "meaning", text)
     }
@@ -220,8 +224,21 @@ class FastBrain(private val tools: ToolRegistry, private val ctx: ToolContext) {
         if (com.myassistant.app.tools.Outcome.of(result) != com.myassistant.app.tools.Outcome.DONE) return null
         withContext(Dispatchers.IO) { ctx.experience.markUsed(exp.id) }
         lastExperienceId = exp.id; lastHow = how
+        if (needsFreshAnswer(exp)) return stepsOnly(exp.tool, args, result)
         val reply = if (argsJson == exp.args) exp.reply else Templates.adaptReply(exp.reply, exp.phrase, text)
         return actionMessages(exp.tool, args, result, withStreak(result, reply))
+    }
+
+    /** "اه" learned by an older version stays in the notebook but no longer runs anything. */
+    private fun usable(exp: Experience, text: String) = exp.source == "user" || !(InContext.only(text) || InContext.only(exp.phrase))
+
+    /** Screen steps learned from the big brain: their saved answer may hold what the screen said that day (a balance). */
+    private fun needsFreshAnswer(exp: Experience) = exp.tool == "run_recipe" && exp.source != "user"
+
+    /** The steps without an answer: ends with the tool's result, so the agent goes on to read the screen and answer. */
+    private fun stepsOnly(toolName: String, args: JSONObject, result: String): List<ChatMessage> {
+        recent = null
+        return actionMessages(toolName, args, result, "").dropLast(1)
     }
 
     private fun prayerTimeText(i: LocalIntent.PrayerTime): String {

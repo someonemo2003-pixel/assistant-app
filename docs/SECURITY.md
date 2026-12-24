@@ -18,6 +18,10 @@ Rules for contributors:
   first four).
 - Tools that send, delete, pay or post must set `requiresConfirmation = true` (or override `needsConfirmation`).
   Modules cannot call those tools.
+- Tool results with other people's words (mail, pages, notifications, files, the screen, the terminal, modules) reach the model
+  marked as untrusted (`agent/OutsideContent`). After such reading, in the same request or the next one, a message is always
+  asked about, even with "ask before sending" off. The terminal and OpenCode still run without a question.
+- The agent runs only the tools offered for that request, so "just talk" can't reach the terminal.
 
 ## Secrets in CI
 
