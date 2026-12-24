@@ -95,6 +95,9 @@ class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 1) {
     fun all(today: Long): List<CycleInfo> = load(null, today)
     fun get(id: Long, today: Long): CycleInfo? = load(id, today).firstOrNull()
 
+    /** Just the names, for telling whether a message is about one of them. */
+    fun titles(): List<String> = rows("SELECT title FROM cycles", null, "id", " ORDER BY id") { it.getString(0) }
+
     // ---------- writing ----------
 
     private fun <T> write(block: SQLiteDatabase.() -> T): T {

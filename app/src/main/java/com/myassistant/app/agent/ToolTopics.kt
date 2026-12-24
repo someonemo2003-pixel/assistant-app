@@ -21,6 +21,7 @@ internal object ToolTopics {
         words("رساله|رسايل|رسائل|واتس|whatsapp|اشعار|ابعت|ارسل|قول(?:ه|ها|هم|ي ل)(?!\\p{L})|رد علي|كلم(?:ي|ه|ها|هم)?(?!\\p{L})|send|messages?(?!\\p{L})|notifications?") to messages,
         words("ميعاد|معاد|مواعيد|اجتماع|calendar|meeting") to setOf("list_events", "add_event") + reminders,
         words("فكرني|تذكير|remind") to reminders,
+        words("ستريك|streaks?(?!\\p{L})") to setOf("streak_save", "streak_mark", "streak_list", "streak_delete"),
         words("منبه|صحيني|تايمر|مؤقت|alarm|timer") to setOf("set_alarm", "set_timer") + reminders,
         words("مهام|مهمات|تاسك|tasks?(?!\\p{L})|to-?do") to setOf("task_save", "task_done", "task_delete", "tasks_list"),
         words("ملف|ملفات|فايل|files?(?!\\p{L})|pdf") to setOf("list_files", "search_files", "read_file", "open_file"),

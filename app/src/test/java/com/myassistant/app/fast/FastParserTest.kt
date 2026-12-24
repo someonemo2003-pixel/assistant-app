@@ -104,6 +104,7 @@ class FastParserTest {
         assertEquals(LocalIntent.Streaks, p("الستريك بتاعي كام؟"))
         assertEquals(LocalIntent.Streaks, p("وريني الستريكات بتاعتي"))
         assertEquals(LocalIntent.Streaks, p("streak"))
+        assertEquals(LocalIntent.Streaks, p("ستريكس"))
         // starting, changing or stopping one needs the big brain, and is never saved as a fact
         assertNull(p("عاوزك تعملى streak يوميا لعدد من الاشياء و تحفظهم"))
         assertNull(p("احفظ ستريك المشي ساعة كل يوم"))

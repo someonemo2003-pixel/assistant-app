@@ -9,18 +9,19 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 class StreakSetTool : Tool {
-    override val name = "streak_set"
-    override val title = "ستريك"
+    override val name = "habit_goal_set"
+    override val title = "عادة يومية"
     override val description =
-        "Start a daily streak (ستريك) for something the user wants to do every day, or change its goal: e.g. walking 60 minutes, " +
-            "quran 5 pages, water 8 cups, prayers. Call once per thing. Also sets the evening reminder (remind_at) for all streaks. " +
+        "Follow a daily habit (عادة يومية) with an amount to reach every day, or change its goal: e.g. walking 60 minutes, " +
+            "quran 5 pages, water 8 cups, prayers. Not for ستريك: that is streak_save. " +
+            "Call once per thing. Also sets the evening reminder (remind_at) for all daily habits. " +
             "What the user does is then recorded with log_habit."
     override val parameters = Schema.obj(
         "habit" to Schema.string("Short English name, the same one used in log_habit: walking | exercise | quran | reading | study | sleep | water | prayers | …"),
         "title" to Schema.string("Its name in the user's words, e.g. المشي"),
         "goal" to Schema.number("How much counts as a done day (default: once)"),
         "unit" to Schema.string("minutes | hours | pages | cups | times"),
-        "remind_at" to Schema.string("Optional: evening reminder time 'HH:mm' (24h) for all streaks, or 'off'"),
+        "remind_at" to Schema.string("Optional: evening reminder time 'HH:mm' (24h) for all daily habits, or 'off'"),
     )
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
@@ -45,10 +46,10 @@ class StreakSetTool : Tool {
 }
 
 class StreakReportTool : Tool {
-    override val name = "streak_report"
-    override val title = "الستريكات"
+    override val name = "habit_goal_report"
+    override val title = "العادات اليومية"
     override val description =
-        "The user's daily streaks (ستريكات): days in a row, today's progress and the best run for each. Use it for 'الستريك بتاعي كام'."
+        "The user's daily habits with a goal (العادات اليومية): days in a row, today's progress and the best run for each. ستريكات are in streak_list."
     override val parameters = Schema.obj()
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String =
@@ -56,17 +57,17 @@ class StreakReportTool : Tool {
 }
 
 class StreakRemoveTool : Tool {
-    override val name = "streak_remove"
-    override val title = "إلغاء ستريك"
-    override val description = "Stop following a daily streak the user no longer wants. What was logged stays in the habit log."
-    override val parameters = Schema.obj("habit" to Schema.string("The streak's habit or title"), required = listOf("habit"))
+    override val name = "habit_goal_remove"
+    override val title = "إلغاء عادة يومية"
+    override val description = "Stop following a daily habit the user no longer wants. What was logged stays in the habit log. A ستريك is deleted with streak_delete."
+    override val parameters = Schema.obj("habit" to Schema.string("The habit or its title"), required = listOf("habit"))
     override val requiresConfirmation = true
-    override fun describe(args: JSONObject) = "إلغاء ستريك ${args.str("habit")} وعدد أيامه"
+    override fun describe(args: JSONObject) = "إلغاء العادة اليومية ${args.str("habit")} وعدد أيامها"
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val s = Streaks.find(ctx.app, args.str("habit").ifEmpty { return@withContext "Missing habit" })
-            ?: return@withContext "Error: no such streak. Streaks:\n${Streaks.report(ctx.app)}"
+            ?: return@withContext "Error: no such daily habit. Daily habits:\n${Streaks.report(ctx.app)}"
         Streaks.remove(ctx.app, s.habit)
-        "Stopped the streak: ${s.title}"
+        "Stopped the daily habit: ${s.title}"
     }
 }

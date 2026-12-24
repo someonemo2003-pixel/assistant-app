@@ -437,7 +437,7 @@ object FastParser {
         }
     }
 
-    private val streakRegex = Regex("""(?:ال|لل|ل|ب|بال)?(?:ستريك(?:ات)?(?:ي)?|streaks?)""")
+    private val streakRegex = Regex("""(?:ال|لل|ل|ب|بال)?(?:ستريك(?:ات|س)?(?:ي)?|streaks?)""")
     private val streakQuestionWords = setOf(
         "وريني", "هات", "كام", "كم", "ايه", "عندي", "بتاعي", "بتاعتي", "بتوعي", "اخبار", "وصل", "وصلت", "لكام", "بقي", "انا", "my", "show",
     )

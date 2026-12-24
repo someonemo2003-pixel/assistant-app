@@ -76,10 +76,11 @@ class LogHabitTool : Tool {
     override val description =
         "Record a habit the user did: e.g. quran (pages), study (minutes), sleep (hours), water (cups), exercise or walking (minutes), " +
             "or any other habit. Keep habit names short and consistent in English (quran, study, sleep, water, exercise, walking…). " +
-            "It also moves the habit's daily streak, if there is one: tell the user where the streak is from the result."
+            "It also moves the habit's daily goal, if there is one: tell the user where it stands from the result. " +
+            "Something the user follows as a ستريك is recorded with streak_mark instead."
     override val parameters = Schema.obj(
         "habit" to Schema.string("quran | study | sleep | water | exercise | walking | … "),
-        "amount" to Schema.number("How much. Leave out if the user only said they did it: a streak then counts its whole daily goal. Negative corrects a wrong entry"),
+        "amount" to Schema.number("How much. Leave out if the user only said they did it: a daily goal then counts as reached. Negative corrects a wrong entry"),
         "unit" to Schema.string("pages | minutes | hours | cups | …"),
         "note" to Schema.string("Optional, e.g. the subject studied"),
         "day" to Schema.string("today (default) | yesterday, for something they forgot to record"),

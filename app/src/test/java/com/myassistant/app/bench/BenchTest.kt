@@ -32,6 +32,7 @@ class BenchTest(private val case: Case) {
             defineCases(File("../modules"))
             defineExtra()
             defineFixes()
+            defineStreaks()
             return cases.toList()
         }
 
