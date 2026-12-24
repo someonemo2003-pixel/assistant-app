@@ -16,7 +16,7 @@ import kotlin.math.sqrt
 enum class OrbState { Idle, Listening, Thinking, Speaking }
 
 /** How the current screen wants the moon: large and central, a small companion, centre stage for voice, or tucked. */
-enum class MoonMood { Hero, Companion, Voice, Compact, Page }
+enum class MoonMood { Hero, Companion, Voice, Page }
 
 /**
  * The Pocket Universe scene: one long-lived object holding scene time, the stars, the moon (place, size, surface
@@ -126,7 +126,7 @@ object UniverseScene {
         abs(a.right - b.right) < 2 && abs(a.bottom - b.bottom) < 2
 
     // ---- Reading and typing calm the moon ---------------------------------------------------------------------------
-    /** True while the user scrolls, types or the keyboard is open: the moon moves into the toolbar. */
+    /** True while the user scrolls, types or the keyboard is open: the moon and its orbit hold almost still. */
     var reading = false
     private var calmK = 1f
 
@@ -428,7 +428,7 @@ object UniverseScene {
         val minSide = min(usable.width, usable.height)
         val size = UniverseSettings.moonSize * userScale
         // Pages render the same body in a reserved top-bar slot. Keep the chat anchor intact.
-        if (mood == MoonMood.Page || mood == MoonMood.Compact) return
+        if (mood == MoonMood.Page) return
         val ext = UniverseSettings.body.extent()
         val (want, px, py) = when (mood) {
             MoonMood.Hero -> Triple(minSide * 0.40f * size, 0.5f, 0.34f)
@@ -455,7 +455,7 @@ object UniverseScene {
     // The spring can cross a message or be overtaken by scrolling. Constrain the actual drawn
     // centre (including drift) every frame, even between two free-space searches.
     fun visibleRadius(): Float {
-        if (mood == MoonMood.Page || mood == MoonMood.Compact) return 0f
+        if (mood == MoonMood.Page) return 0f
         val room = MoonPlacement.clearance(usable, occupied, moonX + driftX, moonY + driftY)
         return min(moonR, (room - 2f * density) / UniverseSettings.body.extent(orbitK)).coerceAtLeast(0f)
     }
