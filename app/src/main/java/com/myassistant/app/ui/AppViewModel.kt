@@ -30,7 +30,7 @@ import kotlin.coroutines.resume
 /** How many of the latest chat messages Nova is given each turn (older ones are found by searching the chat). */
 private const val HISTORY = 300
 
-enum class Screen { Chat, Settings, Memory, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage, Daily }
+enum class Screen { Chat, Settings, Memory, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage, Daily, Streaks }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -85,6 +85,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     /** Address for Nova's browser page to open next. */
     var webUrl by mutableStateOf<String?>(null)
 
+    /** The streak a notification asked to see; the Streaks page takes it from here. */
+    var openCycle by mutableStateOf<Long?>(null)
+
     init {
         viewModelScope.launch {
             UiRequests.open.collect { s ->
@@ -98,7 +101,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                     "telegram" -> screen = Screen.TelegramShield
                     "health" -> openPage("health")
                     "daily" -> screen = Screen.Daily
+                    "streaks" -> screen = Screen.Streaks
                     else -> if (s.startsWith("page:")) openPage(s.removePrefix("page:"))
+                        else if (s.startsWith("streaks:")) { openCycle = s.removePrefix("streaks:").toLongOrNull(); screen = Screen.Streaks }
                         else if (s.startsWith("web:")) { webUrl = s.removePrefix("web:"); screen = Screen.Web }
                         else { setupSection = s; screen = Screen.Settings }
                 }
