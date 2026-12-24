@@ -24,6 +24,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,7 +51,7 @@ fun ModuleSettingsScreen(vm: AppViewModel) {
     val values = remember(id) {
         mutableStateMapOf<String, Any>().apply { m.settings.forEach { d -> put(d.key, fromJson(d, vm.modules.settingJson(id, d.key))) } }
     }
-    var savedAt by remember { mutableStateOf(0L) }
+    var savedAt by remember { mutableLongStateOf(0L) }
     var status by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(id, savedAt) {
         if (savedAt > 0) delay(800) // after a pause in typing
@@ -225,7 +227,7 @@ private fun ItemsEditor(d: SettingDef, rows: List<*>, onChange: (Any) -> Unit) {
     @Suppress("UNCHECKED_CAST")
     val list = rows.map { (it as? Map<String, Any>).orEmpty() }
     val expanded = remember(d.key) { mutableStateMapOf<Int, Boolean>() }
-    var confirmDelete by remember { mutableStateOf(-1) }
+    var confirmDelete by remember { mutableIntStateOf(-1) }
     val titleKey = d.itemTitle ?: d.fields.firstOrNull()?.key
     list.forEachIndexed { i, row ->
         val isOpen = expanded[i] == true

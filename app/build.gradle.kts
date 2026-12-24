@@ -8,10 +8,10 @@ val buildNumber = System.getenv("BUILD_NUMBER")?.toIntOrNull() ?: 1
 android {
     namespace = "com.myassistant.app"
     // The Edge extension ships inside Nova (assets/edge/...), so Nova can build and install new versions by itself.
-    sourceSets.getByName("main").assets.srcDir("../extensions")
+    sourceSets.getByName("main").assets.directories += "../extensions"
     // Telegram's library (TDLib): downloaded by CI from the "tdlib-…" release that tdlib.yml builds from Telegram's source.
-    sourceSets.getByName("main").java.srcDir("tdlib/java")
-    sourceSets.getByName("main").jniLibs.srcDir("tdlib/libs")
+    sourceSets.getByName("main").java.directories += "tdlib/java"
+    sourceSets.getByName("main").jniLibs.directories += "tdlib/libs"
     compileSdk {
         version = release(37) { minorApiLevel = 2 }
     }

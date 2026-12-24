@@ -26,23 +26,19 @@ Found while preparing the handover (December 2026). Each item names where it liv
 9. No instrumented tests and no UI tests in the repo. An earlier interface was checked with Robolectric
     screenshots in a separate scratch copy (see `TESTING.md`). Those screenshots predate Pocket Universe
     and exclude dialogs, popups and the lock-screen activities.
-10. No recorded phone check of the individual items (v7.7.32 was reported as working in general): voice and the orb's per-word pulse (depends on the TTS engine calling
+10. No recorded phone check of the individual items (v7.7.32 was reported as working in general): voice and the moon's per-word pulse (depends on the TTS engine calling
     `onRangeStart`), file picking, Google sign-in, Strict and Prayer lock screens, blur smoothness, the + menu and the
     model sheet.
 
 ## Code
-11. Large files: `ui/AppViewModel.kt` (~750 lines), `agent/Agent.kt` (~620), `admin/DeviceOwner.kt` (~540). Splitting
+11. Large files: `ui/AppViewModel.kt` (~750 lines), `agent/Agent.kt` (~660, `runTraced` alone is ~340), `admin/DeviceOwner.kt` (~580). Splitting
     by concern would ease changes.
-12. The thinking line (`WorkingLine` in `ui/chat/universe/ChatBubbles.kt`) computes seconds from `AgentStatus.startedAt`; if it shows
-    before `AgentStatus.start()` runs, the count is measured from 0 and is huge. Seen in test renders only.
-13. Navigation is a single `vm.screen` value with no back stack (`ui/AppRoot.kt`).
+12. Navigation is a single `vm.screen` value with no back stack (`ui/AppRoot.kt`).
 
 ## Performance
-14. Many always-on pieces: accessibility service, notification listener, DNS VPN, location foreground service,
-    several WorkManager jobs (one every ~15 minutes). Watch battery reports when adding more.
-15. Haze blur costs GPU time. It is used only on floating surfaces over a still sky; don't animate anything under
+13. Many always-on pieces: accessibility service, notification listener, DNS VPN, location updates, several
+    WorkManager jobs (one every ~15 minutes). Watch battery reports when adding more.
+14. Haze blur costs GPU time. It is used only on floating surfaces over a still sky; don't animate anything under
     glass. Dialogs and sheets use a tinted veil, not real blur.
-16. The meaning model is about 200 MB (downloaded once) and runs on the CPU with ONNX Runtime; `Recall` indexes
+15. The meaning model is about 200 MB (downloaded once) and runs on the CPU with ONNX Runtime; `Recall` indexes
     new items in the background.
-17. The Nova Orb animates every frame while visible (top bar, voice panel, empty chat). Each is a small layer and it
-    stops when animations are disabled, but keep the number of live orbs low (answers use a still mini-moon).

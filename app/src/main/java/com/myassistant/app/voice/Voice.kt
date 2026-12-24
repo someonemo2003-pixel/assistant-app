@@ -126,7 +126,7 @@ class Speaker(context: Context) {
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
 
     private val _beat = MutableStateFlow(0)
-    /** Goes up by one as each word starts being spoken (where the voice engine reports it); drives Nova's orb. */
+    /** Goes up by one as each word starts being spoken (where the voice engine reports it); drives the moon's pulse. */
     val beat: StateFlow<Int> = _beat.asStateFlow()
 
     private val tts: TextToSpeech = TextToSpeech(context.applicationContext) { status ->

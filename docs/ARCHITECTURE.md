@@ -141,7 +141,7 @@ after them. Users can hide tools (`ToolUsage.hidden`).
 | `control/NotificationReader` | Notification listener | Stores notifications, missed messages, auto-reply, WhatsApp watching |
 | `admin/DnsFilterVpn` | `VpnService` (always-on as device owner) | DNS-only VPN to a family filter; pauses itself if DNS stops answering |
 | `admin/BankPauseService` | Foreground service (`specialUse`) | Pauses protection temporarily for banking apps, then restores it |
-| `places/PlaceService` | Foreground service (`location`) | Place tracking for reminders and reports |
+| `places/PlaceFixReceiver` | `BroadcastReceiver` (no service) | Location updates from Android for place tracking, prayer places and reports |
 | `voice/MicTileService` | Quick settings tile | Starts listening |
 | `UpdateWorker`, `ModulesWorker` | WorkManager | APK updates from GitHub Releases; module updates every 6 hours |
 | `NovaReportWorker`, `WeeklyReportWorker`, `TeacherWorker`, `ProactiveWorker`, `SampleWorker`, `TgShieldWorker` | WorkManager | 3-day report; weekly report; nightly teacher that reviews the day's log and teaches the fast brain; proactive check every couple of waking hours that sends at most one useful notification; a ~15-minute watchdog that keeps blocking, focus, place tracking and prayer times running; Telegram shield hourly check |

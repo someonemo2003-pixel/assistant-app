@@ -3,6 +3,7 @@ package com.myassistant.app.ui
 import android.app.Application
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -175,7 +176,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var voiceMode by mutableStateOf(false)
         private set
     /** Set by the activity when the app was opened from the mic shortcut/tile/assist button. */
-    var listenRequest by mutableStateOf(0)
+    var listenRequest by mutableIntStateOf(0)
     var foreground = true
 
     fun startListening() {

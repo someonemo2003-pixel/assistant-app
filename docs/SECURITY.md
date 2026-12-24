@@ -26,6 +26,11 @@ Repository Actions secrets: `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
 (Telegram app id), `NOVA_MODULES_KEY` (private key that signs modules; the public half is
 `ModuleSignature.PUBLIC_KEY` in `app/src/main/java/com/myassistant/app/modules/ModuleSignature.kt`). Their values are not in the repo and must not be added to it.
 
+## Files other apps share to Nova
+
+`MainActivity` takes files from any app. `core/SharedFiles` refuses addresses inside Nova's own storage or providers, so
+another app can't make Nova attach its own keys or chats.
+
 ## Network endpoints the app calls
 
 - AI providers chosen by the user (NVIDIA, Groq, Google Gemini, OpenRouter, or custom OpenAI-compatible URLs).
@@ -44,14 +49,14 @@ Repository Actions secrets: `SIGNING_KEYSTORE_BASE64`, `SIGNING_STORE_PASSWORD`,
 | Accessibility | `BIND_ACCESSIBILITY_SERVICE` (`ScreenService`) | Reading the screen and tapping/typing for screen tools |
 | Device owner / admin | `BIND_DEVICE_ADMIN` (`AdminReceiver`), `WRITE_SECURE_SETTINGS`, `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, `REQUEST_INSTALL_PACKAGES`, `REQUEST_DELETE_PACKAGES` | Blocking apps, protecting Nova, silent updates |
 | VPN | `BIND_VPN_SERVICE` (`DnsFilterVpn`) | DNS-only family filter |
-| Audio | `RECORD_AUDIO`, `READ_MEDIA_AUDIO`, `FOREGROUND_SERVICE_MEDIA_PLAYBACK` | Voice input, Quran player |
-| Location | `ACCESS_FINE/COARSE/BACKGROUND_LOCATION`, `FOREGROUND_SERVICE_LOCATION` | Places, prayer lock places, reminders by place |
+| Audio | `RECORD_AUDIO`, `READ_MEDIA_AUDIO` | Voice input, Quran player |
+| Location | `ACCESS_FINE/COARSE/BACKGROUND_LOCATION` | Places, prayer lock places, reminders by place |
 | Phone and messages | `CALL_PHONE`, `READ_CALL_LOG`, `READ_SMS`, `SEND_SMS`, `READ_CONTACTS` | Calls, missed calls, SMS, finding contacts |
 | Calendar | `READ_CALENDAR`, `WRITE_CALENDAR` | Calendar tools |
-| Storage | `MANAGE_EXTERNAL_STORAGE`, `READ/WRITE_EXTERNAL_STORAGE` | File tools |
+| Storage | `MANAGE_EXTERNAL_STORAGE` | File tools |
 | Usage | `PACKAGE_USAGE_STATS`, `ACTIVITY_RECOGNITION` | Screen time, reports, sleep detection |
 | Background | `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, `RECEIVE_BOOT_COMPLETED`, `WAKE_LOCK`, `SCHEDULE_EXACT_ALARM`, `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` | Reminders, prayers, services that must keep running |
-| Device | `WRITE_SETTINGS`, `BLUETOOTH`, `BLUETOOTH_ADMIN`, `BLUETOOTH_CONNECT`, `com.android.alarm.permission.SET_ALARM` | Device toggles, alarms |
+| Device | `WRITE_SETTINGS`, `BLUETOOTH_CONNECT`, `com.android.alarm.permission.SET_ALARM` | Device toggles, alarms |
 | Termux | `com.termux.permission.RUN_COMMAND` | Terminal and OpenCode tools |
 
 The Permissions screen (`ui/PermissionsScreen.kt`) walks the user through granting them. (The first-run setup
@@ -59,6 +64,6 @@ wizard for other phones was removed: Nova is the owner's own phone only.)
 
 ## Protection features are deliberately hard to undo
 
-As device owner, blocking is permanent by design (`admin/DeviceOwner.kt`): there is no unblock and no way to give up
-control from the app, apart from temporary allows of up to 24 hours. Treat changes here as product decisions for the
+As device owner, blocking is permanent by design (`admin/DeviceOwner.kt`): there is no unblock, no temporary allow
+and no way to give up control from the app. Treat changes here as product decisions for the
 owner, not refactors.

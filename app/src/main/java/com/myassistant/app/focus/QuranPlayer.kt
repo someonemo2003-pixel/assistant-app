@@ -9,6 +9,7 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.ContextCompat
@@ -24,7 +25,7 @@ object QuranPlayer {
 
     var tracks by mutableStateOf<List<Track>>(emptyList())
         private set
-    var index by mutableStateOf(-1)
+    var index by mutableIntStateOf(-1)
         private set
     var playing by mutableStateOf(false)
         private set

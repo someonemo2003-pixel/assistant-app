@@ -30,7 +30,6 @@
 -keep class org.mozilla.classfile.** { *; }
 -dontwarn org.mozilla.javascript.**
 -dontwarn org.mozilla.classfile.**
--dontwarn java.beans.**
 -dontwarn javax.script.**
 -dontwarn jdk.dynalink.**
 

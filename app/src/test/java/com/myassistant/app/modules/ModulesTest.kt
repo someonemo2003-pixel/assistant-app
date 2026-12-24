@@ -26,7 +26,7 @@ class ModulesTest {
             if (name in setOf("http", "ai", "browser.run")) Thread.sleep(slow)
             return when (name) {
                 "storage.get" -> store[key] ?: "null"
-                "storage.set" -> { store[key] = a.opt("value").toString(); "true" }
+                "storage.set" -> { store[key] = "${a.opt("value")}"; "true" }
                 "settings.get" -> if (key == "interests") """["علوم","تاريخ"]""" else "null"
                 "memory" -> "[]"
                 "browser.run" -> """{"error":"Edge offline"}"""
