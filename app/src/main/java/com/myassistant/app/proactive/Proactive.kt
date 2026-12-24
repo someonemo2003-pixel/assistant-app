@@ -1,16 +1,9 @@
 package com.myassistant.app.proactive
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -22,6 +15,7 @@ import androidx.work.WorkerParameters
 import com.myassistant.app.AssistantApp
 import com.myassistant.app.MainActivity
 import com.myassistant.app.core.ChatMessage
+import com.myassistant.app.core.Notices
 import com.myassistant.app.core.Role
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -128,13 +122,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
     /** Writes the nudge in Nova's one chat (so the user can reply to it) and shows a notification. */
     private suspend fun deliver(ctx: Context, text: String) {
         com.myassistant.app.data.ChatLog.post(ctx, text, "نوفا")
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "اقتراحات نوفا", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(ctx, CHANNEL, "اقتراحات نوفا")) return
         val open = PendingIntent.getActivity(
             ctx, 7, Intent(ctx, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -148,7 +136,7 @@ Otherwise reply with ONE line in friendly, short Egyptian Arabic (max ~140 chara
             .setAutoCancel(true)
             .addExtras(android.os.Bundle().apply { putBoolean(com.myassistant.app.data.ChatLog.IN_CHAT, true) })
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(4343, n) }
+        Notices.post(ctx, 4343, n)
     }
 }
 

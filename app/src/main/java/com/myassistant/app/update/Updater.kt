@@ -1,18 +1,12 @@
 package com.myassistant.app.update
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
-import android.content.pm.PackageManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
@@ -25,6 +19,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.myassistant.app.ai.Http
+import com.myassistant.app.core.Notices
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -43,6 +38,7 @@ object Updater {
     private const val REPO = "someonemo2003-pixel/assistant-app"
     private const val WORK = "auto_update"
     private const val CHANNEL = "updates"
+    private const val CHANNEL_NAME = "التحديثات"
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
     fun autoOn(ctx: Context) = prefs(ctx).getBoolean("auto", true)
@@ -104,19 +100,14 @@ object Updater {
             ctx, 79, Intent(ctx, UpdateReceiver::class.java).setAction(ACTION_NOW),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "التحديثات", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(ctx, CHANNEL, CHANNEL_NAME)) return
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("نسخة نوفا جديدة ${r.version}")
             .setContentText("هتنزل لوحدها أول ما تفتح واي فاي (حوالي 100 ميجا).")
             .addAction(0, "نزّلها دلوقتي على الداتا", now)
             .setAutoCancel(true).build()
-        if (Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        ) runCatching { NotificationManagerCompat.from(ctx).notify(7071, n) }
+        Notices.post(ctx, 7071, n)
     }
 
     /** Checks and installs if there's a newer version. Returns a short status for the UI. */
@@ -198,20 +189,14 @@ object Updater {
     const val ACTION_NOW = "com.myassistant.app.UPDATE_NOW"
 
     fun notify(ctx: Context, title: String, text: String, intent: Intent? = null) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "التحديثات", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(ctx, CHANNEL, CHANNEL_NAME)) return
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title).setContentText(text).setAutoCancel(true)
         if (intent != null) b.setContentIntent(
             PendingIntent.getActivity(ctx, 78, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
         )
-        runCatching { NotificationManagerCompat.from(ctx).notify(7070, b.build()) }
+        Notices.post(ctx, 7070, b.build())
     }
 }
 

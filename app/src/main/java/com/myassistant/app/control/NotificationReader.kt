@@ -1,22 +1,17 @@
 package com.myassistant.app.control
 
-import android.Manifest
 import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.RemoteInput
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import com.myassistant.app.MainActivity
+import com.myassistant.app.core.Notices
 import java.lang.ref.WeakReference
 
 /**
@@ -143,13 +138,7 @@ class NotificationReader : NotificationListenerService() {
     }
 
     private fun postAlert(title: String, text: String, rule: String) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(ALERT_CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(ALERT_CHANNEL, "تنبيهات مهمة", NotificationManager.IMPORTANCE_HIGH))
-        }
+        if (!Notices.ready(this, ALERT_CHANNEL, "تنبيهات مهمة", high = true)) return
         val open = PendingIntent.getActivity(
             this, 0, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
@@ -164,7 +153,7 @@ class NotificationReader : NotificationListenerService() {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(this).notify((System.nanoTime() % Int.MAX_VALUE).toInt(), notif) }
+        Notices.post(this, (System.nanoTime() % Int.MAX_VALUE).toInt(), notif)
     }
 
     private fun appLabel(pkg: String) = runCatching {

@@ -1,6 +1,7 @@
 package com.myassistant.app.focus
 
 import androidx.core.content.edit
+import com.myassistant.app.core.wakeAt
 import com.myassistant.app.ui.lunar.*
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -150,8 +151,7 @@ object StrictMode {
             android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
         if (b == null) { am.cancel(pi); return }
         runCatching {
-            if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, b.first, pi)
-            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, b.first, pi)
+            am.wakeAt(b.first, pi)
         }
     }
 

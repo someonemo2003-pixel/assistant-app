@@ -14,6 +14,7 @@ import android.location.Location
 import android.location.LocationManager
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import com.myassistant.app.core.wakeAt
 import com.myassistant.app.reminders.ReminderStore
 import com.myassistant.app.reminders.SavedPlace
 import java.text.SimpleDateFormat
@@ -255,8 +256,7 @@ object PlaceTracker {
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT,
             )
             val at = System.currentTimeMillis() + PlaceRate.msToNextPeriod() + 5_000L
-            if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi)
+            am.wakeAt(at, pi)
         }
     }
 }

@@ -1,16 +1,12 @@
 package com.myassistant.app.modules
 
 import androidx.core.content.edit
+import com.myassistant.app.core.Notices
 import com.myassistant.app.update.reportTo
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.PackageManager
-import android.os.Build
 import android.util.Log
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.myassistant.app.ai.ProviderRouter
 import com.myassistant.app.core.ChatMessage
@@ -545,13 +541,7 @@ class ModuleHost(
      * running the module's act_<fn> with {value}; tag → one notification per tag (a new one replaces the old).
      */
     private fun notify(m: ModuleManifest, title: String, text: String, opts: JSONObject? = null) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = context.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "القطع", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(context, CHANNEL, "القطع")) return
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .setContentTitle(title.ifBlank { m.name }.take(80))
@@ -576,7 +566,7 @@ class ModuleHost(
                 android.app.PendingIntent.FLAG_IMMUTABLE or android.app.PendingIntent.FLAG_UPDATE_CURRENT)
             n.addAction(0, act.optString("label").take(30), pi)
         }
-        runCatching { NotificationManagerCompat.from(context).notify(nid, n.build()) }
+        Notices.post(context, nid, n.build())
     }
 
     companion object {

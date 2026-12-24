@@ -3,8 +3,6 @@ package com.myassistant.app.reminders
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ContentValues
@@ -13,12 +11,12 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.location.LocationManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import android.content.pm.PackageManager
 import com.myassistant.app.MainActivity
+import com.myassistant.app.core.Notices
+import com.myassistant.app.core.wakeAt
 
 data class Reminder(
     val id: Long,
@@ -147,8 +145,7 @@ object ReminderScheduler {
         } else {
             val am = ctx.getSystemService(AlarmManager::class.java)
             val pi = pending(ctx, r.id, false)
-            if (canExact(ctx)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.at, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, r.at, pi)
+            am.wakeAt(r.at, pi)
         }
     }
 
@@ -178,13 +175,7 @@ object ReminderScheduler {
     fun next(at: Long, repeat: String, after: Long): Long = Repeat.next(at, repeat, after)
 
     fun notify(ctx: Context, r: Reminder) {
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "التذكيرات", NotificationManager.IMPORTANCE_HIGH))
-        }
+        if (!Notices.ready(ctx, CHANNEL, "التذكيرات", high = true)) return
         val open = PendingIntent.getActivity(ctx, 9, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
         val title = if (r.isPlace) "" + (if (r.event == "leave") "وإنت خارج من ${r.place}" else "وصلت ${r.place}") else "تذكير"
         val n = NotificationCompat.Builder(ctx, CHANNEL)
@@ -197,7 +188,7 @@ object ReminderScheduler {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(10_000 + r.id.toInt(), n) }
+        Notices.post(ctx, 10_000 + r.id.toInt(), n)
     }
 }
 

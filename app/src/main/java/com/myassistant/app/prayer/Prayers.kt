@@ -1,23 +1,18 @@
 package com.myassistant.app.prayer
 
-import android.Manifest
 import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
-import android.os.Build
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
-import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import com.myassistant.app.core.Notices
+import com.myassistant.app.core.wakeAt
 import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.streaks.HabitRow
 import com.myassistant.app.streaks.Streak
@@ -193,17 +188,14 @@ object Prayers {
 
     /** Outside the lock places: a plain adhan notification instead of the lock. */
     private fun notifyOnly(ctx: Context, p: Prayer) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "الصلاة", NotificationManager.IMPORTANCE_HIGH))
-        }
+        if (!Notices.ready(ctx, CHANNEL, "الصلاة", high = true)) return
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("أذان ${p.ar}")
             .setContentText("مفيش قفل هنا. قول لـ Nova \"صليت\" لما تصلي.")
             .setAutoCancel(true)
             .build()
-        runCatching { nm.notify(7150, n) }
+        Notices.post(ctx, 7150, n)
     }
 
     fun minMax(p: Prayer, adhan: Long): Pair<Int, Int> = if (p == Prayer.DHUHR && isFriday(adhan)) 25 to 60 else 7 to 20
@@ -233,8 +225,7 @@ object Prayers {
     private fun alarm(ctx: Context, at: Long, pi: PendingIntent) {
         val am = ctx.getSystemService(AlarmManager::class.java)
         runCatching {
-            if (am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
-            else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
+            am.wakeAt(at, pi)
         }
     }
 
@@ -293,19 +284,13 @@ object Prayers {
 
     fun onHalf(ctx: Context, p: Prayer, adhan: Long) {
         if (HabitStore.get(ctx).status(dayKey(adhan), p) != null) return
-        if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-        ) return
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "الصلاة", NotificationManager.IMPORTANCE_HIGH))
-        }
+        if (!Notices.ready(ctx, CHANNEL, "الصلاة", high = true)) return
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("لسه مصليتش ${p.ar}")
             .setAutoCancel(true)
             .build()
-        runCatching { NotificationManagerCompat.from(ctx).notify(7200 + p.ordinal, n) }
+        Notices.post(ctx, 7200 + p.ordinal, n)
     }
 
     /** "I prayed X" from chat or the lock screen. */

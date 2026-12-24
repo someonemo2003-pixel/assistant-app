@@ -1,8 +1,5 @@
 package com.myassistant.app.terminal
 
-import android.Manifest
-import android.app.NotificationChannel
-import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.admin.DevicePolicyManager
 import android.content.BroadcastReceiver
@@ -11,12 +8,11 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.os.BatteryManager
-import android.os.Build
 import androidx.core.app.NotificationCompat
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import com.myassistant.app.MainActivity
 import com.myassistant.app.admin.DeviceOwner
+import com.myassistant.app.core.Notices
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.coroutineScope
@@ -167,10 +163,7 @@ object Termux {
 
     /** Tells the user a long job finished (they may have left the app). */
     fun notifyDone(ctx: Context, title: String, text: String) {
-        val nm = ctx.getSystemService(NotificationManager::class.java)
-        if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "التيرمنال", NotificationManager.IMPORTANCE_DEFAULT))
-        }
+        if (!Notices.ready(ctx, CHANNEL, "التيرمنال")) return
         val open = PendingIntent.getActivity(ctx, 7, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_info)
@@ -180,9 +173,7 @@ object Termux {
             .setContentIntent(open)
             .setAutoCancel(true)
             .build()
-        if (Build.VERSION.SDK_INT < 33 ||
-            ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-        ) runCatching { NotificationManagerCompat.from(ctx).notify(4242, n) }
+        Notices.post(ctx, 4242, n)
     }
 
     private fun clean(s: String) = s.replace(Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]"""), "").replace("\r", "").trim()
