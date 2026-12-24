@@ -210,6 +210,7 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.health.Health.schedule(appContext) }
         appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.myassistant.app.reminders.ReminderScheduler.rescheduleAll(appContext) }
+            runCatching { com.myassistant.app.cycles.CycleReminders.refresh(appContext) }
         }
         appScope.launch {
             meaning.state.collect { if (meaning.isReady) dispatcher.warm(tools.everything) }

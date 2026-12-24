@@ -60,7 +60,11 @@ class MainActivity : ComponentActivity() {
         val listen = intent?.action == ACTION_LISTEN || intent?.action == Intent.ACTION_ASSIST ||
             intent?.action == Intent.ACTION_VOICE_COMMAND || intent?.getBooleanExtra(EXTRA_LISTEN, false) == true
         if (listen) vm.listenRequest++
-        intent?.getStringExtra("open_screen")?.let { com.myassistant.app.ui.UiRequests.open(it) }
+        intent?.getStringExtra("open_screen")?.let {
+            // Android hands the same intent back from recents or after a rotation: go to its screen only once.
+            intent.removeExtra("open_screen")
+            if (intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) com.myassistant.app.ui.UiRequests.open(it)
+        }
         if ((intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             shared(intent)
