@@ -2,6 +2,7 @@ package com.myassistant.app.semantic
 
 import android.content.Context
 import com.myassistant.app.ai.Http
+import com.myassistant.app.update.ApkDownload
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
@@ -15,7 +16,6 @@ import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
-import java.util.concurrent.TimeUnit
 import kotlin.coroutines.coroutineContext
 
 sealed interface ModelState {
@@ -65,6 +65,8 @@ class MeaningModel(context: Context) {
                     OnnxEmbedModel(File(dir, MODEL), File(dir, "tokenizer.model"))
                 }
                 _state.value = ModelState.Ready
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Throwable) {
                 // Throwable on purpose: a phone without the native ONNX library fails with UnsatisfiedLinkError (an Error).
                 _state.value = ModelState.Failed("تعذّر تشغيل الموديل: ${e.message ?: e.javaClass.simpleName}")
@@ -92,11 +94,15 @@ class MeaningModel(context: Context) {
 
     /** Downloads the model files (resumable), then loads it. */
     suspend fun download() {
-        val client = Http.client.newBuilder().readTimeout(60, TimeUnit.SECONDS).build()
+        val client = Http.downloads
         try {
             dir.mkdirs()
             val sizes = files.map { (url, _) -> withContext(Dispatchers.IO) { remoteSize(client, url) } }
             val total = sizes.filter { it > 0 }.sum()
+            // A part bigger than its file can't be a piece of it: start that one over.
+            files.forEachIndexed { i, (_, name) ->
+                File(dir, "$name.part").let { if (!ApkDownload.keepPart(it.length(), sizes[i])) it.delete() }
+            }
             fun complete(i: Int, f: File) = f.exists() && f.length() > 0 && (sizes[i] < 0 || f.length() == sizes[i])
             var done = files.mapIndexed { i, (_, name) ->
                 val f = File(dir, name)
@@ -110,8 +116,10 @@ class MeaningModel(context: Context) {
                 val part = File(dir, "$name.part")
                 withContext(Dispatchers.IO) {
                     val start = part.length()
-                    val req = Request.Builder().url(url).apply { if (start > 0) header("Range", "bytes=$start-") }.build()
-                    client.newCall(req).execute().use { r ->
+                    val req = Request.Builder().url(url).apply { ApkDownload.range(start)?.let { header("Range", it) } }.build()
+                    // Stopped after the last byte but before the rename: asking for more would only get HTTP 416, every time.
+                    if (ApkDownload.needsMore(start, sizes[i])) client.newCall(req).execute().use { r ->
+                        if (r.code == 416 && start > 0) return@use // size unknown, and nothing after what's here
                         if (!r.isSuccessful) throw IOException("HTTP ${r.code}")
                         val append = start > 0 && r.code == 206
                         if (!append) done -= start
@@ -133,6 +141,7 @@ class MeaningModel(context: Context) {
                             }
                         }
                     }
+                    if (!ApkDownload.isComplete(part.length(), sizes[i])) throw IOException("incomplete")
                     if (!part.renameTo(target)) throw IOException("rename failed")
                 }
             }

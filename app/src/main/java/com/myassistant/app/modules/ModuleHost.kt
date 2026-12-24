@@ -75,7 +75,6 @@ class ModuleHost(
     data class Info(val manifest: ModuleManifest, val enabled: Boolean, val error: String?)
 
     private val loaded = ConcurrentHashMap<String, Loaded>()
-    private val errors = ConcurrentHashMap<String, String>()
     private val _list = MutableStateFlow<List<Info>>(emptyList())
     /** Installed modules, for the /modules screen. */
     val list: StateFlow<List<Info>> = _list.asStateFlow()
@@ -88,14 +87,15 @@ class ModuleHost(
     fun setEnabled(id: String, on: Boolean) {
         if (id in REQUIRED && !on) return
         prefs.edit { putBoolean("on_$id", on) }
-        reload()
+        _list.value = _list.value.map { if (it.manifest.id == id) it.copy(enabled = on) else it }
+        jobs.launch { reload() } // reads and compiles every module: not on the screen's thread
     }
 
     /** Reads every installed module from disk and (re)registers the enabled ones' tools. */
     @Synchronized
     fun reload() {
         val previous = loaded.mapValues { it.value.manifest.version }
-        loaded.clear(); errors.clear()
+        val next = HashMap<String, Loaded>()
         val infos = mutableListOf<Info>()
         dir.listFiles()?.filter { it.isDirectory }?.sortedBy { it.name }?.forEach { d ->
             val cur = File(d, "current")
@@ -106,14 +106,17 @@ class ModuleHost(
                 runCatching {
                     val l = Loaded(m, File(cur, "main.js").readText())
                     l.script(bridge) // compile now so a broken module is reported, not used
-                    loaded[m.id] = l
+                    next[m.id] = l
                 }.onFailure {
-                    val why = it.message ?: "خطأ"; err = why; errors[m.id] = why
+                    err = it.message ?: "خطأ"
                     com.myassistant.app.update.Reporter.report(context, "قطعة ${m.id} ${m.version} مش شغالة", it)
                 }
             }
             infos += Info(m, on, err)
         }
+        // Swapped in one step per module, so a call or event that comes meanwhile still finds its module.
+        loaded.keys.retainAll(next.keys)
+        loaded.putAll(next)
         _list.value = infos
         val core = tools.base.map { it.name }.toSet()
         tools.setExtra(

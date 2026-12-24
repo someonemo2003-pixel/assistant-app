@@ -12,6 +12,7 @@ import java.io.FileOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -76,7 +77,7 @@ class DnsFilterVpn : VpnService() {
 
     private var tun: ParcelFileDescriptor? = null
     private var reader: Thread? = null
-    private val pool = Executors.newFixedThreadPool(6)
+    private val workers = Workers(6)
     private val writeLock = Any()
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -101,6 +102,7 @@ class DnsFilterVpn : VpnService() {
         val fd = t.fileDescriptor
         val input = FileInputStream(fd)
         val output = FileOutputStream(fd)
+        val pool = workers.open()
         reader = Thread {
             val buf = ByteArray(32767)
             while (running) {
@@ -190,12 +192,30 @@ class DnsFilterVpn : VpnService() {
         running = false
         runCatching { tun?.close() }
         tun = null
-        runCatching { pool.shutdownNow() }
+        workers.close()
         stopSelf()
     }
 
     override fun onRevoke() { stopAll(); super.onRevoke() }
     override fun onDestroy() { stopAll(); super.onDestroy() }
+}
+
+/**
+ * The filter's threads. Android keeps the same service object between a stop and the next start while it's the
+ * always-on VPN, so each start needs new threads: the old ones were gone for good, and no question got an answer.
+ */
+internal class Workers(private val size: Int) {
+    private var pool: ExecutorService? = null
+
+    @Synchronized fun open(): ExecutorService {
+        close()
+        return Executors.newFixedThreadPool(size).also { pool = it }
+    }
+
+    @Synchronized fun close() {
+        pool?.shutdownNow()
+        pool = null
+    }
 }
 
 /** Puts the DNS filter back once its rest is over and the internet is back (it never stays off). */

@@ -118,8 +118,9 @@ class Listener(private val context: Context) {
 class Speaker(context: Context) {
 
     private var ready = false
+    private var failed = false
     private var pending: Pair<String, (() -> Unit)?>? = null
-    private val callbacks = HashMap<String, () -> Unit>()
+    private val callbacks = java.util.concurrent.ConcurrentHashMap<String, () -> Unit>() // the voice engine answers on its own thread
 
     private val _speaking = MutableStateFlow(false)
     val speaking: StateFlow<Boolean> = _speaking.asStateFlow()
@@ -134,6 +135,11 @@ class Speaker(context: Context) {
             if (tts.setLanguage(Locale.forLanguageTag("ar-EG")) < TextToSpeech.LANG_AVAILABLE) tts.setLanguage(Locale.forLanguageTag("ar"))
             tts.setSpeechRate(1.05f)
             pending?.let { (t, cb) -> speak(t, cb) }
+            pending = null
+        } else {
+            // No working voice on the phone: whoever waits for the end of the speech must not wait forever.
+            failed = true
+            pending?.second?.invoke()
             pending = null
         }
     }
@@ -156,7 +162,7 @@ class Speaker(context: Context) {
 
     fun speak(text: String, onDone: (() -> Unit)? = null) {
         val clean = cleanForSpeech(text)
-        if (clean.isBlank()) { onDone?.invoke(); return }
+        if (clean.isBlank() || failed) { onDone?.invoke(); return }
         if (!ready) { pending = clean to onDone; return }
         val id = System.nanoTime().toString()
         onDone?.let { callbacks[id] = it }

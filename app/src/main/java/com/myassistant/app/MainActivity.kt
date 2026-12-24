@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.content.edit
+import com.myassistant.app.core.SharedFiles
 import com.myassistant.app.ui.AppRoot
 import com.myassistant.app.ui.AppViewModel
 import com.myassistant.app.ui.theme.AssistantTheme
@@ -92,7 +93,7 @@ class MainActivity : ComponentActivity() {
         val uris: List<android.net.Uri> = when (intent.action) {
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> listOfNotNull(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
-        }
+        }.filterNot { SharedFiles.isNovasOwn(it.scheme, it.authority, it.path, packageName) }
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
             .filter { it.isNotBlank() }.distinct().joinToString("\n")
         vm.screen = com.myassistant.app.ui.Screen.Chat

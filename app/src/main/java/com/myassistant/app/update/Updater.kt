@@ -17,13 +17,18 @@ import androidx.core.content.edit
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.myassistant.app.ai.Http
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import org.json.JSONObject
@@ -120,9 +125,23 @@ object Updater {
             ?: return "مفيش نسخ منشورة"
         val cur = current(ctx)
         if (!newer(r.version, cur)) return "عندك آخر نسخة ($cur)"
-        val file = withContext(Dispatchers.IO) { download(ctx, r) }
-        withContext(Dispatchers.IO) { install(ctx, file, r.version) }
+        // The 6-hour check, the notification's button and /update write to the same file: one at a time.
+        oneAtATime.withLock {
+            val file = withContext(Dispatchers.IO) { download(ctx, r) }
+            withContext(Dispatchers.IO) { install(ctx, file, r.version) }
+        }
         return "بيتسطب ${r.version}…"
+    }
+
+    private val oneAtATime = Mutex()
+
+    /** The notification's "download now" button. A job of its own: a broadcast receiver is stopped long before 100 MB are in. */
+    fun installNow(ctx: Context) {
+        val req = OneTimeWorkRequestBuilder<UpdateNowWorker>()
+            .setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+            .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+            .build()
+        WorkManager.getInstance(ctx).enqueueUniqueWork("update_now", ExistingWorkPolicy.KEEP, req)
     }
 
     /**
@@ -138,7 +157,7 @@ object Updater {
         if (ApkDownload.needsMore(part.length(), r.size)) {
             val have = part.length()
             val req = Request.Builder().url(r.apkUrl).apply { ApkDownload.range(have)?.let { header("Range", it) } }.build()
-            Http.client.newCall(req).execute().use { resp ->
+            Http.downloads.newCall(req).execute().use { resp ->
                 when {
                     resp.code == 206 -> java.io.FileOutputStream(part, true).use { out -> (resp.body ?: error("empty download")).byteStream().copyTo(out) }
                     resp.code == 416 && have > 0 -> Unit // already all there
@@ -199,8 +218,22 @@ object Updater {
 class UpdateWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         if (!Updater.autoOn(applicationContext)) return Result.success()
-        runCatching { Updater.backgroundCheck(applicationContext) }
+        reportFailure { Updater.backgroundCheck(applicationContext) }
         return Result.success()
+    }
+}
+
+class UpdateNowWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        reportFailure { Updater.checkAndInstall(applicationContext) }
+        return Result.success()
+    }
+}
+
+/** A failed update is kept for the 3-day report (it used to vanish); being stopped by the system isn't a failure. */
+private suspend fun CoroutineWorker.reportFailure(update: suspend () -> Unit) {
+    try { update() } catch (e: CancellationException) { throw e } catch (e: Exception) {
+        Reporter.report(applicationContext, "تحديث نوفا فشل", e)
     }
 }
 
@@ -225,10 +258,7 @@ class UpdateReceiver : BroadcastReceiver() {
             }
             Updater.ACTION_NOW -> {
                 NotificationManagerCompat.from(ctx).cancel(7071)
-                val done = goAsync()
-                kotlinx.coroutines.CoroutineScope(Dispatchers.IO).launch {
-                    try { runCatching { Updater.checkAndInstall(ctx.applicationContext) } } finally { done.finish() }
-                }
+                Updater.installNow(ctx.applicationContext)
             }
             Intent.ACTION_MY_PACKAGE_REPLACED -> {
                 val v = Updater.current(ctx)

@@ -45,6 +45,9 @@ object Http {
         .retryOnConnectionFailure(true)
         .build()
 
+    /** For big files: the same connection settings, without the 100 s limit on the whole request (that cut long downloads). */
+    val downloads: OkHttpClient = client.newBuilder().callTimeout(0, TimeUnit.SECONDS).readTimeout(60, TimeUnit.SECONDS).build()
+
     /** Plain HTTP/1.1 over IPv4: the most compatible setup, for networks that break HTTP/2. */
     private val fallbackClient: OkHttpClient = client.newBuilder()
         .dns(ipv4Only)
