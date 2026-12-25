@@ -116,7 +116,7 @@ void main() {
     vec3 mirror = mix(studio(R, a), room(R), smoothstep(0.35, 0.75, rough));
     c += mirror * (f0 * split.x + split.y) + glow[k].rgb;
     // The flame warms the tail.
-    c += fire * thrust * 0.5 * smoothstep(nozzle + 0.42, nozzle, along) * clamp(0.5 - 0.5 * N.y, 0.0, 1.0) * (base + 0.1);
+    c += fire * thrust * 0.5 * (1.0 - smoothstep(nozzle, nozzle + 0.42, along)) * clamp(0.5 - 0.5 * N.y, 0.0, 1.0) * (base + 0.1);
     result = vec4(min(film(c) * bright, 1.0), 1.0);
 }
 """

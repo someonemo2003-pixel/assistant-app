@@ -21,7 +21,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.Process
-import android.os.SystemClock
 import android.util.Log
 import java.io.IOException
 import java.time.Duration
@@ -71,8 +70,8 @@ internal class RocketMeshRenderer(
         @Synchronized fun retire() { retired = true; if (live == 0) reader.close() }
     }
 
-    /** [unit] is how many of its pixels one model unit takes at full size. */
-    private class Frame(val image: Image, val bitmap: Bitmap, val buffers: Buffers, val unit: Float) {
+    /** [unit] is how many of its pixels one model unit takes at full size, [toLocal] the attitude it shows. */
+    private class Frame(val image: Image, val bitmap: Bitmap, val buffers: Buffers, val unit: Float, val toLocal: FloatArray) {
         var leftAt = 0L
         fun close() { bitmap.recycle(); image.close(); buffers.give() }
     }
@@ -103,16 +102,15 @@ internal class RocketMeshRenderer(
         session?.end()
         session = null
         fresh.getAndSet(null)?.close()
-        if (keepPicture) return
-        shown?.let { leaving.addLast(it) }
-        shown = null
-        // Nobody may draw from here on, so the last pictures go by time instead.
+        if (!keepPicture) {
+            shown?.let { leaving.addLast(it) }
+            shown = null
+        }
+        // Nobody may draw for a while, so the replaced pictures go by time instead.
         val rest = leaving.toList()
         leaving.clear()
         if (rest.isNotEmpty()) Handler(Looper.getMainLooper()).postDelayed({ rest.forEach { it.close() } }, 250)
     }
-
-    val hasPicture get() = shown != null || fresh.get() != null
 
     /**
      * Asks for a new frame, but only if it would look different. [unit] is one model unit on screen. The largest place
@@ -135,17 +133,23 @@ internal class RocketMeshRenderer(
     }
 
     /**
-     * Draws the newest finished frame with the craft's origin at ([x], [y]). Several places draw the same picture, so
-     * pictures leave by the scene's [frame] number and not by draws. False until there is one.
+     * Takes the newest finished picture for [draw] and gives the attitude it shows, so the flames stay on its nozzles
+     * whatever the scene does meanwhile. Several places draw the same picture, so pictures leave by the scene's [frame]
+     * number and not by draws. Null while there is nothing to draw on [canvas].
      */
-    fun draw(canvas: Canvas, x: Float, y: Float, unit: Float, alpha: Float, frame: Long): Boolean {
+    fun pick(canvas: Canvas, frame: Long): FloatArray? {
         while (leaving.isNotEmpty() && frame - leaving.first().leftAt > HOLD) leaving.removeFirst().close()
-        if (!canvas.isHardwareAccelerated) return false
+        if (!canvas.isHardwareAccelerated) return null
         fresh.getAndSet(null)?.let { f ->
             shown?.let { it.leftAt = frame; leaving.addLast(it) }
             shown = f
         }
-        val f = shown ?: return false
+        return shown?.toLocal
+    }
+
+    /** Draws the picked picture with the craft's origin at ([x], [y]). */
+    fun draw(canvas: Canvas, x: Float, y: Float, unit: Float, alpha: Float) {
+        val f = shown ?: return
         val side = f.buffers.side
         val half = side / 2f * unit / f.unit
         var level = 0
@@ -157,7 +161,6 @@ internal class RocketMeshRenderer(
         to.set(x - half, y - half, x + half, y + half)
         paint.alpha = (255 * alpha).toInt().coerceIn(0, 255)
         canvas.drawBitmap(f.bitmap, from, to, paint)
-        return true
     }
 
     /** One EGL context with its thread. Every GL call below runs on [thread]. */
@@ -169,6 +172,9 @@ internal class RocketMeshRenderer(
         private val now = Pose()
         private val asked = AtomicBoolean(false)
         @Volatile private var ended = false
+        private val gate = Any()
+        /** A picture that never comes back is a failure too, even when nothing else asks for a frame. */
+        private val late = Runnable { guarded { if (inFlight) throw IOException("The GPU stopped answering") } }
 
         private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
         private var context: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -185,7 +191,6 @@ internal class RocketMeshRenderer(
         private var scale = 1f
         private val uniforms = HashMap<String, Int>()
         private var inFlight = false
-        private var swappedAt = 0L
         private var again = false
         private var drawn = false
 
@@ -210,7 +215,8 @@ internal class RocketMeshRenderer(
         }
 
         fun end() {
-            ended = true
+            // After this no picture of this session can reach the shared slot.
+            synchronized(gate) { ended = true }
             handler.post { free() }
             thread.quitSafely()
         }
@@ -347,7 +353,6 @@ internal class RocketMeshRenderer(
 
         private fun render() {
             if (inFlight) {
-                if (SystemClock.elapsedRealtime() - swappedAt > 1500) throw IOException("The GPU stopped answering")
                 again = true
                 return
             }
@@ -377,7 +382,7 @@ internal class RocketMeshRenderer(
             GLES30.glBlitFramebuffer(0, 0, width, side, 0, 0, width, side, GLES30.GL_COLOR_BUFFER_BIT, GLES30.GL_NEAREST)
             GLES30.glInvalidateFramebuffer(GLES30.GL_READ_FRAMEBUFFER, 2, SPENT, 0)
             inFlight = true
-            swappedAt = SystemClock.elapsedRealtime()
+            handler.postDelayed(late, 1500)
             need(EGL14.eglSwapBuffers(display, surface), "EGL swap")
         }
 
@@ -391,18 +396,19 @@ internal class RocketMeshRenderer(
                 if (!finished) throw IOException("The GPU took too long")
                 image.hardwareBuffer!!.use { hb ->
                     val bitmap = Bitmap.wrapHardwareBuffer(hb, srgb) ?: throw IOException("No bitmap for the rocket's buffer")
-                    frame = Frame(image, bitmap, b, now.unit * 2f)
+                    frame = Frame(image, bitmap, b, now.unit * 2f, now.toLocal.copyOf())
                 }
             } finally {
                 if (frame == null) { image.close(); b.give() }
             }
+            handler.removeCallbacks(late)
+            inFlight = false
+            // stop() may have run meanwhile. The slot belongs to the next session then, so this picture just goes.
+            val current = synchronized(gate) { if (!ended) fresh.getAndSet(frame)?.close(); !ended }
+            if (!current) { frame?.close(); return }
             val first = !drawn
             drawn = true
-            fresh.getAndSet(frame)?.close()
-            // stop() may have run meanwhile: don't leave a picture nobody will collect.
-            if (ended) fresh.getAndSet(null)?.close()
-            else if (first || now.still) main.post { onStillFrame() }
-            inFlight = false
+            if (first || now.still) main.post { onStillFrame() }
             if (again) { again = false; render() }
         }
     }

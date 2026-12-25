@@ -152,6 +152,9 @@ fun UniverseSky(vm: AppViewModel, haze: HazeState) {
                         AtlasStatus.failed = false
                         atlas.start()
                         UniverseScene.frame.longValue++
+                        // Twice is enough: free its thread too. The light moon and "try again" stay.
+                        snapshotFlow { AtlasStatus.failed }.first { it }
+                        atlas.stop()
                         awaitCancellation()
                     } finally { atlas.stop(keepPicture = true) }
                 }
@@ -596,16 +599,17 @@ private class SkyRenderer {
         mesh?.submit(toLocal, light, unit, s.thrust, bright, UniverseSettings.still, s.frame.longValue)
         if (opacity == 0f) return
 
-        val flameFirst = f[2] > 0f // moving toward you: the flame is behind the craft
         if (mesh != null) {
-            if (!mesh.hasPicture) return
             val nozzle = mesh.nozzle ?: return
             val exhaust = vehicle.exhaust ?: return
-            if (flameFirst) drawFlames(nc, s, px, py, unit, nozzle, exhaust, opacity)
-            mesh.draw(nc, px, py, unit, opacity, s.frame.longValue)
-            if (!flameFirst) drawFlames(nc, s, px, py, unit, nozzle, exhaust, opacity)
+            val axes = mesh.pick(nc, s.frame.longValue) ?: return
+            val behindCraft = axes[7] > 0f
+            if (behindCraft) drawFlames(nc, s, axes, px, py, unit, nozzle, exhaust, opacity)
+            mesh.draw(nc, px, py, unit, opacity)
+            if (!behindCraft) drawFlames(nc, s, axes, px, py, unit, nozzle, exhaust, opacity)
             return
         }
+        val flameFirst = f[2] > 0f // moving toward you: the flame is behind the craft
         val rocket = UniverseShaders.rocket ?: return
         rocket.setFloatUniform("center", px, py)
         rocket.setFloatUniform("unit", unit)
@@ -617,9 +621,9 @@ private class SkyRenderer {
         rocketPaint.shader = rocket
         val box = unit * 1.2f
 
-        if (flameFirst) drawFlames(nc, s, px, py, unit, ROCKET_NOZZLE, ROCKET_EXHAUST, opacity)
+        if (flameFirst) drawFlames(nc, s, toLocal, px, py, unit, ROCKET_NOZZLE, ROCKET_EXHAUST, opacity)
         nc.drawRect(px - box, py - box, px + box, py + box, rocketPaint)
-        if (!flameFirst) drawFlames(nc, s, px, py, unit, ROCKET_NOZZLE, ROCKET_EXHAUST, opacity)
+        if (!flameFirst) drawFlames(nc, s, toLocal, px, py, unit, ROCKET_NOZZLE, ROCKET_EXHAUST, opacity)
     }
 
     /** The craft's attitude and light this frame, into [toLocal] and [light]. */
@@ -647,16 +651,18 @@ private class SkyRenderer {
         light[0] = s.sun[0] * 0.5f - 0.35f; light[1] = s.sun[1] * 0.5f + 0.55f; light[2] = s.sun[2] * 0.5f + 0.6f
     }
 
-    /** One flame, or two side by side, leaving the nozzle opposite the nose and foreshortened with the craft. */
+    /**
+     * One flame, or two side by side, leaving the nozzle opposite the nose and foreshortened with the craft. [axes] is
+     * the attitude the craft is drawn in, laid out as [toLocal].
+     */
     private fun drawFlames(
-        nc: android.graphics.Canvas, s: UniverseScene, px: Float, py: Float, unit: Float,
+        nc: android.graphics.Canvas, s: UniverseScene, axes: FloatArray, px: Float, py: Float, unit: Float,
         nozzle: FloatArray, exhaust: Exhaust, opacity: Float,
     ) {
         val flame = UniverseShaders.flame ?: return
-        val f = s.forward
         val thrust = s.thrust
         val length = unit * 1.6f
-        val sx = -f[0]; val sy = f[1] // screen direction of the flame (y down)
+        val sx = -axes[1]; val sy = axes[4] // screen direction of the flame (y down)
         val sl = sqrt(sx * sx + sy * sy).coerceAtLeast(0.001f)
         val flameLen = length * (0.35f + 0.9f * thrust) * (0.25f + 0.75f * sl) * exhaust.length
         val flameW = length * (0.16f + 0.06f * thrust) * exhaust.width
@@ -670,9 +676,8 @@ private class SkyRenderer {
         flame.setFloatUniform("cool", exhaust.cool)
         for (side in 0..(if (nozzle[0] > 0f) 1 else 0)) {
             val x = if (side == 0) nozzle[0] else -nozzle[0]
-            // Model → screen: the rows of [toLocal] are the craft's own axes.
-            val nx = px + (x * toLocal[0] + nozzle[1] * toLocal[1] + nozzle[2] * toLocal[2]) * unit
-            val ny = py - (x * toLocal[3] + nozzle[1] * toLocal[4] + nozzle[2] * toLocal[5]) * unit
+            val nx = px + (x * axes[0] + nozzle[1] * axes[1] + nozzle[2] * axes[2]) * unit
+            val ny = py - (x * axes[3] + nozzle[1] * axes[4] + nozzle[2] * axes[5]) * unit
             flame.setFloatUniform("origin", nx, ny)
             flamePaint.shader = flame
             nc.drawRect(nx - ext, ny - ext, nx + ext, ny + ext, flamePaint)
