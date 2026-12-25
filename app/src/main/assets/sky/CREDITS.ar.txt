@@ -1,0 +1,22 @@
+سما نوفا • الجبّار والدب الأكبر
+
+النجوم • stars.bin
+David Nash / Astronexus — HYG Database v4.1
+https://github.com/astronexus/HYG-Database/tree/main/hyg/CURRENT
+https://raw.githubusercontent.com/astronexus/HYG-Database/main/hyg/CURRENT/hygdata_v41.csv
+ترخيص البيانات الأصلية والنسخة المختصرة المضمّنة هنا CC BY-SA 4.0، مع نسب العمل ومشاركة البيانات المشتقة بالشروط نفسها.
+https://creativecommons.org/licenses/by-sa/4.0/
+اختار فريق Nova النجوم ذات القدر الظاهري الأقل من 8 باستثناء الشمس، ورتّبها وضغط إحداثيات J2000 والقدر ومؤشر اللون B−V. اللون تقريب لحرارة النجم، والسطوع مضغوط عشان الشاشة. استُخدم لون محايد عند غياب مؤشر اللون. هذه خريطة فلكية ثابتة الاتجاه، وليست سماء موقعك في اللحظة الحالية.
+
+درب التبانة • galaxy.z
+NASA’s Scientific Visualization Studio / Ernie Wright — Deep Star Maps 2020، رقم 4851، من بيانات ESA/Gaia/DPAC.
+https://science.nasa.gov/svs/deep-star-maps-2020/
+https://assets.science.nasa.gov/content/dam/science/cds/svs/a000000/a004800/a004851/milkyway_2020_4k.exr
+استخدمنا طبقة الإحداثيات السماوية المستبعد منها نجوم Hipparcos وTycho الساطعة. حوّلنا الإشارة المنتشرة إلى شدة ضوئية واحدة ونعّمناها ولوّناها وقت الرسم. خُزّنت قناة الشدة من خامة المعاينة بضغط zlib دون فقد إضافي. مخرجات SVS في الملكية العامة ما لم يُذكر استثناء. لا يُفهم من النسب تأييد ناسا للمنتج.
+https://svs.gsfc.nasa.gov/help/
+https://www.nasa.gov/nasa-brand-center/images-and-media/
+
+سديم الجبّار M42 • رسم ضوئي تقريبي أصلي من Nova في موضعه الفلكي، لا توجد صورة سديم مضمّنة. مرجع الموضع SIMBAD، مركز البيانات الفلكية في ستراسبورغ.
+https://simbad.harvard.edu/simbad/sim-id?Ident=M42
+
+مصغرتا sky_orion.webp وsky_dipper.webp مشتقتان من نفس بيانات HYG وNASA أعلاه للعرض في القائمة، تحت CC BY-SA 4.0. مصغرة sky_classic.webp محاكاة لخلفية Nova الأصلية.

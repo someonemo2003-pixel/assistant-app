@@ -119,11 +119,11 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
         if (!keepPicture) {
             shown?.let { leaving.addLast(it) }
             shown = null
-            // Nobody may draw from here on, so the last pictures go by time instead.
-            val rest = leaving.toList()
-            leaving.clear()
-            if (rest.isNotEmpty()) Handler(android.os.Looper.getMainLooper()).postDelayed({ rest.forEach { it.close() } }, 250)
         }
+        // Nobody may draw for a while, so the replaced pictures go by time instead.
+        val rest = leaving.toList()
+        leaving.clear()
+        if (rest.isNotEmpty()) Handler(android.os.Looper.getMainLooper()).postDelayed({ rest.forEach { it.close() } }, 250)
     }
 
     /** Asks for a new frame, but only if it would look different. Allocates nothing. */
@@ -176,6 +176,10 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
         private val now = Pose()
         private val asked = AtomicBoolean(false)
         @Volatile private var ended = false
+        private var broken = false
+        private val gate = Any()
+        /** A picture that never comes back is a failure too, even when nothing else asks for a frame. */
+        private val late = Runnable { guarded { if (inFlight) throw IOException("The GPU stopped answering") } }
 
         private var display: EGLDisplay = EGL14.EGL_NO_DISPLAY
         private var context: EGLContext = EGL14.EGL_NO_CONTEXT
@@ -191,7 +195,6 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
         private var meshBuffer = 0
         private var meshCount = 0
         private var inFlight = false
-        private var swappedAt = 0L
         private var again = false
         private var drawn = false
         private val startedAt = SystemClock.elapsedRealtime()
@@ -199,16 +202,17 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
         init { gl { open() } }
 
         private inline fun guarded(block: () -> Unit) {
-            if (ended || failed) return
+            if (ended || broken) return
             try { block() } catch (e: Exception) { fail(e) } catch (e: OutOfMemoryError) { fail(e) }
         }
         private fun gl(block: () -> Unit) = handler.post { guarded(block) }
 
         private fun fail(e: Throwable) {
             Log.e("NovaUniverse", "Atlas stopped", e)
-            failed = true
+            broken = true
             free()
-            main.post { AtlasStatus.failed = true; onStillFrame() }
+            // Only the session on screen may switch Atlas off, not one that stop() has already replaced.
+            main.post { if (session === this) { failed = true; AtlasStatus.failed = true; onStillFrame() } }
         }
 
         fun ask(pose: Pose) {
@@ -217,7 +221,8 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
         }
 
         fun end() {
-            ended = true
+            // After this no picture of this session can reach the shared slot.
+            synchronized(gate) { ended = true }
             handler.post { free() }
             thread.quitSafely()
         }
@@ -436,7 +441,6 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
 
         private fun render() {
             if (inFlight) {
-                if (SystemClock.elapsedRealtime() - swappedAt > 1500) throw IOException("The GPU stopped answering")
                 again = true
                 return
             }
@@ -482,7 +486,7 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
             GLES30.glDrawElements(GLES30.GL_TRIANGLE_STRIP, meshCount, GLES30.GL_UNSIGNED_INT, 0)
             GLES30.glInvalidateFramebuffer(GLES30.GL_FRAMEBUFFER, 1, intArrayOf(GLES30.GL_DEPTH), 0)
             inFlight = true
-            swappedAt = SystemClock.elapsedRealtime()
+            handler.postDelayed(late, 1500)
             need(EGL14.eglSwapBuffers(display, surface), "EGL swap")
         }
 
@@ -501,13 +505,14 @@ internal class AtlasRenderer(context: Context, private val onStillFrame: () -> U
             } finally {
                 if (frame == null) { image.close(); b.give() }
             }
+            handler.removeCallbacks(late)
+            inFlight = false
+            // stop() may have run meanwhile. The slot belongs to the next session then, so this picture just goes.
+            val current = synchronized(gate) { if (!ended) fresh.getAndSet(frame)?.close(); !ended }
+            if (!current) { frame?.close(); return }
             val first = !drawn
             drawn = true
-            fresh.getAndSet(frame)?.close()
-            // stop() may have run meanwhile: don't leave a picture nobody will collect.
-            if (ended) fresh.getAndSet(null)?.close()
-            else if (first || now.still) main.post { onStillFrame() }
-            inFlight = false
+            if (first || now.still) main.post { onStillFrame() }
             if (again) { again = false; render() }
         }
     }

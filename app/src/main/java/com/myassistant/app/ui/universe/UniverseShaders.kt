@@ -374,6 +374,7 @@ uniform float time;
 uniform float spacecraftSpeed;
 uniform float thrust;
 uniform float alpha;
+uniform float cool; // 0 the warm flame, 1 a blue one
 
 // smoothstep that is defined for reversed edges too (GLSL leaves edge0 >= edge1 undefined).
 float ss(float a, float b, float x) { float t = clamp((x - a) / (b - a), 0.0, 1.0); return t * t * (3.0 - 2.0 * t); }
@@ -399,9 +400,9 @@ half4 main(float2 fc) {
     float w = 0.5 * shape + 0.0001;
     float body = ss(w, w * 0.25, abs(vv));
     float core = ss(w * 0.55, 0.0, abs(vv)) * ss(0.62, 0.0, uu);
-    float3 cOut = float3(1.0, 0.53, 0.27);
-    float3 cMid = float3(1.0, 0.75, 0.56);
-    float3 cHot = float3(1.0, 0.95, 0.84);
+    float3 cOut = mix(float3(1.0, 0.53, 0.27), float3(0.27, 0.55, 1.0), cool);
+    float3 cMid = mix(float3(1.0, 0.75, 0.56), float3(0.56, 0.87, 1.0), cool);
+    float3 cHot = mix(float3(1.0, 0.95, 0.84), float3(0.93, 1.0, 1.0), cool);
     float3 col = mix(cOut, cMid, ss(0.9, 0.2, uu));
     col = mix(col, cHot, core);
     float a = body * (0.55 + 0.45 * core) * (0.85 + 0.15 * spacecraftSpeed) * ss(1.05, 0.5, uu);
@@ -416,7 +417,7 @@ half4 main(float2 fc) {
     a = clamp(a * alpha, 0.0, 1.0);
     // A faint light spill round the nozzle.
     float g = exp(-(u * u * 5.0 + v * v * 1.1)) * 0.16 * thrust * alpha;
-    float3 c = col * a + float3(1.0, 0.7, 0.45) * g;
+    float3 c = col * a + mix(float3(1.0, 0.7, 0.45), float3(0.45, 0.75, 1.0), cool) * g;
     float cover = clamp(a + g, 0.0, 1.0);
     return half4(half3(min(c + dither(fc) * cover, float3(cover))), half(cover));
 }

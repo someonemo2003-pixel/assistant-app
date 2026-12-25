@@ -30,7 +30,9 @@ object UniverseSettings {
     /** Moon size, 0.7..1.4. */
     var moonSize by mutableFloatStateOf(1f); private set
     var body by mutableStateOf(CelestialBody.Moon); private set
+    var background by mutableStateOf(SkyBackground.Classic); private set
     var pinMoon by mutableStateOf(false); private set
+    var vehicle by mutableStateOf(OrbitVehicle.Rocket); private set
     var spacecraft by mutableStateOf(true); private set
     var spacecraftSpeed by mutableFloatStateOf(1f); private set
     var parallax by mutableStateOf(true); private set
@@ -61,7 +63,9 @@ object UniverseSettings {
         glassOpacity = p.getFloat("glass", 0.8f)
         moonSize = p.getFloat("moonSize", 1f)
         body = CelestialBody.fromId(p.getString("body", null))
+        background = SkyBackground.fromId(p.getString("background", null))
         pinMoon = p.getBoolean("pin", false)
+        vehicle = OrbitVehicle.fromId(p.getString("orbitVehicle", null))
         spacecraft = p.getBoolean("craft", true)
         spacecraftSpeed = p.getFloat("craftSpeed", 1f)
         parallax = p.getBoolean("parallax", true)
@@ -88,7 +92,15 @@ object UniverseSettings {
     fun changeGlassOpacity(v: Float) { glassOpacity = v.coerceIn(0.5f, 1f); save { putFloat("glass", glassOpacity) } }
     fun changeMoonSize(v: Float) { moonSize = v.coerceIn(0.7f, 1.4f); save { putFloat("moonSize", moonSize) } }
     fun changeBody(value: CelestialBody) { body = value; save { putString("body", value.id) } }
+    fun changeBackground(value: SkyBackground) {
+        background = value
+        save { putString("background", value.id) }
+    }
     fun changePinMoon(v: Boolean) { pinMoon = v; save { putBoolean("pin", v) } }
+    fun changeVehicle(value: OrbitVehicle) {
+        vehicle = value
+        save { putString("orbitVehicle", value.id) }
+    }
     fun changeSpacecraft(v: Boolean) { spacecraft = v; save { putBoolean("craft", v) } }
     fun changeSpacecraftSpeed(v: Float) { spacecraftSpeed = v.coerceIn(0.25f, 3f); save { putFloat("craftSpeed", spacecraftSpeed) } }
     fun changeParallax(v: Boolean) { parallax = v; save { putBoolean("parallax", v) } }
