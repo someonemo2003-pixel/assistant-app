@@ -64,6 +64,8 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // Atlas' maps are already compressed, block by block.
+    androidResources { noCompress += "atl" }
     buildFeatures {
         compose = true
         buildConfig = true

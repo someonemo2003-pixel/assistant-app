@@ -29,7 +29,29 @@ object UniverseShaders {
         CelestialBody.Copper -> copper
         CelestialBody.Giant -> giant
         CelestialBody.Ocean -> ocean
+        CelestialBody.Atlas -> atlas ?: moon
     }
+
+    /** Atlas on a plain sphere. Null until [loadAtlas], or if this phone refused it. */
+    @Volatile var atlas: RuntimeShader? = null; private set
+
+    /** Reads Atlas' small map (reflectance and slopes, not a picture). Call it off the UI thread. */
+    @Synchronized fun loadAtlas(assets: android.content.res.AssetManager) {
+        if (atlas != null) return
+        val map = try {
+            assets.open("atlas/lite.png").use { android.graphics.BitmapFactory.decodeStream(it) }
+        } catch (e: java.io.IOException) {
+            android.util.Log.e("NovaUniverse", "Atlas' small map did not load", e)
+            null
+        } ?: return
+        atlas = compile("atlas", AtlasShaders.LITE) {
+            val repeat = android.graphics.Shader.TileMode.REPEAT
+            val input = android.graphics.BitmapShader(map, repeat, android.graphics.Shader.TileMode.CLAMP)
+            input.filterMode = android.graphics.BitmapShader.FILTER_MODE_LINEAR
+            setInputBuffer("atlasMap", input)
+        }
+    }
+
     val rocket: RuntimeShader? by lazy { compile("rocket", ROCKET) }
     val flame: RuntimeShader? by lazy { compile("flame", FLAME) }
 
