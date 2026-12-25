@@ -9,7 +9,7 @@ class OrbitVehicleTest {
     @Test fun existingInstallsStillShowTheOriginalRocket() {
         assertEquals(OrbitVehicle.Rocket, OrbitVehicle.fromId(null))
         assertEquals(OrbitVehicle.Rocket, OrbitVehicle.fromId("unknown"))
-        assertEquals(listOf("rocket", "iss", "hubble", "discovery"), OrbitVehicle.entries.map { it.id })
+        assertEquals(listOf("rocket", "iss", "hubble", "discovery", "rahhal", "shaheen"), OrbitVehicle.entries.map { it.id })
         for (vehicle in OrbitVehicle.entries) assertEquals(vehicle, OrbitVehicle.fromId(vehicle.id))
     }
 

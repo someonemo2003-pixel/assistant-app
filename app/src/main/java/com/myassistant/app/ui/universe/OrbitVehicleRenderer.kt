@@ -13,12 +13,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import kotlin.math.atan2
 
@@ -28,6 +31,10 @@ internal object OrbitVehicleRenderer {
     var degraded by mutableStateOf(false)
         private set
 
+    /** The red rocket in flight, only while one is chosen. */
+    var mesh by mutableStateOf<RocketMeshRenderer?>(null)
+        private set
+
     @Composable
     fun LoadSelection() {
         val context = LocalContext.current.applicationContext
@@ -35,6 +42,10 @@ internal object OrbitVehicleRenderer {
         val vehicle = UniverseSettings.vehicle
         LaunchedEffect(vehicle, lifecycle) {
             if (vehicle == OrbitVehicle.Rocket) return@LaunchedEffect
+            if (vehicle.mesh) {
+                fly(context, lifecycle, vehicle)
+                return@LaunchedEffect
+            }
             lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 try {
                     picture = withContext(Dispatchers.IO) {
@@ -51,6 +62,42 @@ internal object OrbitVehicleRenderer {
                     degraded = false
                 }
             }
+        }
+    }
+
+    /** Holds the GPU only while Nova is on screen. One more try by itself, then the still picture takes over. */
+    private suspend fun fly(context: Context, lifecycle: Lifecycle, vehicle: OrbitVehicle) {
+        var broken by mutableStateOf(false)
+        val craft = RocketMeshRenderer(
+            context.assets, "orbit/${vehicle.id}.nvr", vehicle.exhaust!!.light,
+            onStillFrame = { UniverseScene.frame.longValue++ }, onFailed = { broken = true },
+        )
+        mesh = craft
+        try {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                try {
+                    repeat(2) { attempt ->
+                        if (attempt > 0) delay(3_000L)
+                        broken = false
+                        craft.start()
+                        UniverseScene.frame.longValue++
+                        snapshotFlow { broken }.first { it }
+                        craft.stop(keepPicture = true)
+                    }
+                    craft.stop()
+                    picture = withContext(Dispatchers.IO) { safeLoad { VehiclePicture.thumbnail(context, vehicle) } }
+                    degraded = true
+                    UniverseScene.frame.longValue++
+                    awaitCancellation()
+                } finally {
+                    craft.stop(keepPicture = true)
+                    if (picture?.vehicle == vehicle) picture = null
+                    degraded = false
+                }
+            }
+        } finally {
+            craft.stop()
+            if (mesh === craft) mesh = null
         }
     }
 
@@ -72,8 +119,8 @@ internal object OrbitVehicleRenderer {
         if (current.vehicle != UniverseSettings.vehicle) return true
         val still = UniverseSettings.calm || !UniverseSettings.spacecraft
         val phase = if (still) 0f else OrbitViews.position(scene.orbitAngle)
-        val bank = if (current.vehicle == OrbitVehicle.Discovery && !still) {
-            // Discovery's rendered nose already points 32 degrees clockwise from vertical.
+        val bank = if ((current.vehicle == OrbitVehicle.Discovery || current.vehicle.mesh) && !still) {
+            // These rendered noses already point about 32 degrees clockwise from vertical.
             Math.toDegrees(atan2(scene.forward[0], scene.forward[1]).toDouble()).toFloat() - 32f
         } else {
             Math.toDegrees(-UniverseScene.ORBIT_ROLL.toDouble()).toFloat()
