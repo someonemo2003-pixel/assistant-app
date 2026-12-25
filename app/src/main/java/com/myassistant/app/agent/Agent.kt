@@ -596,7 +596,7 @@ class Agent(
                 withContext(Dispatchers.IO) { runCatching { com.myassistant.app.streaks.Streaks.contextLine(toolContext.app) }.getOrNull() }
                     ?.let { appendLine("- Daily habits now: $it") }
                 appendLine("- Streaks (ستريك): something repeated on any rhythm that Nova follows and counts. When the user says ستريك or asks to follow whether they do something, save it at once with streak_save (one call per thing; no remember, no reminder beside it). " +
-                    "When they say they did, skipped or want to stop one of the streaks below, use streak_mark. Reminders repeat daily, weekly or monthly only: if they ask to be reminded on another repeat (كل 3 أيام) without saying ستريك, ask once «أعمله ستريك تتابع تنفيذه كل 3 أيام؟» and save it only if they agree; if not, say what a reminder can do.")
+                    "When they say they did or want to stop one of the streaks below, use streak_mark. Reminders repeat daily, weekly or monthly only: if they ask to be reminded on another repeat (كل 3 أيام) without saying ستريك, ask once «أعمله ستريك تتابع تنفيذه كل 3 أيام؟» and save it only if they agree; if not, say what a reminder can do.")
                 withContext(Dispatchers.IO) { runCatching { com.myassistant.app.cycles.CycleTalk.contextLine(com.myassistant.app.cycles.Cycles.all(toolContext.app)) }.getOrNull() }
                     ?.let { appendLine("- Streaks now: $it") }
                 withContext(Dispatchers.IO) { runCatching { com.myassistant.app.tasks.TaskMath.contextLine(com.myassistant.app.tasks.TaskStore.get(toolContext.app).open(), com.myassistant.app.tasks.TaskMath.today()) }.getOrNull() }

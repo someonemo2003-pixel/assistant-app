@@ -64,6 +64,32 @@ class CyclesRulesTest {
         assertEquals(today + 2, r.start)
     }
 
+    @Test fun addsAndTakesOffADayItMustBeDoneOn() {
+        val i = info(1, 3, 1) // done on Tuesday: due on Friday anyway
+        val j = info(2, 3, 0) // done today, Wednesday: due on Saturday
+        for ((x, due) in listOf(i to today + 2, j to today + 2)) {
+            val opened = CyclesRules.draft(x)
+            val d = opened.copy(must = setOf(DayOfWeek.FRIDAY), mustAt = 540)
+            val rule = CyclesRules.changedRule(d, opened, x)!!
+            val after = CycleMath.state(x.rules + rule.copy(at = 99), x.events, today)
+            assertEquals(due, after.due); assertEquals(x.state.count, after.count)
+            assertEquals(CycleMath.dayText(due, today), CyclesRules.fill(d, x, noon, zone, opened).startText)
+            assertEquals(540, CyclesRules.check(d, today).first!!.mustAt)
+            val y = x.copy(rules = x.rules + rule.copy(at = 99, id = 2), state = after)
+            assertNull(CyclesRules.changedRule(CyclesRules.draft(y).copy(title = "ص"), CyclesRules.draft(y), y))
+            val off = CyclesRules.changedRule(CyclesRules.draft(y).copy(must = emptySet()), CyclesRules.draft(y), y)!!
+            assertEquals(x.state.due, CycleMath.state(y.rules + off.copy(at = 100, id = 3), y.events, today).due)
+        }
+        // Thursday passed and today is Friday, its last chance: the card says the time the notification really comes.
+        val r = CycleRule(CycleKind.DAYS, 3, start = today - 2, grace = 1, must = setOf(DayOfWeek.FRIDAY))
+        val e = listOf(CycleEvent(1, today - 2, CycleEventKind.DONE, null, 1))
+        val late = CycleInfo(Cycle(3, "x", remindAt = 1200, mustAt = 540), listOf(r), e, CycleMath.state(listOf(r), e, today + 2))
+        assertEquals(CycleStatus.GRACE, late.state.status); assertEquals(CycleMath.clock(540), CyclesRules.item(late, noon, zone).remindAt)
+        // Standing dates have no use for one.
+        val fixed = new.copy(must = setOf(DayOfWeek.FRIDAY), mustAt = 540, fixed = true)
+        assertTrue(CyclesRules.rule(fixed, today)!!.must.isEmpty()); assertNull(CyclesRules.check(fixed, today).first!!.mustAt)
+    }
+
     @Test fun editingOnlyTheNameTouchesNoSchedule() {
         val i = info(1, 3, 1)
         val d = CyclesRules.draft(i)

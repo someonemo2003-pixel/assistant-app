@@ -82,6 +82,169 @@ class CycleMathTest {
         assertEquals(CycleStatus.UPCOMING, s.status); assertEquals(d(10), s.due); assertFalse(s.restart)
     }
 
+    // ---------- every N, and always on a chosen day ----------
+
+    /** Every 3 days and always on Friday. d(1) and d(8) are Fridays. */
+    private val friday3 = every3.copy(must = setOf(DayOfWeek.FRIDAY))
+
+    @Test fun theNextDateIsTheNearerOfTheTwo() {
+        for ((done, next) in listOf(1 to 4, 4 to 7, 5 to 8, 6 to 8, 7 to 8, 8 to 11)) {
+            assertEquals("done on $done", d(next), CycleMath.next(friday3, d(done)))
+        }
+        assertEquals(listOf(1, 4, 7, 8, 11).map(::d), CycleMath.preview(friday3, 5))
+    }
+
+    @Test fun anyDayAndAnyNumberOfThem() {
+        val rhythms = listOf(every3, every3.copy(every = 14), CycleRule(CycleKind.MONTHS, 1, start = d(1), grace = 3))
+        for (r in rhythms) for (w in DayOfWeek.entries) for (x in DayOfWeek.entries) {
+            val must = setOf(w, x)
+            val rule = r.copy(must = must)
+            val first = (2..8).first { LocalDate.ofEpochDay(d(it)).dayOfWeek in must }
+            val due = minOf(d(first), CycleMath.next(r, d(1)))
+            assertEquals("$must", due, state(rule, 1, e(DONE, 1)).due)
+            val missed = CycleMath.state(listOf(rule), listOf(e(DONE, 1)), d(first) + 1)
+            if (due == d(first)) assertEquals("$must", 0, missed.count) // no grace on any of them
+            assertTrue(CycleMath.daysText(must) in CycleMath.repeatText(rule))
+        }
+        val two = every3.copy(must = setOf(DayOfWeek.MONDAY, DayOfWeek.FRIDAY))
+        assertEquals(listOf(1, 4, 7, 8, 11).map(::d), CycleMath.preview(two, 5))
+        assertEquals("كل 3 أيام، ولازم الاتنين والجمعة", CycleMath.repeatText(two))
+        val s = state(two, 4, e(DONE, 1)) // Monday, at the days' own time
+        assertEquals(at("2027-01-04T09:00"), CycleMath.nextReminder(s, 1200, at("2027-01-04T08:00"), cairo, 540))
+        assertTrue("الاتنين" in CycleMath.reminderText(s))
+    }
+
+    @Test fun thursdayDoesNotCoverFriday() {
+        val thursday = state(friday3, 7, e(DONE, 1), e(DONE, 4), e(DONE, 7))
+        assertEquals(d(8), thursday.due); assertEquals(3, thursday.count)
+        // Done on Thursday before a date that was Friday anyway: Friday still waits.
+        val early = listOf(e(DONE, 1), e(DONE, 5), e(DONE, 7))
+        val s = CycleMath.state(listOf(friday3), early, d(7))
+        assertEquals(d(8), s.due); assertEquals(3, s.count); assertEquals(d(7), CycleMath.run(listOf(friday3), early, d(7)).dues[early[2].id])
+        assertTrue(state(friday3, 8, e(DONE, 1), e(DONE, 5), e(DONE, 7)).canDo)
+        assertEquals(0, CycleMath.state(listOf(friday3), early, d(9)).count)
+    }
+
+    @Test fun fridayHasNoGrace() {
+        val done = arrayOf(e(DONE, 1), e(DONE, 4), e(DONE, 6))
+        val friday = state(friday3, 8, *done)
+        assertEquals(CycleStatus.DUE, friday.status); assertTrue(friday.mustToday); assertEquals(3, friday.count)
+        assertTrue("الجمعة" in CycleMath.reminderText(friday))
+        val missed = state(friday3, 9, *done)
+        assertEquals(CycleStatus.BROKEN, missed.status); assertEquals(0, missed.count); assertEquals(3, missed.best); assertEquals(d(11), missed.due)
+        // Done, but recorded later: the run comes back.
+        val fixed = state(friday3, 9, *done, e(DONE, 8))
+        assertEquals(4, fixed.count); assertEquals(d(11), fixed.due)
+    }
+
+    @Test fun theOtherDatesKeepTheirGraceUpToFriday() {
+        val wide = friday3.copy(grace = 2)
+        val s = state(wide, 8, e(DONE, 1), e(DONE, 4)) // due Thursday, two days of grace
+        assertEquals(CycleStatus.GRACE, s.status); assertEquals(d(8), s.graceEnd); assertTrue(s.lastChance)
+        assertEquals(0, state(wide, 9, e(DONE, 1), e(DONE, 4)).count)
+        assertEquals(3, state(wide, 9, e(DONE, 1), e(DONE, 4), e(DONE, 8)).count) // one Friday settles both
+        assertEquals(2, state(friday3, 5, e(DONE, 1), e(DONE, 5)).count) // Monday's, a day late, as always
+    }
+
+    @Test fun addingFridayLaterLeavesThePastAlone() {
+        val before = listOf(e(DONE, 1), e(DONE, 4), e(DONE, 7), e(DONE, 10), e(DONE, 13)) // the 8th, a Friday, wasn't done
+        val old = CycleMath.state(listOf(every3), before, d(14))
+        assertEquals(5, old.count); assertEquals(d(16), old.due)
+        val ruled = listOf(every3, friday3.copy(start = old.plain, from = d(14), at = 99, id = 2))
+        val s = CycleMath.state(ruled, before, d(14))
+        assertEquals(5, s.count); assertEquals(d(15), s.due); assertEquals(d(16), s.plain)
+        assertEquals(0, CycleMath.state(ruled, before, d(16)).count)
+        // And taken off again: back to the count alone.
+        assertEquals(d(16), CycleMath.state(ruled + every3.copy(start = s.plain, from = d(14), at = 100, id = 3), before, d(14)).due)
+    }
+
+    @Test fun addedOnAFridayAlreadyDoneAsksFromTheNext() {
+        val done = listOf(e(DONE, 5), e(DONE, 8))
+        val r = listOf(every3.copy(start = d(5)), friday3.copy(start = d(11), from = d(8), at = 99, id = 2))
+        assertEquals(d(11), CycleMath.state(r, done, d(8)).due)
+        val undone = listOf(e(DONE, 7))
+        assertEquals(d(8), CycleMath.state(listOf(every3.copy(start = d(7)), friday3.copy(start = d(10), from = d(8), at = 99, id = 2)), undone, d(8)).due)
+    }
+
+    @Test fun addedOnSaturdayDoesNotLookBackAtFriday() {
+        val done = listOf(e(DONE, 5)) // Tuesday: due on Friday the 8th, a day of grace
+        val r = listOf(every3.copy(start = d(5)), friday3.copy(start = d(8), from = d(9), at = 99, id = 2))
+        val s = CycleMath.state(r, done, d(9))
+        assertEquals(1, s.count); assertEquals(d(8), s.due); assertEquals(d(9), s.graceEnd)
+        val late = CycleMath.state(r, done + e(DONE, 9).copy(at = 100), d(9))
+        assertEquals(2, late.count); assertEquals(d(12), late.due)
+    }
+
+    @Test fun aStandingFridayDoneOnThursdayIsAskedForOnceItIsAMust() {
+        val done = listOf(e(DONE, 2), e(DONE, 7)) // standing dates 2, 5, 8: Thursday the 7th was for Friday
+        val fixed = fixed3.copy(start = d(2), grace = 2)
+        val old = CycleMath.state(listOf(fixed), listOf(e(DONE, 2), e(DONE, 5), e(DONE, 7)), d(7))
+        assertEquals(d(11), old.due)
+        val s = CycleMath.state(listOf(fixed, friday3.copy(start = old.plain, from = d(7), at = 99, id = 2)), listOf(e(DONE, 2), e(DONE, 5), done[1]), d(7))
+        assertEquals(d(8), s.due); assertEquals(3, s.count)
+    }
+
+    @Test fun anOldSkipNeverCoversAMustDay() {
+        assertEquals(0, state(friday3, 9, e(DONE, 1), e(DONE, 4), e(DONE, 7), e(SKIP, 8)).count)
+        val events = listOf(e(DONE, 1), e(SKIP, 4))
+        assertNull(CycleEdits.apply(events, CycleEdit.Move(events[1].id, d(8)), d(9)))
+        assertEquals(1, CycleEdits.apply(events, CycleEdit.Remove(events[1].id), d(9))!!.size)
+    }
+
+    @Test fun aPauseCoversFriday() {
+        val s = state(friday3, 10, e(DONE, 1), e(DONE, 4), e(PAUSE, 5), e(RESUME, 10, 10))
+        assertEquals(2, s.count); assertEquals(d(10), s.due)
+        assertEquals(d(17), state(friday3, 14, e(DONE, 1), e(PAUSE, 5), e(RESUME, 14, 17)).due) // resumed on a later day stays there
+    }
+
+    /** Back from a trip on a Sunday the user chose: a change made before it doesn't bring Friday back in. */
+    @Test fun aChangeKeepsTheFirstDateChosenAfterAPause() {
+        val away = listOf(e(DONE, 1), e(PAUSE, 5), e(RESUME, 14, 17)) // Thursday the 14th, for Sunday the 17th
+        for (r in listOf(friday3.copy(must = friday3.must + DayOfWeek.MONDAY), friday3.copy(grace = 0), friday3.copy(every = 5))) {
+            val rules = listOf(friday3, r.copy(start = d(17), from = d(14), at = 99, id = 2))
+            assertEquals(d(17), CycleMath.state(rules, away, d(14)).due)
+            assertEquals(1, CycleMath.state(rules, away, d(17)).count)
+        }
+        val monday = listOf(friday3, friday3.copy(must = friday3.must + DayOfWeek.MONDAY, start = d(17), from = d(14), at = 99, id = 2))
+        assertEquals(d(18), CycleMath.state(monday, away + e(DONE, 17), d(17)).due)
+        // The same for a streak that hasn't begun.
+        val soon = every3.copy(start = d(10), from = d(6))
+        assertEquals(d(10), CycleMath.state(listOf(soon, friday3.copy(start = d(10), from = d(6), at = 99, id = 2)), emptyList(), d(9)).due)
+    }
+
+    @Test fun fridayCanHaveItsOwnReminder() {
+        val s = state(friday3, 7, e(DONE, 1), e(DONE, 4), e(DONE, 7))
+        assertEquals(at("2027-01-08T09:00"), CycleMath.nextReminder(s, 1200, at("2027-01-07T21:00"), cairo, 540))
+        assertEquals(at("2027-01-08T20:00"), CycleMath.nextReminder(s, 1200, at("2027-01-07T21:00"), cairo))
+        val friday = state(friday3, 8, e(DONE, 1), e(DONE, 4), e(DONE, 7))
+        assertEquals(at("2027-01-08T09:00"), CycleMath.reminderDue(friday, 1200, at("2027-01-08T10:00"), cairo, 540))
+        assertNull(CycleMath.reminderDue(friday, 1200, at("2027-01-08T10:00"), cairo))
+        assertEquals(at("2027-01-11T20:00"), CycleMath.nextReminder(friday, 1200, at("2027-01-08T10:00"), cairo, 540)) // Monday: the usual one
+    }
+
+    /** Whatever was done on the other days: a Friday that passed without it leaves no run behind, one that was done never does harm. */
+    @Test fun everyFridayCounts() {
+        val random = java.util.Random(7)
+        repeat(300) {
+            val grace = random.nextInt(3)
+            val done = (1..40).filter { random.nextInt(3) > 0 }
+            val events = done.map { e(DONE, it) }
+            for (n in 2..41) {
+                val s = CycleMath.state(listOf(friday3.copy(grace = grace)), events.filter { it.day < d(n) }, d(n))
+                if ((n - 1) % 7 == 1 && n - 1 !in done) assertEquals("day $n of $done", 0, s.count)
+                // Within three days of the last time and no Friday missed since: still alive.
+                val last = done.lastOrNull { it < n } ?: continue
+                if (n - last <= 3 && (last + 1 until n).none { it % 7 == 1 }) assertTrue("day $n of $done", s.count > 0)
+            }
+        }
+    }
+
+    @Test fun saysBothRules() {
+        assertEquals("كل 3 أيام، ولازم الجمعة", CycleMath.repeatText(friday3))
+        assertEquals("كل 3 أيام", CycleMath.repeatText(friday3.copy(fixed = true))) // standing dates take none
+        assertEquals(d(4), CycleMath.next(friday3.copy(fixed = true), d(1)))
+    }
+
     // ---------- standing dates ----------
 
     @Test fun fixedDatesDoNotMoveWhenLate() {

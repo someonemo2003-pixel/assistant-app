@@ -139,19 +139,32 @@ object CycleTalk {
             "from_last" -> d = d.copy(fixed = false)
             else -> return null to "Invalid dates: from_last or fixed"
         }
+        if (has("must_days")) {
+            val asked = a.str("must_days")
+            val days = if (asked.lowercase() in setOf("none", "off", "no")) emptySet() else weekdays(asked) ?: return null to "Invalid must_days: use sat, sun, mon, tue, wed, thu, fri, or none"
+            if (days.isNotEmpty() && !d.canMust) return null to "Invalid must_days: only with 'every' and 'unit', and dates=from_last"
+            d = d.copy(must = days)
+        }
         if (has("start")) {
             val start = day(a.str("start"), today) ?: return null to "Invalid start: yyyy-MM-dd"
             if (start < today) return null to "Invalid start: it has passed. Leave it out, and record a time already done with streak_mark and its day"
             d = d.copy(start = start)
         }
+        fun clock(text: String): Int? = Regex("(\\d{1,2}):(\\d{2})").matchEntire(FastParser.normalize(text))?.let { m ->
+            (m.groupValues[1].toInt() * 60 + m.groupValues[2].toInt()).takeIf { it < 24 * 60 && m.groupValues[2].toInt() < 60 }
+        }
         when (val r = a.str("remind_at").lowercase()) {
             "" -> Unit
             "off" -> d = d.copy(remindOn = false)
+            else -> d = d.copy(remindOn = true, remindAt = clock(r) ?: return null to "Invalid remind_at: HH:mm or off")
+        }
+        when (val r = a.str("must_remind_at").lowercase()) {
+            "" -> Unit
+            "same" -> d = d.copy(mustAt = null)
             else -> {
-                val m = Regex("(\\d{1,2}):(\\d{2})").matchEntire(FastParser.normalize(r))
-                val at = m?.let { it.groupValues[1].toInt() * 60 + it.groupValues[2].toInt() }
-                if (at == null || at >= 24 * 60 || m.groupValues[2].toInt() > 59) return null to "Invalid remind_at: HH:mm or off"
-                d = d.copy(remindOn = true, remindAt = at)
+                if (d.must.isEmpty() || !d.canMust) return null to "Invalid must_remind_at: it has no must_days"
+                if (!d.remindOn) return null to "Invalid must_remind_at: its reminder is off. It needs remind_at too: ask the user for the usual time"
+                d = d.copy(mustAt = clock(r) ?: return null to "Invalid must_remind_at: HH:mm or same")
             }
         }
         a.int("grace")?.let { if (it < 0) return null to "Invalid grace: 0 or more days"; d = d.copy(grace = it) }
@@ -174,8 +187,8 @@ object CycleTalk {
         val id = info.cycle.id
         fun on(d: Long) = CycleMath.dayText(d, s.today)
         /** Settling a date that hasn't come moves the ones after it, so the user hears that first. */
-        fun ahead(what: String, effect: String) = if (s.due <= s.today || aheadOf == date(s.due)) null else CyclePlan.Say(
-            "Which does the user want? Nothing recorded: it isn't due until ${on(s.due)}. $effect Ask whether to $what it now; if they agree call again with ahead_of=${date(s.due)}",
+        fun ahead() = if (s.due <= s.today || aheadOf == date(s.due)) null else CyclePlan.Say(
+            "Which does the user want? Nothing recorded: it isn't due until ${on(s.due)}. ${CyclesRules.earlyEffect(info)} Ask whether to record it now; if they agree call again with ahead_of=${date(s.due)}",
         )
         return when (action) {
             "done" -> when {
@@ -188,12 +201,11 @@ object CycleTalk {
                 s.doneToday -> CyclePlan.Say("Already recorded today, nothing added.\n${line(info)}")
                 s.paused -> CyclePlan.Say("Not possible: it is paused. Ask the user whether to go on with it first (resume)")
                 !s.canDo -> CyclePlan.Say("Not possible: this date was already recorded ahead of time.\n${line(info)}")
-                else -> ahead("record", CyclesRules.earlyEffect(info)) ?: CyclePlan.Do(
+                else -> ahead() ?: CyclePlan.Do(
                     "Recorded." + if (s.total + 1 == info.cycle.target) " وصل لهدفه: ${info.cycle.target}!" else "",
                 ) { Cycles.done(it, info.token) }
             }
-            "skip" -> if (s.paused) CyclePlan.Say("Not possible: it is paused")
-                else ahead("skip", "") ?: CyclePlan.Do("Skipped the one of ${on(s.due)}; the run goes on.") { Cycles.skip(it, info.token) }
+            "skip" -> CyclePlan.Say("Not possible: a streak can't be skipped. If they can't do it for a while, offer to pause it")
             "undo" -> {
                 val entries = info.events.filter { it.kind == CycleEventKind.DONE || it.kind == CycleEventKind.SKIP }
                 val last = entries.lastOrNull { it.day == day }
@@ -206,7 +218,7 @@ object CycleTalk {
                 val due = CycleMath.first(s.rule, if (dayGiven) maxOf(day, earliest) else earliest)
                 CyclePlan.Do("Going on again.") { Cycles.resume(it, id, due) }
             }
-            else -> CyclePlan.Say("Invalid action: done, skip, undo, pause or resume")
+            else -> CyclePlan.Say("Invalid action: done, undo, pause or resume")
         }
     }
 
@@ -215,7 +227,7 @@ object CycleTalk {
     private fun standing(info: CycleInfo): String = CyclesRules.item(info, 0).let { c ->
         when (c.status) {
             CycleStatus.GRACE -> if (c.lastChance && !c.restart) "آخر فرصة النهارده" else "كان ميعادها ${c.dueText}، والسماح لحد ${c.graceEndText}"
-            CycleStatus.DUE -> "ميعادها النهارده"
+            CycleStatus.DUE -> if (c.mustToday) "لازم النهارده" else "ميعادها النهارده"
             CycleStatus.BROKEN -> "السلسلة وقفت، والجاية ${c.dueText}"
             CycleStatus.UPCOMING -> "الجاية ${c.dueText}"
             CycleStatus.DONE_TODAY -> "اتعملت النهارده، والجاية ${c.dueText}"
@@ -231,6 +243,7 @@ object CycleTalk {
         info.cycle.target?.let { append(" · الإجمالي ").append(s.total).append(" من ").append(it) }
         s.lastDone?.let { append(" · آخر مرة ").append(CycleMath.dayText(it, s.today)) }
         if (!s.paused) append(" · ").append(info.cycle.remindAt?.let { "التذكير " + CycleMath.clock(it) } ?: "من غير تذكير")
+        info.cycle.mustAt?.let { append("، و").append(CycleMath.daysText(s.rule.must)).append(" ").append(CycleMath.clock(it)) }
     }
 
     private fun ordered(all: List<CycleInfo>): List<CycleInfo> {
