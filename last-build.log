@@ -1,0 +1,141 @@
+status: success
+150:    cos=0.9998  task: sentence similarity | query: صحيني
+151:    cos=0.9997  task: sentence similarity | query: عايز 
+152:    cos=0.9997  task: sentence similarity | query: اظبطل
+153:    cos=0.9998  task: sentence similarity | query: افتح 
+154:    cos=0.9997  task: sentence similarity | query: شغللي
+155:    cos=0.9998  task: sentence similarity | query: وضع ا
+156:    cos=0.9998  title: none | text: حجزت عند دكتور الأسن
+157:    cos=0.9998  title: none | text: عيد ميلاد أمي يوم 5 
+158:    cos=0.9996  Hello World, how are you?
+159:    cos=0.9996  مرحبا 😀 يا جماعة!!
+160:    cos=0.9996  الإيميل بتاع شركة X عن عرض السعر 1500 جن
+161:    cos=0.9993  ﷺ ﻻ ٱلرَّحْمَٰن
+162:    cos=0.9993     مسافات   كتير  
+163:    cos=0.9994  a	b
+165:    cos=0.9994  صحّيني
+166:    cos=0.9989  OpenRouter وGroq وGemini
+167:    avg ms: 143
+168:    alarm-vs-alarm=0.7856437 alarm-vs-youtube=0.55366623
+171:    tokenizer: 16/16 identical
+-----
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/ScreenNodes.kt:64:52 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/TelegramGuard.kt:171:46 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/Tool.kt:150:68 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsCards.kt:67:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsProviders.kt:231:44 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/TelegramShieldScreen.kt:134:52 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/chat/universe/ChatInput.kt:152:50 'fun BasicTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., readOnly: Boolean = ..., textStyle: TextStyle = ..., keyboardOptions: KeyboardOptions = ..., keyboardActions: KeyboardActions = ..., singleLine: Boolean = ..., maxLines: Int = ..., minLines: Int = ..., visualTransformation: VisualTransformation = ..., onTextLayout: (TextLayoutResult) -> Unit = ..., interactionSource: MutableInteractionSource? = ..., cursorBrush: Brush = ..., decorationBox: ComposableFunction1<ComposableFunction0<Unit>, Unit> = ...): Unit' is deprecated. Use the BasicTextField(state: TextFieldState, ...) overload instead. To migrate: create a TextFieldState via rememberTextFieldState(initialText) in composition or TextFieldState(initialText) in a state holder; read text from state.text and update it programmatically via state.edit { ... } or state.setTextAndPlaceCursorAtEnd(text); observe text changes for side effects via snapshotFlow { state.text }.collect { ... }; and replace onValueChange input filtering with InputTransformation, visualTransformation with OutputTransformation (or BasicSecureTextField for passwords), singleLine/maxLines/minLines with TextFieldLineLimits, decorationBox with TextFieldDecorator, and keyboardActions with KeyboardActionHandler. See https://developer.android.com/develop/ui/compose/text/migrate-state-based for full migration guidance.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/lunar/Field.kt:51:27 'fun interface VisualTransformation : Any' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to OutputTransformation.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/lunar/Field.kt:51:50 'fun interface VisualTransformation : Any' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to OutputTransformation.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/lunar/Field.kt:78:9 'fun BasicTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., readOnly: Boolean = ..., textStyle: TextStyle = ..., keyboardOptions: KeyboardOptions = ..., keyboardActions: KeyboardActions = ..., singleLine: Boolean = ..., maxLines: Int = ..., minLines: Int = ..., visualTransformation: VisualTransformation = ..., onTextLayout: (TextLayoutResult) -> Unit = ..., interactionSource: MutableInteractionSource? = ..., cursorBrush: Brush = ..., decorationBox: ComposableFunction1<ComposableFunction0<Unit>, Unit> = ...): Unit' is deprecated. Use the BasicTextField(state: TextFieldState, ...) overload instead. To migrate: create a TextFieldState via rememberTextFieldState(initialText) in composition or TextFieldState(initialText) in a state holder; read text from state.text and update it programmatically via state.edit { ... } or state.setTextAndPlaceCursorAtEnd(text); observe text changes for side effects via snapshotFlow { state.text }.collect { ... }; and replace onValueChange input filtering with InputTransformation, visualTransformation with OutputTransformation (or BasicSecureTextField for passwords), singleLine/maxLines/minLines with TextFieldLineLimits, decorationBox with TextFieldDecorator, and keyboardActions with KeyboardActionHandler. See https://developer.android.com/develop/ui/compose/text/migrate-state-based for full migration guidance.
+
+> Task :app:compileDebugKotlin
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ai/Http.kt:138:13 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ai/OpenAiCompatibleProvider.kt:114:28 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ai/Streaming.kt:59:21 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/bridge/AppBridge.kt:77:13 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/ScreenNodes.kt:64:52 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/control/TelegramGuard.kt:171:46 'var isChecked: Boolean' is deprecated. Deprecated in Java.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/tools/Tool.kt:150:68 'when' expression over a subject of type 'Any?' is not exhaustive. Add a 'null' or 'else' branch.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsCards.kt:67:40 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/SettingsProviders.kt:231:44 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/TelegramShieldScreen.kt:134:52 'constructor(mask: Char = ...): PasswordVisualTransformation' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to BasicSecureTextField and other SecureTextField composables for password inputs.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/chat/universe/ChatInput.kt:152:50 'fun BasicTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., readOnly: Boolean = ..., textStyle: TextStyle = ..., keyboardOptions: KeyboardOptions = ..., keyboardActions: KeyboardActions = ..., singleLine: Boolean = ..., maxLines: Int = ..., minLines: Int = ..., visualTransformation: VisualTransformation = ..., onTextLayout: (TextLayoutResult) -> Unit = ..., interactionSource: MutableInteractionSource? = ..., cursorBrush: Brush = ..., decorationBox: ComposableFunction1<ComposableFunction0<Unit>, Unit> = ...): Unit' is deprecated. Use the BasicTextField(state: TextFieldState, ...) overload instead. To migrate: create a TextFieldState via rememberTextFieldState(initialText) in composition or TextFieldState(initialText) in a state holder; read text from state.text and update it programmatically via state.edit { ... } or state.setTextAndPlaceCursorAtEnd(text); observe text changes for side effects via snapshotFlow { state.text }.collect { ... }; and replace onValueChange input filtering with InputTransformation, visualTransformation with OutputTransformation (or BasicSecureTextField for passwords), singleLine/maxLines/minLines with TextFieldLineLimits, decorationBox with TextFieldDecorator, and keyboardActions with KeyboardActionHandler. See https://developer.android.com/develop/ui/compose/text/migrate-state-based for full migration guidance.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/lunar/Field.kt:51:27 'fun interface VisualTransformation : Any' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to OutputTransformation.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/lunar/Field.kt:51:50 'fun interface VisualTransformation : Any' is deprecated. The TextField flavors that use VisualTransformation are deprecated. Please refer to OutputTransformation.
+w: file:///home/runner/work/assistant-app/assistant-app/app/src/main/java/com/myassistant/app/ui/lunar/Field.kt:78:9 'fun BasicTextField(value: String, onValueChange: (String) -> Unit, modifier: Modifier = ..., enabled: Boolean = ..., readOnly: Boolean = ..., textStyle: TextStyle = ..., keyboardOptions: KeyboardOptions = ..., keyboardActions: KeyboardActions = ..., singleLine: Boolean = ..., maxLines: Int = ..., minLines: Int = ..., visualTransformation: VisualTransformation = ..., onTextLayout: (TextLayoutResult) -> Unit = ..., interactionSource: MutableInteractionSource? = ..., cursorBrush: Brush = ..., decorationBox: ComposableFunction1<ComposableFunction0<Unit>, Unit> = ...): Unit' is deprecated. Use the BasicTextField(state: TextFieldState, ...) overload instead. To migrate: create a TextFieldState via rememberTextFieldState(initialText) in composition or TextFieldState(initialText) in a state holder; read text from state.text and update it programmatically via state.edit { ... } or state.setTextAndPlaceCursorAtEnd(text); observe text changes for side effects via snapshotFlow { state.text }.collect { ... }; and replace onValueChange input filtering with InputTransformation, visualTransformation with OutputTransformation (or BasicSecureTextField for passwords), singleLine/maxLines/minLines with TextFieldLineLimits, decorationBox with TextFieldDecorator, and keyboardActions with KeyboardActionHandler. See https://developer.android.com/develop/ui/compose/text/migrate-state-based for full migration guidance.
+
+> Task :app:compileReleaseJavaWithJavac
+> Task :app:compileDebugJavaWithJavac
+> Task :app:compressDebugJavaRes FROM-CACHE
+> Task :app:mergeReleaseGeneratedProguardFiles
+> Task :app:compressReleaseJavaRes FROM-CACHE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:mergeReleaseJavaResource
+> Task :app:expandReleaseArtProfileWildcards
+> Task :app:produceReleaseComposeMapping
+> Task :app:reportReleaseComposeMappingErrors
+> Task :app:generateReleaseLintVitalReportModel
+> Task :app:compileDebugUnitTestKotlin
+> Task :app:compileDebugUnitTestJavaWithJavac
+> Task :app:compressDebugUnitTestJavaRes FROM-CACHE
+> Task :app:extractDebugUnitTestJavaRes
+> Task :app:minifyReleaseWithR8
+> Task :app:lintVitalAnalyzeRelease
+
+> Task :app:testDebugUnitTest
+
+BenchTest STANDARD_OUT
+    1 فهم النية: 28/28
+    2 سياق المحادثة: 6/6
+    3 تنفيذ المهام: 16/16
+    4 الذاكرة: 9/9
+    5 توجيه العقول: 7/7
+    6 التعلّم: 5/5
+    7 الأمان والثقة: 8/8
+    8 الأداء: 5/5
+    9 إضافي: 15/15
+    10 الذاكرة والسرعة: 21/21
+    11 الستريكات: 9/9
+    NOVA BENCHMARK 129/129
+    3 أدوات قراءة × 300 مللي ثانية = 316 مللي ثانية
+    استرجاع الذاكرة (كلمات فقط) = 12/12
+    استرجاع الذاكرة: أسئلة تانية = 14/14
+    تحية: حروف الطلب (نظام + أدوات) = 5727 + 2682 (4 أداة)
+    ثبات أول تعليمات النظام = 86%
+    ضغط: عدد الأدوات قبل/بعد = 29 / 2
+    طلب عادي: إضافة أدوات القطع = 14385 حرف (40 أداة، لو كلها متسطبة)
+    طلب عادي: حروف الأدوات الأساسية = 13089 (31 أداة)
+    طلب عادي: حروف النظام = 7333
+    عقل متعلّق: الوقت الضايع بحد 8 ث (محسوب) = 8 ث
+    عقل متعلّق: مرات الانتظار في مهمة 4 خطوات = 1
+    محلل الأوامر المحلي: الوسيط = 0.071 مللي ثانية
+
+WatchLibraryTest > aFullLibraryIsStillQuick STANDARD_OUT
+    watch page_data with 1000 items: 180 ms
+    watch page_items with 1000 items: 197 ms
+    watch page_suggest with 1000 items: 147 ms
+    watch page_do with 1000 items: 27 ms
+
+GemmaModelTest > embeddingsMatchReference STANDARD_OUT
+    cos=0.9998  task: sentence similarity | query: صحيني
+    cos=0.9997  task: sentence similarity | query: عايز 
+    cos=0.9997  task: sentence similarity | query: اظبطل
+    cos=0.9998  task: sentence similarity | query: افتح 
+    cos=0.9997  task: sentence similarity | query: شغللي
+    cos=0.9998  task: sentence similarity | query: وضع ا
+    cos=0.9998  title: none | text: حجزت عند دكتور الأسن
+    cos=0.9998  title: none | text: عيد ميلاد أمي يوم 5 
+    cos=0.9996  Hello World, how are you?
+    cos=0.9996  مرحبا 😀 يا جماعة!!
+    cos=0.9996  الإيميل بتاع شركة X عن عرض السعر 1500 جن
+    cos=0.9993  ﷺ ﻻ ٱلرَّحْمَٰن
+    cos=0.9993     مسافات   كتير  
+    cos=0.9994  a	b
+    c
+    cos=0.9994  صحّيني
+    cos=0.9989  OpenRouter وGroq وGemini
+    avg ms: 143
+    alarm-vs-alarm=0.7856437 alarm-vs-youtube=0.55366623
+
+GemmaModelTest > tokenizerMatchesHuggingFace STANDARD_OUT
+    tokenizer: 16/16 identical
+
+> Task :app:lintVitalReportRelease
+> Task :app:lintVitalRelease
+> Task :app:mergeReleaseComposeMapping
+> Task :app:convertShrunkResourcesToBinaryRelease
+> Task :app:optimizeReleaseResources
+> Task :app:compileReleaseArtProfile
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+gradle/actions: Writing build results to /home/runner/work/_temp/.gradle-actions/build-results/__run_5-1798220337600.json
+
+[Incubating] Problems report is available at: file:///home/runner/work/assistant-app/assistant-app/build/reports/problems/problems-report.html
+
+BUILD SUCCESSFUL in 4m 6s
+80 actionable tasks: 57 executed, 23 from cache
+Consider enabling configuration cache to speed up this build: https://docs.gradle.org/9.9.3/userguide/configuration_cache_enabling.html
