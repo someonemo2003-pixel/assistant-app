@@ -145,7 +145,7 @@ class ScreenService : AccessibilityService() {
         walk(root, 0)
         fun has(vararg words: String) = labels.any { l -> words.any { l.contains(it) } }
         // 1) The Nova extension's page with a remove / turn-off control.
-        if (has("nova for edge") && has("remove", "إزالة", "uninstall", "إلغاء التثبيت", "turn off", "disable", "تعطيل", "إيقاف")) {
+        if (EdgeGuardRules.canRemoveNova(labels)) {
             lastBlockAt = now
             performGlobalAction(GLOBAL_ACTION_BACK)
             toast("إضافة نوفا محمية")
@@ -860,4 +860,19 @@ class ScreenService : AccessibilityService() {
         @Volatile private var instance: WeakReference<ScreenService>? = null
         val current: ScreenService? get() = instance?.get()
     }
+}
+
+/** What [ScreenService] may not let through inside Edge, apart from Android so it can be tested. */
+internal object EdgeGuardRules {
+    private const val NOVA = "nova for edge"
+    private val CONTROLS = listOf("remove", "إزالة", "uninstall", "إلغاء التثبيت", "turn off", "disable", "تعطيل", "إيقاف")
+    private const val SHORT = 24
+
+    /**
+     * True when the screen ([labels], lower case) shows Nova's extension with a remove or turn-off control. A control is a
+     * short label, or one that starts with the word or names Nova; not the word somewhere inside another extension's
+     * long name ("Unhook - Remove YouTube Recommended Videos" closed the whole list of extensions).
+     */
+    fun canRemoveNova(labels: List<String>): Boolean = labels.any { NOVA in it } &&
+        labels.any { l -> CONTROLS.any { w -> w in l && (l.length <= SHORT || l.startsWith(w) || NOVA in l) } }
 }

@@ -23,6 +23,19 @@ class EdgeLinkTest {
         asked.forEach { assertTrue(it, module.contains("function $it(")) }
     }
 
+    /** Edge's list of extensions opens, whatever the others are called; Nova's own can still not be removed or turned off. */
+    @Test fun onlyNovasOwnExtensionIsGuarded() {
+        val list = listOf("block site: site blocker & focus mode", "nova for edge", "shorts blocker (standard edition)",
+            "unhook - remove youtube recommended videos", "sponsorblock for youtube - skip sponsorships", "ublock origin")
+        assertFalse(EdgeGuardRules.canRemoveNova(list))
+        assertFalse(EdgeGuardRules.canRemoveNova(listOf("ublock origin", "remove")))
+        listOf("remove", "remove extension", "remove from microsoft edge canary", "uninstall", "turn off", "disable", "tap to turn off", "إزالة", "إزالة الإضافة",
+            "إلغاء التثبيت", "تعطيل", "إيقاف التشغيل", "do you want to remove \"nova for edge\" from this browser?").forEach {
+            assertTrue(it, EdgeGuardRules.canRemoveNova(listOf("nova for edge", "2.12.0", it)))
+            assertTrue(it, EdgeGuardRules.canRemoveNova(list + it))
+        }
+    }
+
     @Test fun savedFilesGoToNovasDownloadsFolder() = assertEquals("Download/Nova/", NovaFiles.FOLDER)
 
     @Test fun extensionUpdateOnlyTouchesEdgeCanary() {
