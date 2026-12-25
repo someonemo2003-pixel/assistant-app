@@ -45,7 +45,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var moduleSettingsId by mutableStateOf<String?>(null)
     /** Which module's own page is open (Screen.ModulePage). */
     var pageModuleId by mutableStateOf<String?>(null)
-    fun openPage(id: String) { pageModuleId = id; screen = Screen.ModulePage }
+    /** A link shared to that page from another app; the page shows it and the user saves it there. */
+    var pageLink by mutableStateOf<String?>(null)
+    fun openPage(id: String, link: String? = null) { pageModuleId = id; pageLink = link; screen = Screen.ModulePage }
     val settings = graph.settings
 
     val messages = mutableStateListOf<ChatMessage>()
@@ -391,6 +393,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** ⚡ quick actions: a tool straight away (no AI in between), a message to Nova, or a /command. */
     fun quick(q: QuickAction) {
+        // The watch page, once the module has one; before that, three picks in the chat.
+        if (q.id == "watch" && modules.hasPage("watch")) { openPage("watch"); return }
         q.command?.let { runCommand(it); return }
         q.ask?.let { send(it); return }
         val name = q.tool ?: return

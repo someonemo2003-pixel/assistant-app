@@ -14,6 +14,15 @@ class EdgeLinkTest {
         assertTrue(js.contains("'http://127.0.0.1:${BrowserBridge.PORT}'"))
     }
 
+    /** The popup may only ask the watch module for what the bridge lets through, and each must exist. */
+    @Test fun thePopupsWatchCallsExistOnBothSides() {
+        val js = File("../extensions/edge/background.js").readText()
+        val module = File("../modules/watch/main.js").readText()
+        val asked = Regex("""api\('/watch', \{ fn: '(\w+)'""").findAll(js).map { it.groupValues[1] }.toSet()
+        assertEquals(BrowserBridge.WATCH_CALLS, asked)
+        asked.forEach { assertTrue(it, module.contains("function $it(")) }
+    }
+
     @Test fun savedFilesGoToNovasDownloadsFolder() = assertEquals("Download/Nova/", NovaFiles.FOLDER)
 
     @Test fun extensionUpdateOnlyTouchesEdgeCanary() {

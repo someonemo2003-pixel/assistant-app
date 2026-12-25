@@ -67,7 +67,10 @@ class MainActivity : ComponentActivity() {
         }
         if ((intent?.action == Intent.ACTION_SEND || intent?.action == Intent.ACTION_SEND_MULTIPLE) &&
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
-            shared(intent)
+            // «احفظ في أتفرج على إيه»: the page opens with the link ready, and the user saves it there.
+            val link = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(2000)
+            if (intent.component?.className?.endsWith(".WatchShare") == true && !link.isNullOrBlank() && vm.modules.hasPage("watch")) vm.openPage("watch", link)
+            else shared(intent)
             intent.action = null
         }
         intent?.getStringExtra(EXTRA_ASK)?.takeIf { it.isNotBlank() }?.let { ask ->

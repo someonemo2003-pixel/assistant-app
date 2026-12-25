@@ -31,7 +31,7 @@ class ModulesTest {
                 "memory" -> "[]"
                 "browser.run" -> """{"error":"Edge offline"}"""
                 "ai" -> {
-                    savedBeforeAi = savedBeforeAi || store.keys.any { it.startsWith("pool_") }
+                    savedBeforeAi = savedBeforeAi || store.keys.any { it.startsWith("tp_") }
                     if (offline) """{"error":"offline"}""" else ModuleScript.quote("2 | مفيد")
                 }
                 "http" -> {
@@ -62,16 +62,16 @@ class ModulesTest {
         val result = runCatching { w.script.invoke("every15", "{}", 100) }
         assertTrue(result.exceptionOrNull()?.message.orEmpty().contains("too long"))
         assertTrue(result.exceptionOrNull() is ModuleScript.ScriptError)
-        assertTrue(w.store["stash"].isNullOrBlank() || w.store["stash"] == "null")
+        assertTrue(w.store.keys.none { it.startsWith("tp_") })
     }
 
     @Test fun watchRefillAndNextThree() {
         val w = Watch().apply { slow = 40 }
         w.script.invoke("every15", timeoutMs = ModuleScript.JOB_TIMEOUT_MS)
         assertTrue(w.savedBeforeAi)
-        for (duration in listOf(10, 20, 45)) for (mood in listOf("night", "day")) {
-            val pool = org.json.JSONObject(w.store.getValue("pool_${duration}_$mood")).getJSONArray("picks")
-            assertTrue(pool.length() in 20..30)
+        for (topic in listOf("mix", "deen", "siyasa", "hekayat", "podcast", "tarikh", "oloum")) {
+            val pool = org.json.JSONObject(w.store.getValue("tp_$topic")).getJSONArray("picks")
+            assertTrue(pool.length() in 20..60)
             assertEquals("video_2", pool.getJSONObject(0).getString("id"))
             for (i in 0 until pool.length()) for (key in listOf("title", "channel", "length", "url", "why"))
                 assertTrue(pool.getJSONObject(i).getString(key).isNotBlank())
@@ -119,8 +119,7 @@ class ModulesTest {
         val cards = w.script.invoke("suggest")
         assertEquals(3, cards.lines().count { it.startsWith("VIDEO:") })
         assertTrue(cards.contains("pick_3") && cards.contains("pick_4") && cards.contains("pick_5"))
-        val remaining = org.json.JSONObject(w.store.getValue("pool_20_night")).getJSONArray("picks")
-        assertEquals(0, remaining.length())
+        assertFalse(w.script.invoke("suggest").contains("VIDEO:")) // shown just now, and the others never fit
     }
 
     @Test fun watchQueuesAfterPreferenceChangesAndPreservesReasons() {

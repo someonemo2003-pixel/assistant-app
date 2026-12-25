@@ -230,6 +230,94 @@ async function ytSubFeed() {
   return { videos: out.slice(0, 60), signedIn };
 }
 
+/** One of the user's own playlists (private, watch later, liked), read signed in. Nova asks for it by id. */
+async function ytPlaylist(id) {
+  if (!/^[\w-]{2,64}$/.test(id)) return { error: 'bad id' };
+  const { signedIn, data } = await ytData('/playlist?list=' + id);
+  if (!data) return { error: 'YouTube page not readable', signedIn };
+  const out = [], seen = {};
+  let more = false;
+  ytWalk(data.contents, o => {
+    const v = o.playlistVideoRenderer, l = o.lockupViewModel;
+    if (o.continuationItemRenderer || o.continuationItemViewModel) more = true;
+    if (v && v.videoId && !seen[v.videoId]) {
+      seen[v.videoId] = 1;
+      out.push({ id: v.videoId, title: ytText(v.title), channel: ytText(v.shortBylineText), length: ytText(v.lengthText) });
+    } else if (l && l.contentId && l.contentType === 'LOCKUP_CONTENT_TYPE_VIDEO' && !seen[l.contentId]) {
+      seen[l.contentId] = 1;
+      const md = ((l.metadata || {}).lockupMetadataViewModel) || {};
+      const row = ((((md.metadata || {}).contentMetadataViewModel) || {}).metadataRows || [])[0] || {};
+      let len = '';
+      ytWalk(l.contentImage, x => { if (!len && x.thumbnailBadgeViewModel) len = x.thumbnailBadgeViewModel.text || ''; });
+      out.push({ id: l.contentId, title: ytText(md.title), channel: ytText(((row.metadataParts || [])[0] || {}).text), length: len });
+    }
+  });
+  if (!out.length) return { error: signedIn ? 'empty or missing' : 'Not signed in to YouTube in Edge', gone: signedIn, videos: [] };
+  return { title: (((data.metadata || {}).playlistMetadataRenderer) || {}).title || '', videos: out.slice(0, 200), more, signedIn };
+}
+
+// ---------- «أتفرج على إيه»: links sent to Nova from the popup ----------
+// A link waits here until Nova takes it: straight away when Nova is running, else when it next asks (watch_queue).
+
+let watchLine = Promise.resolve();
+/** Changes to the waiting links, one after another. */
+function watchChange(fn) {
+  const r = watchLine.then(async () => {
+    const q = (await chrome.storage.local.get(['watchQueue'])).watchQueue || [];
+    const out = await fn(q);
+    const old = Date.now() - 864e5;
+    await chrome.storage.local.set({ watchQueue: q.filter(x => x.state !== 'done' || x.at > old).slice(-100) });
+    return out;
+  });
+  watchLine = r.catch(() => {});
+  return r;
+}
+
+async function watchAdd(m) {
+  const link = String(m.link || '').trim().slice(0, 2000);
+  if (!/^https?:\/\/|youtu/i.test(link)) return { error: 'ده مش لينك' };
+  const item = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), link, title: String(m.title || link).slice(0, 150),
+    list: String(m.list || ''), new_list: String(m.new_list || '').slice(0, 60), fav: !!m.fav, at: Date.now(), state: 'queued' };
+  await watchChange(q => { q.push(item); });
+  await watchFlush();
+  return { ok: true };
+}
+
+/** What Nova said about one link. An answer in Arabic is for the user; anything else (closed, an older Nova) keeps it waiting. */
+function watchAnswer(x, r) {
+  if (r.ok) { x.state = 'done'; x.added = r.added !== false; x.waiting = !!r.waiting || r.state === 'waiting'; x.title = r.title || (r.item && !x.waiting && r.item.title) || x.title; x.error = ''; }
+  else if (/[\u0621-\u064A]/.test(r.error || '')) { x.state = 'failed'; x.error = String(r.error).slice(0, 200); }
+}
+
+let watchBusy = false;
+async function watchFlush() {
+  if (watchBusy) return;
+  watchBusy = true;
+  try {
+    const tried = {};
+    for (;;) {
+      const q = (await chrome.storage.local.get(['watchQueue'])).watchQueue || [];
+      const x = q.find(y => y.state === 'queued' && !tried[y.id]);
+      if (!x) break;
+      tried[x.id] = 1;
+      const r = await api('/watch', { fn: 'page_add', args: { link: x.link, list: x.list, new_list: x.new_list, fav: x.fav } });
+      if (!r || !r.ok && !/[\u0621-\u064A]/.test(r.error || '')) break;
+      await watchChange(list => { const y = list.find(z => z.id === x.id); if (y) watchAnswer(y, r); });
+    }
+  } catch (e) { /* Nova isn't running: they stay */ }
+  finally { watchBusy = false; }
+}
+
+/** Fresh lists and suggestions if Nova answers; else the last ones it gave. */
+async function watchState() {
+  try {
+    const r = await api('/watch', { fn: 'page_edge', args: {} });
+    if (r && r.ok) await chrome.storage.local.set({ watchState: r });
+  } catch (e) { /* the saved ones */ }
+  const s = await chrome.storage.local.get(['watchState', 'watchQueue', 'code']);
+  return { state: s.watchState || null, queue: s.watchQueue || [], paired: !!s.code };
+}
+
 async function bump(key, n) {
   const s = (await chrome.storage.local.get(['stats'])).stats || {};
   s[key] = (s[key] || 0) + (n || 1);
@@ -395,6 +483,13 @@ async function exec(cmd, a) {
     case 'sites': return { sites: (await chrome.storage.local.get(['sites'])).sites || [], forced: FORCED_SITES };
     case 'subscriptions': return await ytSubscriptions();
     case 'sub_feed': return await ytSubFeed();
+    case 'playlist': return await ytPlaylist(String(a.id || ''));
+    case 'watch_queue': return { items: ((await chrome.storage.local.get(['watchQueue'])).watchQueue || []).filter(x => x.state === 'queued') };
+    case 'watch_state': {
+      await watchChange(q => { (a.done || []).forEach(d => { const x = q.find(y => y.id === d.id); if (x) watchAnswer(x, d); }); });
+      if (a.state && a.state.ok) await chrome.storage.local.set({ watchState: a.state });
+      return { ok: true };
+    }
     case 'watched': {
       const since = +a.since || 0;
       const list = ((await chrome.storage.local.get(['watchlog'])).watchlog || []).filter(x => (x.updated || x.at) > since);
@@ -412,6 +507,7 @@ async function loop() {
     await hello();
     await setState(true);
     report();
+    watchFlush();
     for (;;) {
       const r = await api('/next', {});
       await setState(true);
@@ -448,6 +544,15 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
   if (m && m.type === 'checkUpdate') {
     hello().then(async () => reply({ latest: (await chrome.storage.local.get(['latest'])).latest || '', have: chrome.runtime.getManifest().version }))
       .catch(e => reply({ error: String(e.message || e) }));
+    return true;
+  }
+  if (m && m.type === 'watchState') { watchState().then(reply); return true; }
+  if (m && m.type === 'watchAdd') { watchAdd(m).then(reply).catch(e => reply({ error: String(e.message || e) })); return true; }
+  if (m && m.type === 'watchRetry') { watchChange(q => { const x = q.find(y => y.id === m.id); if (x) x.state = 'queued'; }).then(watchFlush).then(() => reply({ ok: true })); return true; }
+  if (m && m.type === 'watchDrop') { watchChange(q => { const i = q.findIndex(y => y.id === m.id); if (i >= 0) q.splice(i, 1); }).then(() => reply({ ok: true })); return true; }
+  if (m && m.type === 'watchOpen' && /^v:[\w-]{11}$/.test(m.id || '')) {
+    chrome.tabs.create({ url: 'https://www.youtube.com/watch?v=' + m.id.slice(2), active: true }).catch(e => logError('watchOpen', e));
+    api('/watch', { fn: 'page_open', args: { id: m.id } }).catch(() => {}).then(() => reply({ ok: true }));
     return true;
   }
   if (m && m.type === 'restart') { running = false; loop(); reply({ ok: true }); }

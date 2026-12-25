@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { --well: rgba(10, 11, 14, .55); --soft: rgba(255, 255, 255, .07); --r: 18px; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 400 16px/1.6 "Nova Plex", "IBM Plex Sans Arabic", system-ui, sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  button { background: none; border: 0; padding: 0; cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+  h1, h2, h3, p { margin: 0; }
+  h2 { font-size: 20px; font-weight: 600; line-height: 1.4; }
+  main { padding: 4px 16px 96px; max-width: 720px; margin: 0 auto; }
+  .muted { color: var(--muted); font-size: 14px; }
+  .row { display: flex; align-items: center; gap: 10px; }
+  .grow { flex: 1; min-width: 0; }
+  .head { display: flex; align-items: center; gap: 4px; margin: 22px 0 10px; }
+  .head h2 { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+
+  .add { display: flex; gap: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 6px; }
+  .add input { flex: 1; min-width: 0; border: 0; background: none; padding: 0 14px; min-height: 48px; outline: none; }
+  .add:focus-within { border-color: var(--primary); }
+  ::placeholder { color: var(--muted); opacity: 1; }
+
+  .btn { min-height: 48px; padding: 8px 20px; border-radius: 16px; background: var(--soft); font-weight: 500; }
+  .btn.main { background: var(--primary); color: #15171B; font-weight: 600; }
+  .btn.wide { width: 100%; }
+  .btn.bad { color: var(--error); }
+  .btn:disabled { opacity: .5; }
+  .ic { min-width: 48px; min-height: 48px; display: inline-flex; align-items: center; justify-content: center; border-radius: 16px; color: var(--muted); flex: none; }
+  .ic.on { color: var(--text); } .ic.on svg { fill: currentColor; }
+  .ic:active, .btn:active, .chip:active { background: var(--soft); }
+  .ic:disabled { opacity: .3; }
+
+  nav { display: flex; margin: 14px 0 0; border-bottom: 1px solid var(--line); }
+  nav button { flex: 1 1 auto; min-height: 50px; color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  nav button[aria-current=page] { color: var(--text); border-color: var(--primary); }
+
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 14px -16px 0; padding: 0 16px 4px; scrollbar-width: none; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chips.wrap { flex-wrap: wrap; margin: 8px 0 0; padding: 0; }
+  .chip { min-height: 44px; padding: 6px 16px; border-radius: 22px; border: 1px solid var(--line); background: var(--surface); white-space: nowrap; flex: none; display: inline-flex; align-items: center; gap: 6px; }
+  .chip svg { width: 18px; height: 18px; }
+  .chip[aria-pressed=true] { background: var(--primary); border-color: var(--primary); color: #15171B; font-weight: 600; }
+
+  .thumb { position: relative; display: block; overflow: hidden; border-radius: 12px; background: var(--well); aspect-ratio: 16 / 9; flex: none; width: min(128px, 32vw); color: var(--muted); }
+  .thumb img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .thumb > svg { position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; opacity: .55; }
+  .thumb b { position: absolute; inset-inline-end: 5px; bottom: 5px; font-size: 12px; font-weight: 500; line-height: 1; padding: 4px 6px; border-radius: 6px; background: rgba(10, 11, 14, .82); color: #E4E2DE; direction: ltr; }
+  .thumb b.n { direction: rtl; }
+  .hero { background: var(--surface); border-radius: 22px; overflow: hidden; margin-top: 14px; }
+  .hero .thumb { width: 100%; border-radius: 0; } .hero .thumb > svg { width: 46px; height: 46px; }
+  .hero .body { padding: 14px 16px 8px; }
+  .hero h3 { font-size: 18px; font-weight: 600; line-height: 1.5; }
+  .title { font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .item .open { display: flex; gap: 12px; flex: 1; min-width: 0; text-align: start; align-items: center; }
+  .item .muted { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .item.seen { opacity: .6; }
+  .state { color: var(--error); }
+  .empty { padding: 30px 8px; text-align: center; color: var(--muted); }
+  .empty .btn { margin-top: 14px; color: var(--text); }
+
+  dialog { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 720px; max-height: 88vh; overflow: auto; color: var(--text); background: #1C1F25; border-radius: 26px 26px 0 0; }
+  dialog::backdrop { background: rgba(8, 9, 12, .68); }
+  .sheet { padding: 20px 16px 24px; }
+  .sheet h2 { margin: 0 4px 6px; overflow-wrap: anywhere; }
+  .sheet h3 { font-size: 15px; font-weight: 600; color: var(--muted); margin: 18px 4px 4px; }
+  .act { display: flex; width: 100%; align-items: center; gap: 14px; min-height: 54px; padding: 8px; border-radius: 14px; text-align: start; }
+  .act:active { background: var(--soft); } .act.bad { color: var(--error); }
+  .field { width: 100%; min-height: 50px; border-radius: 14px; border: 1px solid var(--line); background: var(--well); padding: 8px 14px; }
+  .order { display: flex; align-items: center; border-bottom: 1px solid var(--line); min-height: 56px; padding-inline-start: 6px; }
+
+  @media (max-width: 340px) { .item .title { -webkit-line-clamp: 4; } .item { align-items: flex-start; } }
+  #toast { position: fixed; inset-inline: 16px; bottom: 20px; max-width: 688px; margin: 0 auto; background: #33373E; border-radius: 18px; padding: 8px 18px; min-height: 56px; display: flex; align-items: center; gap: 10px; box-shadow: 0 10px 30px rgba(0, 0, 0, .45); z-index: 5; }
+  #toast[hidden] { display: none; }
+  #toast button { min-height: 44px; padding: 0 10px; font-weight: 600; color: var(--primary); }
+  @media (prefers-reduced-motion: no-preference) {
+    dialog[open] .sheet { animation: up .22s ease-out; }
+    @keyframes up { from { transform: translateY(24px); opacity: 0; } }
+  }
+</style>
+</head>
+<body>
+<main>
+  <form class="add" id="add">
+    <input id="link" dir="auto" inputmode="url" autocomplete="off" aria-label="لينك فيديو أو playlist أو قناة" placeholder="الصق لينك يوتيوب هنا">
+    <button class="btn main" id="save">احفظ</button>
+  </form>
+  <nav id="nav" aria-label="أقسام الصفحة"></nav>
+  <div id="view"></div>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="dlg"><div class="sheet" id="sheet"></div></dialog>
+
+<script>
+(function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var ICON = {
+    play: 'M8 5.5v13l10.5-6.5z', heart: 'M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z', more: 'M5.500 12h.01M12 12h.01M18.500 12h.01',
+    up: 'M12 19V5M6 11l6-6 6 6', down: 'M12 5v14M6 13l6 6 6-6', edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4', del: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13', plus: 'M12 5v14M5 12h14',
+    list: 'M9 6h11M9 12h11M9 18h11M4.500 6h.01M4.500 12h.01M4.500 18h.01', back: 'M5 12h14M13 6l6 6-6 6', clock: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM12 7.500V12l3 2', no: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17zM6 6l12 12',
+    link: 'M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1', user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.500 20c.8-4 3.800-6 7.500-6s6.700 2 7.500 6', fresh: 'M19.500 12a7.500 7.500 0 1 1-2.300-5.400M19.500 4v4.500H15', tag: 'M4 4h8l8 8-8 8-8-8zM8 8h.01'
+  };
+  var TYPE_ICON = { video: 'play', playlist: 'list', channel: 'user', link: 'link' };
+  function icon(n) { var s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); p.setAttribute('d', ICON[n]); if (n === 'more') s.style.strokeWidth = 3; s.appendChild(p); return s; }
+  /** An element. Text always goes in as text: titles come from YouTube. */
+  function h(tag, props) {
+    var e = document.createElement(tag), p = props || {};
+    Object.keys(p).forEach(function (k) {
+      if (p[k] === undefined || p[k] === null || p[k] === false) return;
+      if (k === 'cls') e.className = p[k]; else if (k === 'on') e.onclick = p[k]; else if (k === 'value') e.value = p[k]; else e.setAttribute(k, p[k] === true ? '' : p[k]);
+    });
+    for (var i = 2; i < arguments.length; i++) [].concat(arguments[i]).forEach(function (c) { if (c || c === 0) e.appendChild(c.nodeType ? c : document.createTextNode(String(c))); });
+    return e;
+  }
+  function icBtn(name, label, fn, on, off) { return h('button', { cls: 'ic' + (on ? ' on' : ''), type: 'button', 'aria-label': label, title: label, 'aria-pressed': on === undefined ? null : String(!!on), disabled: off, on: fn }, icon(name)); }
+  function btn(label, fn, cls) { return h('button', { cls: 'btn ' + (cls || ''), type: 'button', on: fn }, label); }
+  function chip(label, on, fn, ic) { return h('button', { cls: 'chip', type: 'button', 'aria-pressed': on === null ? null : String(!!on), on: fn }, ic ? icon(ic) : null, label); }
+
+  // ----- talking to the module -----
+  function ask(fn, args) {
+    var p = window.novaCall ? window.novaCall(fn, args || {}) : Promise.resolve({ error: 'حدّث نوفا عشان الصفحة دي تشتغل.' });
+    return Promise.resolve(p).then(function (r) {
+      if (!r || typeof r !== 'object') r = { error: '' };
+      if (!r.ok) r.error = /[\u0621-\u064A]/.test(r.error || '') ? r.error : 'نوفا مردش. جرّب تاني.';
+      return r;
+    }, function () { return { error: 'نوفا مردش. جرّب تاني.' }; });
+  }
+  /** Changes go one at a time, each after the one before has answered. */
+  var line = Promise.resolve();
+  function send(fn, args) { var r = line.then(function () { return ask(fn, args); }); line = r; return r; }
+  /** A change, then what to do if it worked. Removals offer «رجّع». */
+  function act(args, said, then) {
+    return send('page_do', args).then(function (r) {
+      if (r.error) toast(r.error); else { if (then) then(r); if (said) toast(said, r.undo ? undo : null); }
+      return r;
+    });
+  }
+  function undo() { act({ op: 'undo' }, 'رجع زي ما كان', reload); }
+
+  var toastTimer = 0;
+  function toast(text, back) {
+    var t = $('toast');
+    t.textContent = '';
+    t.appendChild(h('span', { cls: 'grow' }, text));
+    if (back) t.appendChild(h('button', { type: 'button', on: function () { t.hidden = true; back(); } }, 'رجّع'));
+    t.hidden = false;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { t.hidden = true; }, back ? 8000 : 4000);
+  }
+  function sheet(title) {
+    var s = $('sheet');
+    s.textContent = '';
+    if (title) s.appendChild(h('h2', { tabindex: '-1' }, title));
+    for (var i = 1; i < arguments.length; i++) [].concat(arguments[i]).forEach(function (c) { if (c) s.appendChild(c); });
+    if (!$('dlg').open) $('dlg').showModal();
+    $('dlg').scrollTop = 0;
+    var first = s.querySelector('h2');
+    if (first) first.focus({ preventScroll: true });
+  }
+  function close() { if ($('dlg').open) $('dlg').close(); }
+  $('dlg').addEventListener('click', function (e) { if (e.target === $('dlg')) close(); });
+  function action(ic, label, fn, bad) { return h('button', { cls: 'act' + (bad ? ' bad' : ''), type: 'button', on: fn }, icon(ic), h('span', { cls: 'grow' }, label)); }
+  /** One line to type, e.g. a name. */
+  function askName(title, value, done) {
+    var f = h('input', { cls: 'field', dir: 'auto', maxlength: '60', value: value || '', 'aria-label': title });
+    var form = h('form', {}, f, h('div', { style: 'height:12px' }), h('button', { cls: 'btn main wide' }, 'احفظ'));
+    form.onsubmit = function (e) { e.preventDefault(); if (f.value.trim()) done(f.value.trim()); };
+    sheet(title, form);
+    f.focus();
+  }
+
+  // ----- pictures: the app fetches them, the page has no internet -----
+  var pics = {}, eyes = window.novaThumb && window.IntersectionObserver ? new IntersectionObserver(function (all) {
+    all.forEach(function (x) {
+      if (!x.isIntersecting) return;
+      eyes.unobserve(x.target);
+      var id = x.target.getAttribute('data-id');
+      (pics[id] = pics[id] || window.novaThumb(id)).then(function (src) {
+        if (/^data:image\//.test(src || '')) x.target.insertBefore(h('img', { src: src, alt: '' }), x.target.querySelector('b')); else delete pics[id];
+      });
+    });
+  }, { rootMargin: '300px' }) : null;
+  function thumb(v, tag) {
+    var t = h(tag || 'span', { cls: 'thumb', 'data-id': v.thumb || '' }, icon(TYPE_ICON[v.type] || 'play'), v.length ? h('b', {}, v.length) : v.count ? h('b', { cls: 'n' }, '\u200e' + v.count + (v.more ? '+' : '') + '\u200e فيديو') : null);
+    if (eyes && v.thumb) eyes.observe(t);
+    return t;
+  }
+
+  // ----- where we are -----
+  var data = null, trail = [{ at: 'home' }], topic = '', filter = '', query = '', picks = {}, turn = 0;
+  var TABS = [['home', 'اقتراحات'], ['saved', 'المحفوظ'], ['lists', 'القوايم']];
+  function here() { return trail[trail.length - 1]; }
+  function go(at, id) { here().y = window.scrollY; trail.push({ at: at, id: id }); draw(true); }
+  function tab(at) { trail = [{ at: at }]; draw(true); }
+  /** The phone's back button: a sheet first, then the page before. false = nothing left to close here. */
+  window.novaBack = function () {
+    if ($('dlg').open) { close(); return true; }
+    if (trail.length > 1) { trail.pop(); draw(true); return true; }
+    if (here().at !== 'home') { tab('home'); return true; }
+    return false;
+  };
+  function topicName(id) { var t = data.topics.filter(function (x) { return x.id === id; })[0]; return t ? t.name : ''; }
+  /** Fresh numbers, then the same screen again where it was. */
+  function reload() { here().y = window.scrollY; return ask('page_data').then(function (d) { if (d.ok) data = d; draw(); }); }
+
+  function draw(moved) {
+    var n = $('nav'), at = here(), root = trail[0].at;
+    n.textContent = '';
+    TABS.forEach(function (t) { n.appendChild(h('button', { type: 'button', 'aria-current': root === t[0] ? 'page' : null, on: function () { tab(t[0]); } }, t[1])); });
+    if (!data) return;
+    var mine = ++turn;
+    ({ home: home, saved: saved, lists: lists, list: oneList, item: oneItem })[at.at](function () {
+      if (mine !== turn) return;
+      var v = $('view');
+      v.textContent = '';
+      [].slice.call(arguments).forEach(function (c) { [].concat(c).forEach(function (x) { if (x) v.appendChild(x); }); });
+      window.scrollTo(0, at.y || 0);
+      if (moved && trail.length > 1) { var t = v.querySelector('h2'); if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); } }
+    }, at.id);
+  }
+  function empty(text, label, fn) { return h('div', { cls: 'empty' }, h('p', {}, text), label ? btn(label, fn) : null); }
+  function failed(r) { return empty(r.error, 'جرّب تاني', function () { draw(); }); }
+
+  // ----- suggestions -----
+  function home(show) {
+    if (topic && !topicName(topic)) topic = '';
+    var bar = h('div', { cls: 'chips', role: 'group', 'aria-label': 'المواضيع' }, chip('كله', !topic, function () { pick(''); }),
+      data.topics.map(function (t) { return chip(t.name, topic === t.id, function () { pick(t.id); }); }), chip('عدّل', null, editTopics, 'edit'));
+    var len = { 0: 'أي مدة' }[data.minutes] || 'لحد ' + data.minutes + ' دقيقة';
+    var tools = h('div', { cls: 'row', style: 'margin-top:10px;flex-wrap:wrap' }, h('button', { cls: 'chip', type: 'button', on: pickLength }, icon('clock'), len), h('span', { cls: 'grow' }), h('button', { cls: 'chip', type: 'button', on: function () { more(); } }, icon('fresh'), 'غيرهم'));
+    var put = function (r) {
+      if (r.error) return show(bar, tools, failed(r));
+      if (!r.items.length) return show(bar, tools, empty(topic ? 'بدوّر على فيديوهات «' + topicName(topic) + '». دقيقة وتظهر هنا.' : 'بجهّز اختياراتك. دقيقة وتظهر هنا.'));
+      show(bar, tools, hero(r.items[0]), r.items.slice(1).map(function (v) { return row(v, pickMenu); }));
+    };
+    if (picks[topic]) return put(picks[topic]);
+    load({}, put);
+  }
+  function load(extra, put, tries) {
+    var t = topic;
+    ask('page_suggest', Object.assign({ topic: t }, extra)).then(function (r) {
+      if (r.ok && r.items.length) picks[t] = r;
+      if (t !== topic || here().at !== 'home') return;
+      put(r);
+      if (r.ok && r.preparing && (tries || 0) < 12) setTimeout(function () { if (t === topic && here().at === 'home' && !$('dlg').open) load({}, put, (tries || 0) + 1); }, 6000);
+    });
+  }
+  function pick(id) { topic = id; here().y = 0; draw(); }
+  function more() {
+    var was = picks[topic], ids = was ? was.items.map(function (v) { return v.id; }) : [];
+    ask('page_suggest', { topic: topic, fresh: true, shown: ids }).then(function (r) {
+      if (r.error) return toast(r.error);
+      if (!r.items.length) return toast('مفيش غيرهم دلوقتي. بدوّر على جديد.');
+      picks[topic] = r; here().y = 0; draw();
+    });
+  }
+  function pickLength() {
+    sheet('مدة الفيديو', h('div', { cls: 'chips wrap' }, [[10, 'لحد 10 دقايق'], [20, 'لحد 20'], [45, 'لحد 45'], [90, 'لحد ساعة ونص'], [0, 'أي مدة']].map(function (m) {
+      return chip(m[1], data.minutes === m[0], function () { act({ op: 'minutes', minutes: m[0] }, '', function () { data.minutes = m[0]; picks = {}; close(); draw(); }); });
+    })), h('p', { cls: 'muted', style: 'margin:14px 4px 0' }, 'البودكاست بييجي بأي مدة، إلا لو اخترت لحد 10 دقايق.'));
+  }
+  function openIt(v) { toast('بفتح «' + v.title.slice(0, 40).trim() + '» في Edge…'); send('page_open', { id: v.id }).then(function (r) { if (r.error) toast(r.error); }); }
+  function heart(v) {
+    var b = icBtn('heart', v.fav ? 'شيل من المفضلة' : 'حط في المفضلة', function () {
+      act({ op: 'fav', id: v.id, on: !v.fav }, v.fav ? 'اتشال من المفضلة' : 'في المفضلة', function () { v.fav = !v.fav; b.classList.toggle('on', v.fav); b.setAttribute('aria-pressed', String(v.fav)); b.setAttribute('aria-label', v.fav ? 'شيل من المفضلة' : 'حط في المفضلة'); });
+    }, !!v.fav);
+    return b;
+  }
+  function hero(v) {
+    var t = thumb(v, 'button');
+    t.type = 'button'; t.setAttribute('aria-label', 'شغّل ' + v.title); t.onclick = function () { openIt(v); };
+    return h('article', { cls: 'hero' }, t, h('div', { cls: 'body' }, h('h3', {}, v.title), h('p', { cls: 'muted' }, v.channel), v.why ? h('p', { cls: 'muted' }, v.why) : null,
+      h('div', { cls: 'row', style: 'margin-top:8px' }, btn('شغّله في Edge', function () { openIt(v); }, 'main grow'), heart(v), icBtn('more', 'اختيارات', function () { pickMenu(v); }))));
+  }
+  /** A video in a list: tap to open. */
+  function row(v, menu, extra) {
+    return h('div', { cls: 'item' + (v.watched ? ' seen' : '') }, h('button', { cls: 'open', type: 'button', on: function () { openIt(v); } }, thumb(v), h('span', { cls: 'grow' }, h('span', { cls: 'title' }, v.title),
+      h('span', { cls: 'muted' }, v.watched ? 'اتفرجت عليه' : v.channel), v.why ? h('span', { cls: 'muted' }, v.why) : null)), extra || icBtn('more', 'اختيارات: ' + v.title, function () { menu(v); }));
+  }
+  function favAction(v) { return action('heart', v.fav ? 'شيله من المفضلة' : 'حطه في المفضلة', function () { act({ op: 'fav', id: v.id, on: !v.fav }, v.fav ? 'اتشال من المفضلة' : 'في المفضلة', function () { v.fav = !v.fav; close(); reload(); }); }); }
+  function pickMenu(v) {
+    sheet(v.title, favAction(v), action('list', 'حطه في قايمة', function () { toList(v); }), action('no', 'مش عايزه', function () { refuse(v); }, true));
+  }
+  function refuse(v) {
+    var no = function (reason, channel) { act({ op: 'not_for_me', id: v.id, reason: reason, channel: channel }, 'مش هيظهر تاني', function () {
+      Object.keys(picks).forEach(function (k) { picks[k].items = picks[k].items.filter(function (x) { return x.id !== v.id && !(channel && x.channel === v.channel); }); });
+      close(); draw();
+    }); };
+    sheet('ليه مش عايزه؟', h('p', { cls: 'muted', style: 'margin:0 4px' }, 'السبب بيخلي الاقتراحات الجاية أحسن.'),
+      h('div', { cls: 'chips wrap' }, ['ممل', 'مكرر', 'مش موضوعي', 'عنوان بيضحك عليك', 'طويل', 'من غير سبب'].map(function (x, i) { return chip(x, null, function () { no(i === 5 ? '' : x, false); }); })),
+      action('user', 'مش عايز أي حاجة من «' + v.channel + '»', function () { no('', true); }, true));
+  }
+
+  // ----- lists -----
+  function toList(v) {
+    sheet('حطه في قايمة', data.lists.map(function (l) { return action('list', l.name + ' (' + l.count + ')', function () { act({ op: 'list_put', list: l.id, id: v.id }, 'في «' + l.name + '»', function () { close(); reload(); }); }); }),
+      action('plus', 'قايمة جديدة', function () { newList(function (id, name) { act({ op: 'list_put', list: id, id: v.id }, 'في «' + name + '»', function () { close(); reload(); }); }); }));
+  }
+  function newList(then) { askName('اسم القايمة الجديدة', '', function (name) { act({ op: 'list_new', name: name }, '', function (r) { data.lists.unshift({ id: r.id, name: name, count: 0, thumb: '' }); then(r.id, name); }); }); }
+  function lists(show) {
+    var items = data.lists.map(function (l) {
+      return h('div', { cls: 'item' }, h('button', { cls: 'open', type: 'button', on: function () { go('list', l.id); } }, thumb({ thumb: l.thumb, type: 'playlist' }), h('span', { cls: 'grow' }, h('span', { cls: 'title' }, l.name), h('span', { cls: 'muted' }, l.count ? l.count + ' محفوظ' : 'فاضية'))));
+    });
+    show(h('div', { cls: 'head' }, h('h2', {}, 'قوايمك'), data.lists.length > 1 ? icBtn('edit', 'رتّب القوايم', orderLists) : null, icBtn('plus', 'قايمة جديدة', function () { newList(function () { close(); reload(); }); })),
+      h('div', { cls: 'item' }, h('button', { cls: 'open', type: 'button', on: function () { filter = '*fav'; tab('saved'); } }, h('span', { cls: 'thumb' }, icon('heart')), h('span', { cls: 'grow' }, h('span', { cls: 'title' }, 'المفضلة'), h('span', { cls: 'muted' }, data.favs ? data.favs + ' محفوظ' : 'فاضية')))),
+      items, items.length ? null : empty('اعمل قايمة زي «للعربية» أو «قبل النوم»، وحط فيها فيديوهات و playlists.', 'قايمة جديدة', function () { newList(function () { close(); reload(); }); }));
+  }
+  /** Buttons, not dragging: works with big text and with TalkBack. */
+  function orderSheet(title, items, op, rest) {
+    var move = function (i, by) {
+      var x = items.splice(i, 1)[0];
+      items.splice(i + by, 0, x);
+      act({ op: op, ids: items.map(function (y) { return y.id; }) }, '', null).then(function () { changed = true; });
+      paint(x.id, by);
+    }, changed = false;
+    function paint(focus, by) {
+      var rows = items.map(function (x, i) {
+        return h('div', { cls: 'order', 'data-k': x.id }, h('span', { cls: 'grow title' }, x.name), icBtn('up', 'طلّع ' + x.name, function () { move(i, -1); }, undefined, i === 0), icBtn('down', 'نزّل ' + x.name, function () { move(i, 1); }, undefined, i === items.length - 1), rest ? rest(x) : null);
+      });
+      sheet(title, rows, h('div', { style: 'height:14px' }), op === 'topic_order' ? action('plus', 'موضوع جديد', function () { askName('اسم الموضوع الجديد', '', function (n) { act({ op: 'topic_new', name: n }, 'ضفت «' + n + '»', function () { close(); reload(); }); }); }) : null, btn('تمام', function () { close(); reload(); }, 'main wide'));
+      if (focus) { var b = $('sheet').querySelector('[data-k="' + focus + '"]').querySelectorAll('.ic')[by < 0 ? 0 : 1]; if (b.disabled) b = b.parentNode.querySelectorAll('.ic:not(:disabled)')[0]; b.focus(); }
+    }
+    paint();
+  }
+  function orderLists() { orderSheet('رتّب القوايم', data.lists.slice(), 'list_order'); }
+  function editTopics() {
+    orderSheet('المواضيع', data.topics.slice(), 'topic_order', function (t) {
+      return icBtn('more', 'اختيارات ' + t.name, function () {
+        sheet(t.name, action('edit', 'غيّر الاسم', function () { askName('اسم الموضوع', t.name, function (n) { act({ op: 'topic_rename', id: t.id, name: n }, 'اتغير', function () { delete picks[t.id]; close(); reload(); }); }); }),
+          action('del', 'امسح الموضوع', function () { act({ op: 'topic_delete', id: t.id }, 'اتمسح «' + t.name + '»', function () { close(); reload(); }); }, true), h('p', { cls: 'muted', style: 'margin:8px' }, 'اللينكات اللي تحته بتفضل محفوظة.'));
+      });
+    });
+  }
+  function oneList(show, id) {
+    var l = data.lists.filter(function (x) { return x.id === id; })[0];
+    if (!l) { trail.pop(); return draw(); }
+    ask('page_items', { list: id, offset: 0 }).then(function (r) {
+      if (r.error) return show(failed(r));
+      var all = r.items, box = h('div', {});
+      var paint = function () {
+        box.textContent = '';
+        all.forEach(function (v, i) { box.appendChild(savedRow(v, function () {
+          var to = function (n) { return function () { act({ op: 'list_move', list: id, id: v.id, to: n }, '', function () { close(); reload(); }); }; };
+          sheet(v.title, i ? action('up', 'طلّعه', to(i - 1)) : null, i > 1 ? action('up', 'خليه الأول', to(0)) : null, i < r.total - 1 ? action('down', 'نزّله', to(i + 1)) : null, action('list', 'حطه في قايمة تانية', function () { toList(v); }), favAction(v),
+            action('no', 'شيله من القايمة دي', function () { act({ op: 'list_take', list: id, id: v.id }, 'اتشال من «' + l.name + '»', function () { close(); reload(); }); }, true));
+        })); });
+        if (all.length < r.total) box.appendChild(btn('كمان', function () { ask('page_items', { list: id, offset: all.length }).then(function (n) { if (n.ok) { all = all.concat(n.items); paint(); } else toast(n.error); }); }, 'wide'));
+      };
+      paint();
+      show(h('div', { cls: 'head' }, icBtn('back', 'رجوع', window.novaBack), h('h2', {}, l.name), icBtn('more', 'اختيارات القايمة', function () {
+        sheet(l.name, action('edit', 'غيّر الاسم', function () { askName('اسم القايمة', l.name, function (n) { act({ op: 'list_rename', id: id, name: n }, 'اتغير', function () { close(); reload(); }); }); }),
+          action('del', 'امسح القايمة', function () { act({ op: 'list_delete', id: id }, 'اتمسحت «' + l.name + '»', function () { close(); trail.pop(); reload(); }); }, true));
+      })), all.length ? box : empty('القايمة فاضية. الصق لينك فوق، أو من أي فيديو اختار «حطه في قايمة».'));
+    });
+  }
+
+  // ----- everything saved -----
+  var STATE = { waiting: 'محفوظ، ولسه بقراه', gone: 'خاص أو ممسوح', refused: 'مش مسموح' };
+  function about(v) { return STATE[v.state] || [v.type === 'channel' ? 'قناة' : v.channel, v.topics.map(topicName).filter(Boolean).join('، ')].filter(Boolean).join(' · ') || v.kind_name; }
+  function savedRow(v, menu) {
+    return h('div', { cls: 'item' }, h('button', { cls: 'open', type: 'button', on: function () { if (v.type === 'video' || v.type === 'link') openIt(v); else go('item', v.id); } }, thumb(v), h('span', { cls: 'grow' }, h('span', { cls: 'title' }, v.title),
+      h('span', { cls: 'muted' + (/gone|refused/.test(v.state) ? ' state' : '') }, about(v)))), icBtn('more', 'اختيارات: ' + v.title, function () { menu(v); }));
+  }
+  function savedMenu(v) {
+    sheet(v.title, action('play', 'افتحه في Edge', function () { close(); openIt(v); }), action('tag', 'الموضوع والنوع والاسم', function () { edit(v); }), favAction(v), action('list', 'حطه في قايمة', function () { toList(v); }),
+      action('del', 'امسحه من المحفوظ', function () { act({ op: 'item_delete', id: v.id }, 'اتمسح', function () { close(); if (here().at === 'item') trail.pop(); reload(); }); }, true));
+  }
+  function edit(v, title) {
+    var on = v.topics.slice(), kind = v.kind, name = h('input', { cls: 'field', dir: 'auto', maxlength: '160', value: v.title, 'aria-label': 'الاسم' });
+    var t = h('div', { cls: 'chips wrap' }), k = h('div', { cls: 'chips wrap' });
+    data.topics.forEach(function (x) { var c = chip(x.name, on.indexOf(x.id) >= 0, function () { var i = on.indexOf(x.id); if (i < 0) on.push(x.id); else on.splice(i, 1); c.setAttribute('aria-pressed', String(i < 0)); }); t.appendChild(c); });
+    Object.keys(data.kinds).forEach(function (x) { var c = chip(data.kinds[x], kind === x, function () { kind = x; [].forEach.call(k.children, function (y) { y.setAttribute('aria-pressed', String(y === c)); }); }); k.appendChild(c); });
+    sheet(title || 'عن إيه؟', v.about ? h('p', { cls: 'muted', style: 'margin:0 4px' }, v.about) : null, h('h3', {}, 'الموضوع'), t, h('h3', {}, 'النوع'), k, h('h3', {}, 'الاسم'), name, h('div', { style: 'height:16px' }), btn('احفظ', function () {
+      var a = { op: 'item_edit', id: v.id };
+      if (on.slice().sort().join() !== v.topics.slice().sort().join()) a.topics = on;
+      if (kind !== v.kind) a.kind = kind;
+      if (name.value.trim() !== v.title) a.title = name.value.trim();
+      act(a, 'اتحفظ', function () { close(); reload(); });
+    }, 'main wide'), v.own_topics || v.own_title ? h('div', { style: 'margin-top:8px' }, btn('رجّع اختيار نوفا', function () { act({ op: 'item_edit', id: v.id, title: '', topics: null, kind: '' }, 'رجع', function () { close(); reload(); }); }, 'wide')) : null);
+  }
+  var typing = 0;
+  function saved(show) {
+    if (filter && filter !== '*fav' && !topicName(filter)) filter = '';
+    var box = h('div', {}), find = h('input', { cls: 'field', type: 'search', dir: 'auto', placeholder: 'دوّر في المحفوظ', 'aria-label': 'دوّر في المحفوظ', value: query, style: 'margin-top:14px' });
+    var args = function (n) { return { fav: filter === '*fav', topic: filter === '*fav' ? '' : filter, q: query, offset: n }; };
+    var fill = function (done) {
+      ask('page_items', args(0)).then(function (r) {
+        var all = r.items || [];
+        var paint = function () {
+          box.textContent = '';
+          if (r.error) box.appendChild(failed(r));
+          else if (!all.length) box.appendChild(empty(query ? 'مفيش حاجة بالاسم ده.' : filter ? 'لسه مفيش حاجة هنا.' : 'الصق لينك فيديو أو playlist أو قناة فوق. نوفا هيعرف هي عن إيه ويقترح منها.'));
+          all.forEach(function (v) { box.appendChild(savedRow(v, savedMenu)); });
+          if (all.length < r.total) box.appendChild(btn('كمان', function () { ask('page_items', args(all.length)).then(function (n) { if (n.ok) { all = all.concat(n.items); paint(); } else toast(n.error); }); }, 'wide'));
+        };
+        paint();
+        if (done) done();
+      });
+    };
+    find.oninput = function () { query = find.value; clearTimeout(typing); typing = setTimeout(function () { fill(); }, 250); };
+    var set = function (f) { return function () { filter = f; here().y = 0; draw(); }; };
+    fill(function () {
+      show(h('div', { cls: 'chips', role: 'group', 'aria-label': 'عرض' }, chip('كله ' + data.saved, !filter, set('')), chip('المفضلة ' + data.favs, filter === '*fav', set('*fav'), 'heart'),
+        data.topics.filter(function (t) { return t.count || filter === t.id; }).map(function (t) { return chip(t.name + ' ' + t.count, filter === t.id, set(t.id)); })), data.saved > 8 || query ? find : null, box);
+    });
+  }
+  function oneItem(show, id) {
+    ask('page_item', { id: id }).then(function (v) {
+      if (v.error) return show(h('div', { cls: 'head' }, icBtn('back', 'رجوع', window.novaBack), h('h2', {}, '')), empty(v.error));
+      show(h('div', { cls: 'head' }, icBtn('back', 'رجوع', window.novaBack), h('h2', {}, v.title), heart(v), icBtn('more', 'اختيارات', function () { savedMenu(v); })),
+        v.about ? h('p', {}, v.about) : null, h('p', { cls: 'muted' }, [v.type === 'channel' ? 'قناة' : v.channel, v.count ? (v.more ? 'أول ' : '') + v.count + ' فيديو' : '', v.kind_name].filter(Boolean).join(' · ')),
+        h('div', { cls: 'chips wrap' }, v.topics.map(function (t) { return chip(topicName(t), null, function () { edit(v); }); }), chip('عدّل الموضوع', null, function () { edit(v); }, 'edit')),
+        v.videos.length ? v.videos.map(function (x) { return row(x, videoMenu); }) : empty(STATE[v.state] || 'مفيش فيديوهات هنا.'));
+    });
+  }
+  function videoMenu(v) { sheet(v.title, favAction(v), action('list', 'حطه في قايمة', function () { toList(v); })); }
+
+  // ----- adding a link -----
+  $('add').onsubmit = function (e) {
+    e.preventDefault();
+    var f = $('link'), b = $('save'), link = f.value.trim();
+    if (!link) { f.focus(); return; }
+    b.disabled = true; b.textContent = 'بقراه…';
+    var into = here().at === 'list' ? here().id : '';
+    send('page_add', { link: link, list: into }).then(function (r) {
+      b.disabled = false; b.textContent = 'احفظ';
+      if (r.error) return toast(r.error);
+      f.value = ''; f.blur();
+      picks = {};
+      reload().then(function () { added(r, link, into); });
+    });
+  };
+  function added(r, link, into) {
+    if (r.state === 'waiting') return toast('اتحفظ. هقراه أول ما النت يرد.');
+    var v = r.item, names = v.topics.map(topicName).filter(Boolean).join('، ');
+    sheet(r.added ? 'اتحفظ' : 'ده محفوظ عندك', h('div', { cls: 'item', style: 'border:0' }, thumb(v), h('span', { cls: 'grow' }, h('span', { cls: 'title' }, v.title), h('span', { cls: 'muted' }, v.channel))),
+      action('tag', names ? 'الموضوع: ' + names : 'ماعرفتش موضوعه، اختاره', function () { edit(v, 'هو عن إيه؟'); }), action('list', 'حطه في قايمة', function () { toList(v); }), favAction(v),
+      r.video && r.added ? action('play', 'عايز الفيديو ده بس، مش الـ playlist', function () {
+        send('page_add', { link: link, list: into, as: 'video' }).then(function (x) { if (x.error) return toast(x.error); act({ op: 'item_delete', id: r.id }, 'حفظت الفيديو بس', function () { close(); reload(); }); });
+      }) : null, h('div', { style: 'height:8px' }), btn('تمام', close, 'main wide'));
+  }
+  /** Nova opens the page with a link shared from another app: it waits in the box for one tap. */
+  window.novaOpen = function (o) { if (o && o.link) { close(); $('link').value = String(o.link).slice(0, 2000); $('save').focus(); toast('دوس احفظ عشان اللينك يتحفظ.'); } };
+
+  function start() {
+    ask('page_data').then(function (d) {
+      if (d.error) { $('view').textContent = ''; $('view').appendChild(empty(d.error, 'جرّب تاني', start)); return; }
+      data = d; draw();
+      if (window.__novaOpen) { window.novaOpen(window.__novaOpen); window.__novaOpen = null; }
+    });
+  }
+  draw(); start();
+  // Links still waiting get read in the background: look again while they're on screen.
+  var looks = 0;
+  setInterval(function () { if (data && data.waiting && looks < 20 && !document.hidden && !$('dlg').open && here().at !== 'home' && document.activeElement.tagName !== 'INPUT') { looks++; reload(); } }, 9000);
+})();
+</script>
+</body>
+</html>
