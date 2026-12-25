@@ -81,19 +81,49 @@ const ask = m => chrome.runtime.sendMessage(m).catch(() => null);
 async function setupWatch() {
   const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   if (tab && /^https?:/.test(tab.url || '')) page = { link: tab.url, title: (tab.title || tab.url).replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '') };
-  if (page) { $('tabTitle').textContent = page.title; $('tabHost').textContent = new URL(page.link).hostname.replace(/^www\./, ''); }
+  if (page) { paintPage(page); await paintKinds(tab); }
   else otherLink();
   const saved = (await chrome.storage.local.get(['watchState', 'watchQueue']));
   paintLists(saved.watchState); paintPicks(saved.watchState); paintSent(saved.watchQueue || []);
   showWatch();
 }
+function paintPage(p) { $('tabTitle').textContent = p.title; $('tabHost').textContent = p.host || new URL(p.link).hostname.replace(/^www\./, ''); }
+/** What this YouTube page has to save: the video, its channel, the playlist it's playing in. Each one is a plain link to Nova. */
+function pageKinds(url, title, ch) {
+  const u = new URL(url), yt = 'https://www.youtube.com/', out = [];
+  if (!/(^|\.)youtube\.com$/.test(u.hostname)) return out;
+  const v = u.pathname === '/watch' && u.searchParams.get('v') || '', list = u.searchParams.get('list') || '';
+  const video = /^[\w-]{11}$/.test(v), channelPage = /^\/(@|channel\/|c\/|user\/)/.test(u.pathname);
+  if (video) out.push({ name: 'الفيديو', link: yt + 'watch?v=' + v, title });
+  if (/^((PL|UU|OL|FL)[\w-]{8,60}|WL|LL)$/.test(list)) out.push({ name: 'القايمة', link: yt + 'playlist?list=' + list, title: video ? 'القايمة اللي الفيديو ده منها' : title });
+  const ref = ch && (/^UC[\w-]{22}$/.test(ch.id || '') ? 'channel/' + ch.id : ch.handle ? '@' + encodeURIComponent(ch.handle) : '');
+  if (video && ref) out.push({ name: 'القناة', link: yt + ref, title: ch.name || '@' + ch.handle });
+  else if (channelPage) out.push({ name: 'القناة', link: url, title });
+  return out;
+}
+async function paintKinds(tab) {
+  if (!/^https?:\/\/([^/]*\.)?youtube\.com\//.test(tab.url)) return;
+  const ch = await chrome.tabs.sendMessage(tab.id, { type: 'channel' }).catch(() => null);
+  if (!page) return; // another link was chosen meanwhile
+  const kinds = pageKinds(tab.url, page.title, ch);
+  if (!kinds.length) return;
+  const use = k => { page = { link: k.link, title: k.title, host: 'youtube.com' }; paintPage(page); $('send').textContent = saveLabel = 'احفظ ' + k.name + ' في نوفا'; };
+  const first = kinds.find(k => k.name === 'القايمة') || kinds[0]; // a link inside a playlist has always meant the playlist
+  $('kindRow').replaceChildren(...kinds.map(k => {
+    const r = document.createElement('input'); r.type = 'radio'; r.name = 'kind'; r.checked = k === first; r.onchange = () => use(k);
+    return el('label', '', r, k.name);
+  }));
+  $('kinds').hidden = kinds.length < 2;
+  use(first);
+}
+let saveLabel = 'احفظ في نوفا';
 /** Nova's answer when it's running, else what it said last time. */
 async function showWatch() {
   const r = await ask({ type: 'watchState' });
   if (r) { paintLists(r.state); paintPicks(r.state); paintSent(r.queue); }
   show();
 }
-function otherLink() { page = null; $('tabTitle').textContent = 'الصق اللينك'; $('tabHost').textContent = ''; $('link').hidden = false; $('other').hidden = true; }
+function otherLink() { page = null; $('kinds').hidden = true; $('send').textContent = saveLabel = 'احفظ في نوفا'; $('tabTitle').textContent = 'الصق اللينك'; $('tabHost').textContent = ''; $('link').hidden = false; $('other').hidden = true; }
 $('other').onclick = () => { otherLink(); $('link').focus(); };
 
 function paintLists(st) {
@@ -137,7 +167,7 @@ $('send').onclick = async () => {
   if (l === '+' && !name) { $('newList').focus(); return; }
   $('send').disabled = true; $('send').textContent = 'بيتبعت…';
   const r = await ask({ type: 'watchAdd', link, title: page ? page.title : link, list: l === '+' ? '' : l, new_list: l === '+' ? name : '', fav: $('fav').checked });
-  $('send').disabled = false; $('send').textContent = 'احفظ في نوفا';
+  $('send').disabled = false; $('send').textContent = saveLabel;
   if (r && r.error) { $('sent').replaceChildren(el('p', 'bad small', r.error)); return; }
   $('link').value = ''; $('newList').value = '';
   if (l === '+') $('list').value = '';

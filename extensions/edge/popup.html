@@ -16,7 +16,7 @@
   #state { font-size: 13px; color: var(--muted); }
   .ok { color: var(--good); } .bad { color: var(--bad); }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; }
-  .title { font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+  .title { unicode-bidi: plaintext; text-align: right; font-weight: 500; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   label { display: block; font-size: 13px; color: var(--muted); margin: 12px 2px 4px; }
   input[type=text], select { width: 100%; min-height: 48px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 14px; font: inherit; font-size: 16px; background: #15171B; color: var(--text); }
   #code { letter-spacing: 3px; text-transform: uppercase; direction: ltr; text-align: center; }
@@ -27,6 +27,12 @@
   .btn:disabled { opacity: .5; }
   .check { display: flex; align-items: center; gap: 10px; min-height: 48px; margin: 6px 2px 0; color: var(--text); font-size: 15px; }
   .check input { width: 20px; height: 20px; accent-color: var(--main); }
+  .kinds { border: 0; margin: 12px 0 0; padding: 0; } .kinds legend { padding: 0 2px 4px; font-size: 13px; color: var(--muted); }
+  .kinds div { display: flex; gap: 8px; }
+  .kinds label { position: relative; flex: 1; min-height: 48px; margin: 0; display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 14px; font-size: 15px; color: var(--text); cursor: pointer; }
+  .kinds input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+  .kinds label:has(:checked) { background: var(--main); border-color: var(--main); color: #15171B; font-weight: 600; }
+  .kinds label:has(:focus-visible) { outline: 2px solid var(--main); outline-offset: 2px; }
   .link { color: var(--muted); text-decoration: underline; text-underline-offset: 4px; min-height: 44px; }
   .sent { display: flex; align-items: center; gap: 6px; padding: 6px 2px; border-bottom: 1px solid var(--line); }
   .sent div, .pick div { flex: 1; min-width: 0; }
@@ -48,7 +54,8 @@
       <p id="tabTitle" class="title"></p>
       <p id="tabHost" class="muted" dir="ltr" style="text-align:right"></p>
       <input id="link" type="text" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://" aria-label="اللينك" hidden>
-      <label for="list">القايمة</label>
+      <fieldset id="kinds" class="kinds" hidden><legend>تحفظ إيه؟</legend><div id="kindRow"></div></fieldset>
+      <label for="list">تحطه في قايمة</label>
       <select id="list"></select>
       <input id="newList" type="text" maxlength="60" dir="auto" placeholder="اسم القايمة الجديدة" aria-label="اسم القايمة الجديدة" style="margin-top:8px" hidden>
       <label class="check"><input id="fav" type="checkbox"> حطه في المفضلة كمان</label>
