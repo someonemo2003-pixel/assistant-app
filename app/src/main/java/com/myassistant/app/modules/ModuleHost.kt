@@ -154,6 +154,27 @@ class ModuleHost(
         return runCatching { File(dir, "$id/current/$page").readText() }.getOrNull()
     }
 
+    fun hasPage(id: String) = loaded[id]?.manifest?.page != null
+
+    /** A YouTube picture for a module's page (which has no internet itself), as a data: address; "" if there's none. */
+    suspend fun thumb(id: String, video: String): String = withContext(Dispatchers.IO) {
+        if (loaded[id]?.manifest?.may("net") != true || !video.matches(VIDEO_ID)) return@withContext ""
+        runCatching {
+            val f = File(File(context.cacheDir, "thumbs").apply { mkdirs() }, "$video.jpg")
+            if (!f.exists()) {
+                val bytes = http.newCall(Request.Builder().url("https://i.ytimg.com/vi/$video/mqdefault.jpg").build()).execute().use { r ->
+                    if (r.isSuccessful) r.body?.byteStream()?.use { it.readNBytesCompat(THUMB_BYTES + 1) } else null
+                } ?: return@runCatching ""
+                if (bytes.isEmpty() || bytes.size > THUMB_BYTES) return@runCatching ""
+                val part = File(f.path + "." + System.nanoTime())
+                part.writeBytes(bytes)
+                part.renameTo(f)
+                f.parentFile?.listFiles()?.takeIf { it.size > 600 }?.sortedBy { it.lastModified() }?.take(200)?.forEach { it.delete() }
+            }
+            "data:image/jpeg;base64," + android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP)
+        }.getOrDefault("")
+    }
+
     fun pageTitle(id: String): String = loaded[id]?.manifest?.let { it.pageTitle ?: it.name } ?: id
 
     /** From the page: only the module's functions named page_… can be called. */
@@ -572,6 +593,9 @@ class ModuleHost(
     companion object {
         private const val CHANNEL = "modules"
         private const val MAX_SLEEP_MS = 15_000L
+
+        val VIDEO_ID = Regex("[A-Za-z0-9_-]{11}")
+        private const val THUMB_BYTES = 200_000
 
         /** Core settings a module's settings page may show and edit (read, write as JSON text). */
         val BINDINGS: Map<String, Pair<(Context) -> String, (Context, String) -> Unit>> = mapOf(

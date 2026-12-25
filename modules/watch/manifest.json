@@ -1,8 +1,9 @@
 {
   "id": "watch",
   "name": "اتفرج على إيه",
-  "version": "1.8.0",
+  "version": "1.9.0",
   "refresh": "refill",
+  "page": "page.html",
   "api": 1,
   "description": "نوفا بيختارلك فيديوهات مفيدة على حسب اهتماماتك واللي بتتفرج عليه فعلًا في Edge، بدل ما تدوّر وتتسحب في الاقتراحات. من غير شورتس ولا القنوات المحظورة.",
   "permissions": [
@@ -11,7 +12,8 @@
     "storage",
     "notify",
     "browser",
-    "memory"
+    "memory",
+    "tools:open_link"
   ],
   "status_function": "statusText",
   "sections": [
@@ -53,10 +55,12 @@
       "key": "minutes",
       "type": "choice",
       "label": "مدة الفيديو",
+      "help": "البودكاست بييجي بأي مدة، إلا لو اخترت لحد 10 دقايق.",
       "options": [
         "10:لحد 10 دقايق",
         "20:حوالي 20 دقيقة",
-        "45:طويل (لحد 45)"
+        "45:طويل (لحد 45)",
+        "0:أي مدة"
       ],
       "default": "20",
       "section": "what"
@@ -90,17 +94,41 @@
       "every_minutes": 15
     }
   ],
-  "prompt": "When the user wants something to watch, is bored, or asks what to watch on YouTube, call watch_suggestions right away (don't search the web, don't browse). The picks show to the user as cards with a play button, with the exact links: do NOT list them again or write links yourself; just say one short line. If they ask to play / open one, call watch_open with its number — never guess a link. If they say they're not interested in something or like something (topics, kinds, channels), call watch_taste FIRST, then watch_suggestions again. After they watch, ask in a word if it was good and save it with watch_feedback.",
+  "prompt": "When the user wants something to watch, is bored, or asks what to watch on YouTube, call watch_suggestions right away (don't search the web, don't browse). The picks show to the user as cards with a play button, with the exact links: do NOT list them again or write links yourself; just say one short line. If they ask to play / open one, call watch_open with its number — never guess a link. If they say they're not interested in something or like something (topics, kinds, channels), call watch_taste FIRST, then watch_suggestions again. If they send or mention a link (video, playlist, channel) to keep, or say to add it to a list or to favourites, call watch_add; for what they saved, watch_saved. After they watch, ask in a word if it was good and save it with watch_feedback.",
   "tools": [
     {
       "name": "watch_suggestions",
       "title": "اقترح أتفرج على إيه",
-      "description": "Pick 3 good YouTube videos for the user from their interests (no Shorts, no blocked channels, nothing they saw before), fitting the time they have. Returns title, channel, length, link and a one-line reason for each.",
+      "description": "Pick 3 good YouTube videos for the user from their interests, topics and saved playlists (no Shorts, no blocked channels, nothing they watched), fitting the time they have. Returns title, channel, length, link and a one-line reason for each.",
       "params": {
         "minutes": "How long they have (optional)",
         "topic": "A topic they want now (optional; else from their interests)"
       },
       "function": "suggest"
+    },
+    {
+      "name": "watch_add",
+      "title": "احفظ لينك للمشاهدة",
+      "description": "Save a link the user gave (YouTube video, playlist or channel, or any page) in their watch library: finds out what it is about, and can put it in one of their lists or in favourites. Future suggestions learn from it.",
+      "params": {
+        "link": "The link, exactly as the user gave it",
+        "list": "Name of the list to put it in (optional; made if new)",
+        "topic": "Topic the user said it belongs to (optional; else found out)",
+        "favorite": "yes to add it to favourites (optional)"
+      },
+      "required": [
+        "link"
+      ],
+      "function": "addTool"
+    },
+    {
+      "name": "watch_saved",
+      "title": "المحفوظ للمشاهدة",
+      "description": "What the user saved to watch: their lists, favourites, topics, and the links in them.",
+      "params": {
+        "where": "A list's or topic's name, or 'favourites' (optional; else everything)"
+      },
+      "function": "savedTool"
     },
     {
       "name": "watch_open",

@@ -29,6 +29,7 @@ object BrowserBridge {
     /** Fixed: the Edge extension has the same number (extensions/edge/background.js). */
     const val PORT = 47613
     private const val POLL_MS = 25_000L
+    internal val WATCH_CALLS = setOf("page_edge", "page_add", "page_open")
 
     class Profile(val id: String) {
         @Volatile var name: String = ""
@@ -124,6 +125,7 @@ object BrowserBridge {
             "POST" to "/result" -> result(json)
             "POST" to "/visits" -> visits(json)
             "POST" to "/update" -> updateRequest(json)
+            "POST" to "/watch" -> watch(json)
             "POST" to "/alert" -> {
                 // The extension saw a porn site or search: strict mode (the user asked for it).
                 if (json.optString("why") == "adult") com.myassistant.app.focus.AdultTrigger.fire(app, "edge")
@@ -188,6 +190,18 @@ object BrowserBridge {
             com.myassistant.app.terminal.Termux.notifyDone(app, "تحديث إضافة Edge", "افتح نوفا وقوله: «حدّث إضافة Edge».")
         }.isSuccess
         return JSONObject().put("ok", ok)
+    }
+
+    /** The popup's «أتفرج على إيه»: its lists, and links sent to it, without opening Nova. Only these functions of that module. */
+    private fun watch(j: JSONObject): JSONObject {
+        val fn = j.optString("fn").takeIf { it in WATCH_CALLS } ?: return JSONObject().put("error", "not allowed")
+        val modules = (app as? com.myassistant.app.AssistantApp)?.graph?.modules ?: return JSONObject().put("error", "not ready")
+        val args = j.optJSONObject("args") ?: JSONObject()
+        if (fn == "page_open") args.put("mark", true) // it's already open in Edge
+        val r = kotlinx.coroutines.runBlocking {
+            kotlinx.coroutines.withTimeoutOrNull(25_000L) { modules.pageCall("watch", fn, args.toString()) }
+        } ?: return JSONObject().put("error", "timeout")
+        return runCatching { JSONObject(r) }.getOrDefault(JSONObject().put("error", "no answer"))
     }
 
     private fun report(j: JSONObject): JSONObject {

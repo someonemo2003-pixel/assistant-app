@@ -120,6 +120,19 @@
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
         </activity>
 
+        <!-- «شارك ← أتفرج على إيه» from YouTube or any browser: opens the watch page with the link. -->
+        <activity-alias
+            android:name=".WatchShare"
+            android:exported="true"
+            android:label="احفظ في أتفرج على إيه"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity-alias>
+
         <service
             android:name=".voice.MicTileService"
             android:exported="true"
