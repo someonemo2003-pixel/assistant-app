@@ -11,6 +11,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.os.PowerManager
+import android.view.Surface
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateZoom
@@ -37,6 +38,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import android.graphics.RadialGradient
@@ -50,8 +52,10 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.abs
@@ -60,8 +64,8 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
- * The backdrop is a separate static layer. Only the foreground body, halo and spacecraft
- * follow the frame clock. Battery saver and disabled motion stop the clock entirely.
+ * The glass samples a static layer. The optional catalog redraws on tilt, independently
+ * of the moon clock. Battery saver and disabled motion stop the clock entirely.
  */
 @Composable
 fun UniverseSky(vm: AppViewModel, haze: HazeState) {
@@ -140,12 +144,47 @@ fun UniverseSky(vm: AppViewModel, haze: HazeState) {
                     loadAtlasMap(ctx)
                     atlas.start()
                     UniverseScene.frame.longValue++
-                    try { awaitCancellation() } finally { atlas.stop(keepPicture = true) }
+                    try {
+                        // One more try by itself: a GPU that was busy for a moment usually answers the second time.
+                        snapshotFlow { AtlasStatus.failed }.first { it }
+                        delay(3_000L)
+                        atlas.stop(keepPicture = true)
+                        AtlasStatus.failed = false
+                        atlas.start()
+                        UniverseScene.frame.longValue++
+                        awaitCancellation()
+                    } finally { atlas.stop(keepPicture = true) }
                 }
             }
         } finally { atlas.stop() }
     }
 
+    val catalog = UniverseSettings.background != SkyBackground.Classic
+    LaunchedEffect(catalog, lifecycle) {
+        if (!catalog) {
+            SkyResources.sky = null
+            SkyResources.failed = false
+            return@LaunchedEffect
+        }
+        // Kept while it is chosen, even if Android rebuilds the screen, so the sky never blinks. A failed load is retried.
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            if (SkyResources.sky != null) return@repeatOnLifecycle
+            SkyResources.failed = false
+            val sky = withContext(Dispatchers.IO) {
+                try {
+                    CatalogSky.load(ctx.assets)
+                } catch (e: Exception) {
+                    android.util.Log.w("NovaUniverse", "Sky map unavailable", e)
+                    null
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
+            }
+            SkyResources.sky = sky
+            SkyResources.failed = sky == null
+        }
+    }
+    OrbitVehicleRenderer.LoadSelection()
     GyroParallax()
 
     val insets = WindowInsets.safeDrawing
@@ -168,7 +207,14 @@ fun UniverseSky(vm: AppViewModel, haze: HazeState) {
             },
     ) {
         // Only this still layer is sampled by the floating glass.
-        Box(Modifier.fillMaxSize().hazeSource(haze).drawBehind { r.drawBackdrop(this) })
+        val map = if (catalog) SkyResources.sky else null
+        Box(Modifier.fillMaxSize().hazeSource(haze).drawBehind {
+            // Plain until the map is read, and always plain under the glass.
+            if (catalog && !SkyResources.failed) drawRect(SkyResources.base) else r.drawBackdrop(this)
+        })
+        if (map != null) {
+            Box(Modifier.fillMaxSize().graphicsLayer { }.drawBehind { drawCatalog(map) })
+        }
         Box(Modifier.fillMaxSize().graphicsLayer { }.drawBehind {
             UniverseScene.frame.longValue
             r.draw(this, atlas = atlas)
@@ -279,26 +325,51 @@ fun UniverseMoonTouch() {
 private fun GyroParallax() {
     if (!UniverseSettings.gyroscope || UniverseSettings.calm) return
     val ctx = LocalContext.current
-    DisposableEffect(Unit) {
-        val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val sensor = sm?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
-        val m = FloatArray(9)
-        val o = FloatArray(3)
-        var p0 = Float.NaN
-        var r0 = 0f
-        val l = object : SensorEventListener {
-            override fun onSensorChanged(e: SensorEvent) {
-                SensorManager.getRotationMatrixFromVector(m, e.values)
-                SensorManager.getOrientation(m, o)
-                if (p0.isNaN()) { p0 = o[1]; r0 = o[2] }
-                // Slowly follow the way the phone is held, so only small tilts register.
-                p0 += (o[1] - p0) * 0.01f; r0 += (o[2] - r0) * 0.01f
-                UniverseScene.gyro((o[2] - r0) * 3f, (o[1] - p0) * 3f)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val view = LocalView.current
+    val background = UniverseSettings.background
+    LaunchedEffect(lifecycle, view, background) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            val sm = ctx.getSystemService(Context.SENSOR_SERVICE) as? SensorManager
+            val sensor = sm?.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR)
+            val m = FloatArray(9)
+            val o = FloatArray(3)
+            val reference = TiltReference()
+            val screen = FloatArray(9)
+            val rotation = view.display?.rotation
+            var p0 = Float.NaN
+            var r0 = 0f
+            val l = object : SensorEventListener {
+                override fun onSensorChanged(e: SensorEvent) {
+                    SensorManager.getRotationMatrixFromVector(m, e.values)
+                    if (background != SkyBackground.Classic) {
+                        when (rotation) {
+                            Surface.ROTATION_90 -> SensorManager.remapCoordinateSystem(m, SensorManager.AXIS_Y, SensorManager.AXIS_MINUS_X, screen)
+                            Surface.ROTATION_180 -> SensorManager.remapCoordinateSystem(m, SensorManager.AXIS_MINUS_X, SensorManager.AXIS_MINUS_Y, screen)
+                            Surface.ROTATION_270 -> SensorManager.remapCoordinateSystem(m, SensorManager.AXIS_MINUS_Y, SensorManager.AXIS_X, screen)
+                            else -> m.copyInto(screen)
+                        }
+                        reference.sample(screen)
+                        SkyTilt.set(reference.horizontal, reference.vertical)
+                        return
+                    }
+                    SensorManager.getOrientation(m, o)
+                    if (p0.isNaN()) { p0 = o[1]; r0 = o[2] }
+                    // Slowly follow the way the phone is held, so only small tilts register.
+                    p0 += (o[1] - p0) * 0.01f; r0 += (o[2] - r0) * 0.01f
+                    UniverseScene.gyro((o[2] - r0) * 3f, (o[1] - p0) * 3f)
+                }
+                override fun onAccuracyChanged(s: Sensor?, a: Int) {}
             }
-            override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+            if (sensor != null) sm.registerListener(l, sensor, SensorManager.SENSOR_DELAY_GAME)
+            try {
+                awaitCancellation()
+            } finally {
+                sm?.unregisterListener(l)
+                SkyTilt.reset()
+                UniverseScene.gyro(0f, 0f)
+            }
         }
-        if (sensor != null) sm.registerListener(l, sensor, SensorManager.SENSOR_DELAY_GAME)
-        onDispose { sm?.unregisterListener(l); UniverseScene.gyro(0f, 0f) }
     }
 }
 
@@ -321,11 +392,27 @@ internal fun LiveSkyPreview(
         val ctx = LocalContext.current
         LaunchedEffect(Unit) { loadAtlasMap(ctx) }
     }
-    Box(modifier.graphicsLayer { }.drawBehind {
-        if (!miniature) renderer.drawBackdrop(this)
-        UniverseScene.frame.longValue
-        renderer.draw(this, preview = true, body = body, miniature = miniature)
-    })
+    Box(modifier) {
+        if (!miniature) {
+            Box(Modifier.fillMaxSize().graphicsLayer { }.drawBehind {
+                val map = SkyResources.sky
+                if (UniverseSettings.background == SkyBackground.Classic || SkyResources.failed) renderer.drawBackdrop(this)
+                else if (map != null) drawCatalog(map)
+                else drawRect(SkyResources.base)
+            })
+        }
+        Box(Modifier.fillMaxSize().graphicsLayer { }.drawBehind {
+            UniverseScene.frame.longValue
+            renderer.draw(this, preview = true, body = body, miniature = miniature)
+        })
+    }
+}
+
+private fun DrawScope.drawCatalog(map: CatalogSky) {
+    val move = UniverseSettings.gyroscope && !UniverseSettings.calm
+    val dx = if (move) SkyTilt.x else 0f
+    val dy = if (move) SkyTilt.y else 0f
+    drawIntoCanvas { map.draw(it.nativeCanvas, size.width, size.height, UniverseSettings.background, dx, dy) }
 }
 
 /** Holds every paint, shader and path the sky needs, made once; [draw] allocates nothing per frame. */
@@ -494,6 +581,12 @@ private class SkyRenderer {
         val unit = length / 1.6f
         // The craft can leave the orbit on a side trip. Fade it before it reaches a message.
         val clearance = if (preview) Float.MAX_VALUE else s.rocketClearance(px, py)
+        if (UniverseSettings.vehicle != OrbitVehicle.Rocket) {
+            // Keep the same orbital point, occlusion order and message clearance as the rocket.
+            val diameter = length * 1.48f
+            val alpha = groupAlpha * ((clearance - diameter * 0.52f) / (4f * d)).coerceIn(0f, 1f)
+            if (alpha <= 0f || OrbitVehicleRenderer.draw(nc, s, px, py, diameter, alpha, bright)) return
+        }
         val opacity = groupAlpha * ((clearance - unit * 1.2f) / (4f * d)).coerceIn(0f, 1f)
         if (opacity == 0f) return
 

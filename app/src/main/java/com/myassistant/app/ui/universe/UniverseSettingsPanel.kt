@@ -1,6 +1,7 @@
 package com.myassistant.app.ui.universe
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.selection.selectable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,15 +34,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.myassistant.app.R
 import com.myassistant.app.ui.lunar.ButtonKind
 import com.myassistant.app.ui.lunar.Lunar
 import com.myassistant.app.ui.lunar.LunarButton
@@ -82,7 +88,76 @@ fun UniverseSettingsPanel() {
                 }
             }
         }
+        SectionHeading("خلفية السما")
+        Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (sky in SkyBackground.entries) {
+                val chosen = s.background == sky
+                val image = when (sky) {
+                    SkyBackground.Classic -> R.drawable.sky_classic
+                    SkyBackground.Orion -> R.drawable.sky_orion
+                    SkyBackground.Dipper -> R.drawable.sky_dipper
+                }
+                Column(
+                    Modifier.weight(1f).heightIn(min = 52.dp).clip(Lunar.shapes.small)
+                        .background(if (chosen) Lunar.colors.dusk else Lunar.colors.panel)
+                        .border(1.dp, if (chosen) Lunar.colors.accent else Lunar.colors.rim, Lunar.shapes.small)
+                        .selectable(chosen, role = Role.RadioButton) { s.changeBackground(sky) }
+                        .padding(4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Image(
+                        painterResource(image), contentDescription = null,
+                        modifier = Modifier.fillMaxWidth().aspectRatio(336f / 186f).clip(Lunar.shapes.small),
+                        contentScale = ContentScale.Fit,
+                    )
+                    Text(sky.label, Modifier.padding(vertical = 6.dp), style = Lunar.type.label, textAlign = TextAlign.Center,
+                        color = if (chosen) Lunar.colors.text else Lunar.colors.textMuted)
+                }
+            }
+        }
+        SectionHeading("المركبة في المدار")
+        Column(Modifier.fillMaxWidth().selectableGroup(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            for (pair in OrbitVehicle.entries.chunked(2)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    for (vehicle in pair) {
+                        val selected = s.vehicle == vehicle
+                        Row(
+                            Modifier.weight(1f).heightIn(min = 68.dp).clip(Lunar.shapes.small)
+                                .background(if (selected) Lunar.colors.dusk else Lunar.colors.panel)
+                                .border(1.dp, if (selected) Lunar.colors.accent else Lunar.colors.rim, Lunar.shapes.small)
+                                .selectable(selected, role = Role.RadioButton) { s.changeVehicle(vehicle) }
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Image(painterResource(vehicle.thumbnail), contentDescription = null, modifier = Modifier.size(50.dp))
+                            Text(
+                                vehicle.label, Modifier.weight(1f), style = Lunar.type.label,
+                                color = if (selected) Lunar.colors.text else Lunar.colors.textMuted,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        if (s.vehicle != OrbitVehicle.Rocket && OrbitVehicleRenderer.degraded) {
+            Text("تفاصيل المركبة الكاملة مش متاحة دلوقتي.", style = Lunar.type.bodySmall, color = Lunar.colors.textMuted)
+        }
         LiveSkyPreview(Modifier.fillMaxWidth().height(116.dp).clip(Lunar.shapes.card))
+        if (s.background != SkyBackground.Classic) {
+            val hint = when {
+                SkyResources.failed -> "السما الحقيقية مش متاحة دلوقتي. بنعرض الأصلية مؤقتًا."
+                s.calm -> "السما ثابتة عشان إعدادات الحركة أو توفير البطارية."
+                !s.gyroscope -> "شغّل الجيروسكوب من تحت عشان السما تتحرّك مع ميل الموبايل."
+                else -> "ميّل الموبايل بهدوء عشان تشوف نجوم أكتر."
+            }
+            Text(hint, style = Lunar.type.bodySmall, color = Lunar.colors.textMuted, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(
+                "النجوم من HYG 4.1 · David Nash ‏(CC BY-SA 4.0)، ودرب التبانة من NASA SVS. " +
+                    "خريطة ثابتة من غير استخدام موقعك.",
+                style = Lunar.type.micro, color = Lunar.colors.textMuted, modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
         if (s.body == CelestialBody.Atlas) {
             if (AtlasStatus.failed) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("أطلس الكامل مش متاح دلوقتي، فظاهر الشكل الخفيف.", Modifier.weight(1f), style = Lunar.type.bodySmall, color = Lunar.colors.text)
@@ -107,11 +182,16 @@ fun UniverseSettingsPanel() {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                 SwitchRow(if (moon) "ثبّت القمر" else "ثبّت الجرم", "يفضل مكان ما حطيته (اسحبه بعد ضغطة طويلة)", s.pinMoon) { s.changePinMoon(it) }
                 LunarDivider()
-                SwitchRow("حركة المركبة", "الصاروخ بيلف في مداره وبيطلع جولات صغيرة", s.spacecraft) { s.changeSpacecraft(it) }
+                SwitchRow("حركة المركبة", "المركبة بتلف في مدارها وبتطلع جولات صغيرة", s.spacecraft) { s.changeSpacecraft(it) }
                 LunarDivider()
                 SwitchRow("عمق السما", "القمر بيتحرك سنة مع السحب", s.parallax) { s.changeParallax(it) }
                 LunarDivider()
-                SwitchRow("الجيروسكوب", "القمر بيميل مع الموبايل (مقفول في الأول)", s.gyroscope) { s.changeGyroscope(it) }
+                SwitchRow(
+                    "الجيروسكوب",
+                    if (s.background == SkyBackground.Classic) "القمر بيميل مع الموبايل (مقفول في الأول)"
+                    else "السما بتتحرّك مع ميل الموبايل",
+                    s.gyroscope,
+                ) { s.changeGyroscope(it) }
                 LunarDivider()
                 SwitchRow("اهتزاز خفيف", "لمسة خفيفة لما تمسك الجرم", s.haptics) { s.changeHaptics(it) }
                 LunarDivider()

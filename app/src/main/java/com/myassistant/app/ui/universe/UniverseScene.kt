@@ -321,7 +321,21 @@ object UniverseScene {
         val amp = 3.5f * density * motion * calmK * (if (tucked || UniverseSettings.pinMoon) 0.2f else 1f)
         driftX = sin(time * (2 * PI / 23).toFloat()) * amp
         driftY = sin(time * (2 * PI / 17).toFloat() + 1.3f) * amp * 0.8f
-        // Depth belongs to the foreground. The star field stays fixed behind the glass.
+        val realSky = UniverseSettings.background != SkyBackground.Classic
+        if (realSky && UniverseSettings.gyroscope && !UniverseSettings.calm) {
+            SkyTilt.step(dt, motion * calmK)
+            if (!UniverseSettings.pinMoon && !touching && !tucked && mood != MoonMood.Page) {
+                // Limit group travel to the free space around the current orbit. Touch uses the same drift.
+                val room = MoonPlacement.clearance(usable, occupied, moonX + driftX, moonY + driftY)
+                val spare = max(0f, room - moonR * UniverseSettings.body.extent(orbitK) - density * 2f)
+                val gain = min(width, height) * 0.026f
+                val dx = SkyTilt.x * gain
+                val dy = SkyTilt.y * gain
+                val k = min(1f, spare / max(1f, sqrt(dx * dx + dy * dy)))
+                driftX += dx * k
+                driftY += dy * k
+            }
+        }
         if (!UniverseSettings.pinMoon) {
             driftX += skyX * density * 3f
             driftY += skyY * density * 3f
