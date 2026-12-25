@@ -25,6 +25,7 @@
 - `nova.ai.ask(prompt, {fast, system})` → نص
 - `nova.tool.call(name, args)` → نص
 - `nova.storage.get(key)` / `nova.storage.set(key, value)` (لكل قطعة لوحدها)
+- `nova.storage.lock(fn)`: مفيش تغيير تاني من نفس القطعة طول ما `fn` شغالة (من v7.7.53، فاتأكد إنها موجودة الأول؛ ومفيش نت ولا AI جواها)
 - `nova.memory.search(query, n)` → مصفوفة نصوص
 - `nova.messages.recent(chat, n)` → `[{sender, text, time}]`
 - `nova.reply.allowed(chat, group)` / `nova.reply.send(chat, text, group, app)`

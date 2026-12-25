@@ -79,7 +79,8 @@ fun ModulePageScreen(vm: AppViewModel) {
                 QuietWater("الصفحة دي مش موجودة. اتأكد إن القطعة متحدّثة وشغالة.")
                 return@Column
             }
-            AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
+            // Another module's page (a link shared while this one is open) is a new WebView, not this one with a new title.
+            androidx.compose.runtime.key(id) { AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
                     // Without a fixed size, a page's vh units come out as zero.
                     layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
@@ -123,7 +124,7 @@ fun ModulePageScreen(vm: AppViewModel) {
                     val doc = if (html.contains("<head>")) html.replaceFirst("<head>", "<head>$css") else css + html
                     loadDataWithBaseURL("https://module.nova/$id/", doc, "text/html", "utf-8", null)
                 }
-            })
+            }) }
         }
     }
 }

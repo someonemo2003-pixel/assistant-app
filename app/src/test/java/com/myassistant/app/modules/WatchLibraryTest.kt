@@ -11,9 +11,11 @@ import java.io.File
 /** «أتفرج على إيه»: saved links, lists, topics and suggestions, on made-up data. */
 class WatchLibraryTest {
     private class Phone(clock: String = "") : ModuleScript.Bridge {
-        val store = mutableMapOf<String, String>()
+        val store = java.util.concurrent.ConcurrentHashMap<String, String>()
+        /** The profile Edge was asked through, last. */
+        var askedProfile = ""
         val settings = mutableMapOf<String, String>()
-        val calls = mutableListOf<String>()
+        val calls: MutableList<String> = java.util.Collections.synchronizedList(mutableListOf<String>())
         val prompts = mutableListOf<String>()
         var offline = false
         var ai: String? = null
@@ -38,7 +40,7 @@ class WatchLibraryTest {
                 "storage.set" -> { if (a.isNull("value")) store.remove(key) else store[key] = "${a.opt("value")}"; "true" }
                 "settings.get" -> settings[key] ?: "null"
                 "memory" -> "[]"
-                "browser.run" -> edge[a.optString("command", a.optString("cmd"))]?.invoke(a.optJSONObject("args") ?: JSONObject()) ?: """{"error":"Edge offline"}"""
+                "browser.run" -> edge[a.optString("cmd").also { if (it == "playlist") askedProfile = a.optString("profile") }]?.invoke(a.optJSONObject("args") ?: JSONObject()) ?: """{"error":"Edge offline"}"""
                 "adult.matches" -> """{"adult":${a.optString("text").contains("badword")}}"""
                 "tool" -> { opened = a.getJSONObject("args").getString("url"); ModuleScript.quote("Opened in Edge Canary: $opened") }
                 "ai" -> { prompts += a.optString("prompt"); ai?.let { ModuleScript.quote(it) } ?: """{"error":"offline"}""" }
@@ -248,6 +250,64 @@ class WatchLibraryTest {
         assertEquals("المشاهدة لاحقًا", r.getString("title"))
         assertEquals(1, r.getInt("count"))
         assertEquals("ready", p.json("page_add", """{"link":"https://www.youtube.com/playlist?list=PLmissing00000"}""").getString("state")) // private to others, not to them
+    }
+
+    /** The page, the Edge popup and the scheduled job change the library at the same time: nothing is lost. */
+    @Test fun changesAtTheSameTimeAreAllKept() {
+        val p = Phone()
+        val slow = java.util.concurrent.Executors.newFixedThreadPool(4)
+        val errors = java.util.Collections.synchronizedList(mutableListOf<String>())
+        (0 until 60).map { i ->
+            slow.submit {
+                val r = if (i % 2 == 0) p.act("""{"op":"list_new","name":"قايمة رقم $i"}""") else p.json("page_add", """{"link":"https://youtu.be/video${100000 + i}","fav":true}""")
+                if (!r.optBoolean("ok")) errors += r.toString()
+            }
+        }.forEach { it.get() }
+        slow.shutdown()
+        assertEquals(emptyList<String>(), errors)
+        val d = p.json("page_data")
+        assertEquals(30, d.getJSONArray("lists").length())
+        assertEquals(listOf(30, 30, 0), listOf(d.getInt("saved"), d.getInt("favs"), d.getInt("waiting")))
+    }
+
+    @Test fun aScriptStoppedInsideAChangeLetsTheNextOneIn() {
+        val s = ModuleScript("t", "function stuck() { nova.storage.lock(function () { while (true) {} }); } function next() { return nova.storage.lock(function () { return 'in'; }); }", { _, _, _ -> "null" })
+        assertTrue(runCatching { s.invoke("stuck", timeoutMs = 300) }.isFailure)
+        assertEquals("in", java.util.concurrent.CompletableFuture.supplyAsync { s.invoke("next") }.get())
+    }
+
+    /** An older Nova has no lock: the module still works there. */
+    @Test fun worksWithoutTheLock() {
+        val p = Phone("nova.storage.lock = undefined;")
+        assertTrue(p.json("page_add", """{"link":"$list"}""").getBoolean("added"))
+        assertTrue(p.act("""{"op":"undo"}""").has("error"))
+    }
+
+    @Test fun aLinkSavedOfflineAndRefusedLaterIsNotOpened() {
+        val p = Phone().apply { offline = true }
+        assertEquals("waiting", p.json("page_add", """{"link":"https://youtu.be/badvideo001"}""").getString("state"))
+        p.offline = false
+        p.script.invoke("every15", timeoutMs = ModuleScript.JOB_TIMEOUT_MS)
+        assertTrue(p.json("page_open", """{"id":"v:badvideo001"}""").has("error"))
+        assertEquals("", p.opened)
+    }
+
+    @Test fun aLengthPickedOnThePageCountsForSavedPlaylists() {
+        val p = Phone()
+        p.json("page_add", """{"link":"$list"}""") // episodes of 1:10:00
+        fun saved() = p.json("page_suggest").getJSONArray("items").let { a -> (0 until a.length()).count { a.getJSONObject(it).getString("from") != "" } }
+        assertTrue(saved() > 0)
+        p.act("""{"op":"minutes","minutes":10}""")
+        assertEquals(0, saved())
+        p.act("""{"op":"minutes","minutes":90}""")
+        assertTrue(saved() > 0)
+    }
+
+    @Test fun aPrivatePlaylistIsReadFromTheProfileThatSentIt() {
+        val p = Phone()
+        p.edge["playlist"] = { """{"title":"x","videos":[{"id":"mine0000001","title":"فيديو","channel":"قناة","length":"5:00"}]}""" }
+        p.json("page_add", """{"link":"https://www.youtube.com/playlist?list=WL","profile":"pwork1"}""")
+        assertEquals("pwork1", p.askedProfile)
     }
 
     @Test fun openedFromTheEdgePopupIsRememberedNotOpenedAgain() {

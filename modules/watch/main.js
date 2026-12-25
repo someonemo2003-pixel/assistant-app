@@ -122,8 +122,11 @@ function library() {
 function peek() {
   return safe(library, { rev: 0, topics: DEFAULT_TOPICS.map(function (t) { return { id: t[0], name: t[1] }; }), lists: [], favs: [], items: {}, chan: {} });
 }
+/** Nothing else changes the storage while [fn] runs (only storage work inside: no internet, no AI). Older Novas have no lock. */
+function locked(fn) { return nova.storage.lock ? nova.storage.lock(fn) : fn(); }
 /** One change. [undoable] keeps the library as it was before, for «رجّع». */
-function change(fn, undoable) {
+function change(fn, undoable) { return locked(function () { return changeNow(fn, undoable); }); }
+function changeNow(fn, undoable) {
   var l = library(), before = undoable ? JSON.parse(JSON.stringify(l)) : null;
   var out = fn(l) || {};
   l.rev = (l.rev || 0) + 1;
@@ -140,11 +143,13 @@ function without(arr, x) { return arr.filter(function (y) { return y !== x; }); 
 function has(o, k) { return Object.prototype.hasOwnProperty.call(o, k); }
 function metaMap() { var m = stored('meta', {}); return m && typeof m === 'object' ? m : {}; }
 function putMeta(id, patch) {
-  var m = metaMap(), cur = m[id] || {};
-  for (var k in patch) if (has(patch, k)) cur[k] = patch[k];
-  m[id] = cur;
-  nova.storage.set('meta', m);
-  return cur;
+  return locked(function () {
+    var m = metaMap(), cur = m[id] || {};
+    for (var k in patch) if (has(patch, k)) cur[k] = patch[k];
+    m[id] = cur;
+    nova.storage.set('meta', m);
+    return cur;
+  });
 }
 function videosOf(id) { var v = stored('vids_' + id, []); return Array.isArray(v) ? v : []; }
 
@@ -234,8 +239,8 @@ function listPage(j, out) {
 
 var MINE = { WL: 'المشاهدة لاحقًا', LL: 'الفيديوهات اللي عجبتني' };
 /** One of the user's private playlists, through the Edge extension (signed in to YouTube there). null = Edge can't be asked now. */
-function readMine(pid) {
-  var r = safe(function () { return nova.browser.run('playlist', { id: pid }, '', 9000); }, null);
+function readMine(pid, profile) {
+  var r = safe(function () { return nova.browser.run('playlist', { id: pid }, profile || '', 9000); }, null);
   if (!r || !Array.isArray(r.videos) || !r.videos.length) return r && r.gone ? { state: 'gone' } : null;
   var videos = r.videos.filter(function (v) { return v && /^[\w-]{11}$/.test(v.id || '') && v.title; }).slice(0, MAX_VIDEOS)
     .map(function (v) { return { id: v.id, title: clean(v.title, 160), channel: clean(v.channel, 80), length: clean(v.length, 12) }; });
@@ -243,13 +248,13 @@ function readMine(pid) {
 }
 
 /** A playlist: its name and videos. null = no connection (try again later). */
-function readPlaylist(pid, max) {
-  if (MINE[pid]) return readMine(pid);
+function readPlaylist(pid, max, profile) {
+  if (MINE[pid]) return readMine(pid, profile);
   var j = yt('browse', { browseId: 'VL' + pid }, LIST_FIELDS);
   if (!j) return null;
   var videos = [], token = listPage(j, videos), md = j.metadata && j.metadata.playlistMetadataRenderer || {};
   if (!md.title && !videos.length) {
-    return (j.alerts || []).some(function (a) { return a.alertRenderer && a.alertRenderer.type === 'ERROR'; }) ? readMine(pid) || { state: 'gone' } : null;
+    return (j.alerts || []).some(function (a) { return a.alertRenderer && a.alertRenderer.type === 'ERROR'; }) ? readMine(pid, profile) || { state: 'gone' } : null;
   }
   while (token && videos.length < max) {
     var next = yt('browse', { continuation: token }, MORE_FIELDS), had = videos.length;
@@ -314,7 +319,7 @@ function readPage(url) {
 
 function readItem(id, item) {
   var ref = item.ref;
-  return id.charAt(0) === 'v' ? readVideo(ref) : id.charAt(0) === 'p' ? readPlaylist(ref, MAX_VIDEOS) : id.charAt(0) === 'c' ? readChannel(ref) : readPage(ref);
+  return id.charAt(0) === 'v' ? readVideo(ref) : id.charAt(0) === 'p' ? readPlaylist(ref, MAX_VIDEOS, item.profile) : id.charAt(0) === 'c' ? readChannel(ref) : readPage(ref);
 }
 
 function sameChannel(b, v) {
@@ -352,6 +357,8 @@ function addLink(link, o) {
       if (Object.keys(l.items).length >= MAX_ITEMS) stop('وصلت لأقصى عدد محفوظ (' + MAX_ITEMS + '). امسح حاجة الأول.');
       fresh = true;
       l.items[p.id] = { at: nova.now(), ref: p.ref, url: p.url };
+      if (p.type === 'playlist' && /^[\w-]{1,40}$/.test(o.profile || '')) l.items[p.id].profile = o.profile; // whose playlist it is, when it's private
+      p.profile = l.items[p.id].profile;
     }
     delete l.items[p.id].via;
     if (o.list) putIn(l, o.list, p.id);
@@ -694,7 +701,7 @@ function nextSaved(topic, l, metas, ok, max) {
     looked++;
     var vids = videosOf(id), v = null;
     for (var i = 0; i < vids.length && !v; i++) {
-      var c = { id: vids[i].id, title: vids[i].title, channel: vids[i].channel || metas[id].channel || metas[id].title, length: vids[i].length };
+      var c = { id: vids[i].id, title: vids[i].title, channel: vids[i].channel || metas[id].channel || metas[id].title, length: vids[i].length, pod: kindOf(id, l, metas[id]) === 'podcast' };
       if (ok(c)) v = c;
     }
     if (v) { v.why = 'من «' + clean(l.items[id].title || metas[id].title, 60) + '» اللي حافظها'; v.from = id; out.push(v); }
@@ -866,7 +873,7 @@ function page_suggest(a) {
     if (topic && !byId(l.topics, topic)) stop('الموضوع ده مش موجود.');
     if (a.fresh && Array.isArray(a.shown)) markShown(a.shown.slice(0, 50).map(function (x) { return String(x).replace(/^v:/, ''); }).filter(function (x) { return /^[\w-]{1,20}$/.test(x); }));
     var len = pageMinutes();
-    var list = choose(topic, Math.max(1, Math.min(30, parseInt(a.n, 10) || 12)), { max: len, podcasts: len !== 10, night: !topic && isNight() });
+    var list = choose(topic, Math.max(1, Math.min(30, parseInt(a.n, 10) || 12)), { max: len, podcasts: len !== 10, night: !topic && isNight(), strict: typeof stored('page_minutes', null) === 'number' }); // a length picked here counts for saved playlists too
     if (topic && list.length < 6) nova.storage.set('wanted', { id: topic });
     if (list.length < 6 || a.fresh) requestRefresh();
     return { ok: true, topic: topic, preparing: list.length < 3, items: list.map(function (v) {
@@ -879,17 +886,18 @@ function page_suggest(a) {
 function page_add(a) {
   return answer(function () {
     parseLink(a.link, a.as); // a bad link stops here, before a list is made for it
-    return addLink(a.link, { list: a.new_list ? listNamed(a.new_list) : a.list || '', fav: a.fav === true, as: a.as });
+    return addLink(a.link, { list: a.new_list ? listNamed(a.new_list) : a.list || '', fav: a.fav === true, as: a.as, profile: a.profile });
   });
 }
 /** The list called [name], made if there's none. */
-function listNamed(name) { return (byName(library().lists, name) || change(function (l) { return DO.list_new(l, { name: name }); })).id; }
+function listNamed(name) { return locked(function () { return (byName(library().lists, name) || change(function (l) { return DO.list_new(l, { name: name }); })).id; }); }
 
 /** Opens it in Edge. mark: true = it's already open there, just remember it. */
 function page_open(a) {
   return answer(function () {
     var id = String(a.id || ''), l = library(), url = has(l.items, id) ? l.items[id].url : /^v:[\w-]{11}$/.test(id) ? ytUrl(id.slice(2)) : '';
     if (!url) stop('مش لاقي اللينك ده.');
+    if ((metaMap()[id] || {}).state === 'refused') stop('اللينك ده مش مسموح بيه.');
     if (a.mark !== true && !openUrl(url)) stop('مقدرتش أفتح Edge.');
     if (id.charAt(0) === 'v') markOpened(id.slice(2));
     return { ok: true };
@@ -994,14 +1002,14 @@ var UNDOABLE = { topic_delete: 1, list_delete: 1, list_take: 1, item_delete: 1 }
 function page_do(a) {
   return answer(function () {
     var op = String(a.op || '');
-    if (op === 'undo') {
+    if (op === 'undo') return locked(function () {
       var u = stored('lib_undo', null);
       if (!u || u.rev !== library().rev) stop('مفيش حاجة ترجع.');
       u.lib.rev = u.rev + 1;
       nova.storage.set('lib', u.lib);
       nova.storage.set('lib_undo', null);
       return { ok: true, undo: false };
-    }
+    });
     if (op === 'minutes') { nova.storage.set('page_minutes', Math.max(0, Math.min(300, parseInt(a.minutes, 10) || 0))); return { ok: true, undo: canUndo(library()) }; }
     if (op === 'not_for_me') {
       var v = knownVideo(String(a.id || '').replace(/^v:/, ''), peek());
@@ -1032,7 +1040,7 @@ function syncEdge() {
   if (!r || !Array.isArray(r.items)) return; // Edge is closed, or an older extension
   r.items.slice(0, 10).forEach(function (q) {
     if (nova.now() - started > 25000) return;
-    var x = page_add({ link: q.link, list: q.list, new_list: q.new_list, fav: q.fav === true });
+    var x = page_add({ link: q.link, list: q.list, new_list: q.new_list, fav: q.fav === true, profile: q.profile });
     done.push(x.error ? { id: q.id, error: x.error } : { id: q.id, ok: true, added: x.added, waiting: x.state === 'waiting', title: x.item.title });
   });
   safe(function () { return nova.browser.run('watch_state', { done: done, state: page_edge() }, '', 4000); }, null);

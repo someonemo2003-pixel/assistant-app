@@ -55,6 +55,7 @@
   .hero { background: var(--surface); border-radius: 22px; overflow: hidden; margin-top: 14px; }
   .hero .thumb { width: 100%; border-radius: 0; } .hero .thumb > svg { width: 46px; height: 46px; }
   .hero .body { padding: 14px 16px 8px; }
+  .title, .hero h3, .sheet h2, .head h2 { unicode-bidi: plaintext; text-align: right; } /* an English title is cut at its end, not its start */
   .hero h3 { font-size: 18px; font-weight: 600; line-height: 1.5; }
   .title { font-weight: 500; line-height: 1.5; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
   .item { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-bottom: 1px solid var(--line); }
@@ -253,11 +254,12 @@
   }
   function pick(id) { topic = id; here().y = 0; draw(); }
   function more() {
-    var was = picks[topic], ids = was ? was.items.map(function (v) { return v.id; }) : [];
-    ask('page_suggest', { topic: topic, fresh: true, shown: ids }).then(function (r) {
+    var t = topic, was = picks[t], ids = was ? was.items.map(function (v) { return v.id; }) : [];
+    ask('page_suggest', { topic: t, fresh: true, shown: ids }).then(function (r) {
       if (r.error) return toast(r.error);
       if (!r.items.length) return toast('مفيش غيرهم دلوقتي. بدوّر على جديد.');
-      picks[topic] = r; here().y = 0; draw();
+      picks[t] = r;
+      if (t === topic && here().at === 'home') { here().y = 0; draw(); }
     });
   }
   function pickLength() {
@@ -268,7 +270,7 @@
   function openIt(v) { toast('بفتح «' + v.title.slice(0, 40).trim() + '» في Edge…'); send('page_open', { id: v.id }).then(function (r) { if (r.error) toast(r.error); }); }
   function heart(v) {
     var b = icBtn('heart', v.fav ? 'شيل من المفضلة' : 'حط في المفضلة', function () {
-      act({ op: 'fav', id: v.id, on: !v.fav }, v.fav ? 'اتشال من المفضلة' : 'في المفضلة', function () { v.fav = !v.fav; b.classList.toggle('on', v.fav); b.setAttribute('aria-pressed', String(v.fav)); b.setAttribute('aria-label', v.fav ? 'شيل من المفضلة' : 'حط في المفضلة'); });
+      act({ op: 'fav', id: v.id, on: !v.fav }, v.fav ? 'اتشال من المفضلة' : 'في المفضلة', function () { v.fav = !v.fav; data.favs += v.fav ? 1 : -1; b.classList.toggle('on', v.fav); b.setAttribute('aria-pressed', String(v.fav)); b.setAttribute('aria-label', v.fav ? 'شيل من المفضلة' : 'حط في المفضلة'); });
     }, !!v.fav);
     return b;
   }

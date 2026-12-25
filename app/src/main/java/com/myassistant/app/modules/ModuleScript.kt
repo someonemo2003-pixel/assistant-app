@@ -36,7 +36,13 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
         val json = ScriptableObject.getProperty(scope, "JSON") as Scriptable
         val parse = ScriptableObject.getProperty(json, "parse") as Function
         val arg = parse.call(cx, scope, json, arrayOf(argsJson.ifBlank { "{}" }))
-        val out = f.call(cx, scope, scope, arrayOf(arg))
+        val held = changing.holdCount
+        val out = try {
+            f.call(cx, scope, scope, arrayOf(arg))
+        } finally {
+            // A script stopped in the middle of a change (time limit) can't run its own unlock.
+            while (changing.holdCount > held) changing.unlock()
+        }
         when (out) {
             null, is Undefined -> ""
             is String -> out
@@ -48,6 +54,12 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
         }
     }
 
+    /**
+     * One module's functions run at the same time (its page, the chat, the Edge popup, its scheduled job). A change
+     * that reads storage, edits it and writes it back holds this, so two of them can't undo each other.
+     */
+    private val changing = java.util.concurrent.locks.ReentrantLock()
+
     private inner class NativeCall : BaseFunction() {
         override fun call(cx: Context, scope: Scriptable, thisObj: Scriptable?, args: Array<out Any?>): Any {
             val name = args.getOrNull(0)?.let { Context.toString(it) }.orEmpty()
@@ -55,7 +67,11 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
             val deadline = cx.getThreadLocal(Deadline::class.java) as Deadline
             deadline.enterBridge()
             return try {
-                bridge.call(moduleId, name, json)
+                when (name) {
+                    "storage.lock" -> if (changing.tryLock(LOCK_WAIT_MS, java.util.concurrent.TimeUnit.MILLISECONDS)) "true" else "{\"error\":\"storage is busy\"}"
+                    "storage.unlock" -> { if (changing.isHeldByCurrentThread) changing.unlock(); "true" }
+                    else -> bridge.call(moduleId, name, json)
+                }
             } catch (e: ScriptError) {
                 throw e
             } catch (e: Exception) {
@@ -141,6 +157,7 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
 
         const val DEFAULT_TIMEOUT_MS = 20_000L
         const val JOB_TIMEOUT_MS = 180_000L
+        private const val LOCK_WAIT_MS = 5_000L
 
         /** Shared budget for blocking host operations as well as interpreted instructions. */
         internal fun budget(cap: Long): Long {
@@ -190,7 +207,8 @@ class ModuleScript(private val moduleId: String, source: String, private val bri
               tool: { call: function (name, args) { return __j('tool', { name: name, args: args || {} }); } },
               storage: {
                 get: function (key) { return __j('storage.get', { key: key }); },
-                set: function (key, value) { return __j('storage.set', { key: key, value: value === undefined ? null : value }); }
+                set: function (key, value) { return __j('storage.set', { key: key, value: value === undefined ? null : value }); },
+                lock: function (fn) { __j('storage.lock', {}); try { return fn(); } finally { __call('storage.unlock', '{}'); } }
               },
               memory: { search: function (q, n) { return __j('memory', { query: String(q), limit: n || 8 }); } },
               settings: { get: function (key) { return __j('settings.get', { key: String(key) }); } },

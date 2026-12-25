@@ -259,6 +259,7 @@ async function ytPlaylist(id) {
 // ---------- «أتفرج على إيه»: links sent to Nova from the popup ----------
 // A link waits here until Nova takes it: straight away when Nova is running, else when it next asks (watch_queue).
 
+const WATCH_MAX = 100;
 let watchLine = Promise.resolve();
 /** Changes to the waiting links, one after another. */
 function watchChange(fn) {
@@ -266,7 +267,9 @@ function watchChange(fn) {
     const q = (await chrome.storage.local.get(['watchQueue'])).watchQueue || [];
     const out = await fn(q);
     const old = Date.now() - 864e5;
-    await chrome.storage.local.set({ watchQueue: q.filter(x => x.state !== 'done' || x.at > old).slice(-100) });
+    // A link Nova hasn't taken yet is never dropped to make room.
+    const others = new Set(q.filter(x => x.state !== 'queued' && (x.state !== 'done' || x.at > old)).slice(-60));
+    await chrome.storage.local.set({ watchQueue: q.filter(x => x.state === 'queued' || others.has(x)) });
     return out;
   });
   watchLine = r.catch(() => {});
@@ -277,8 +280,10 @@ async function watchAdd(m) {
   const link = String(m.link || '').trim().slice(0, 2000);
   if (!/^https?:\/\/|youtu/i.test(link)) return { error: 'ده مش لينك' };
   const item = { id: 'w' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6), link, title: String(m.title || link).slice(0, 150),
-    list: String(m.list || ''), new_list: String(m.new_list || '').slice(0, 60), fav: !!m.fav, at: Date.now(), state: 'queued' };
-  await watchChange(q => { q.push(item); });
+    list: String(m.list || ''), new_list: String(m.new_list || '').slice(0, 60), fav: !!m.fav, at: Date.now(), state: 'queued',
+    profile: (await chrome.storage.local.get(['profile'])).profile || '' };
+  const full = await watchChange(q => { if (q.filter(x => x.state === 'queued').length >= WATCH_MAX) return true; q.push(item); });
+  if (full) return { error: 'فيه ' + WATCH_MAX + ' لينك مستنيين نوفا. افتح نوفا يستلمهم، وبعدها ابعت ده.' };
   await watchFlush();
   return { ok: true };
 }
@@ -300,7 +305,7 @@ async function watchFlush() {
       const x = q.find(y => y.state === 'queued' && !tried[y.id]);
       if (!x) break;
       tried[x.id] = 1;
-      const r = await api('/watch', { fn: 'page_add', args: { link: x.link, list: x.list, new_list: x.new_list, fav: x.fav } });
+      const r = await api('/watch', { fn: 'page_add', args: { link: x.link, list: x.list, new_list: x.new_list, fav: x.fav, profile: x.profile } });
       if (!r || !r.ok && !/[\u0621-\u064A]/.test(r.error || '')) break;
       await watchChange(list => { const y = list.find(z => z.id === x.id); if (y) watchAnswer(y, r); });
     }
