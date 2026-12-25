@@ -114,10 +114,29 @@ class CycleToolsTest {
         assertEquals(2, one().state.total); assertEquals(today + 3, one().state.due)
     }
 
-    @Test fun skipsPausesAndGoesOn() {
-        plants(); mark("أسقي الزرع", "skip")
-        assertEquals(today + 3, one().state.due); assertEquals(0, one().state.total)
-        assertEquals(Outcome.OPEN, Outcome.of(mark("أسقي الزرع", "skip")))
+    @Test fun addsADayItMustBeDoneOn() {
+        val said = save("title" to "الاستحمام", "every" to 3, "unit" to "day", "must_days" to "الجمعة", "must_remind_at" to "09:00")
+        assertTrue(said, "كل 3 أيام، ولازم الجمعة" in said && "9:00 ص" in said)
+        assertEquals(setOf(DayOfWeek.FRIDAY), one().state.rule.must); assertEquals(540, one().cycle.mustAt)
+        save("streak" to "الاستحمام", "remind_at" to "21:00")
+        assertEquals(setOf(DayOfWeek.FRIDAY), one().state.rule.must); assertEquals(540, one().cycle.mustAt)
+        save("streak" to "الاستحمام", "must_days" to "none")
+        assertTrue(one().state.rule.must.isEmpty()); assertNull(one().cycle.mustAt)
+        save("streak" to "الاستحمام", "must_days" to "fri")
+        assertEquals(setOf(DayOfWeek.FRIDAY), one().state.rule.must); assertEquals(3, one().state.rule.every)
+        save("streak" to "الاستحمام", "every" to 2, "unit" to "week", "must_days" to "الاتنين والخميس")
+        assertEquals(setOf(DayOfWeek.MONDAY, DayOfWeek.THURSDAY), one().state.rule.must); assertEquals(14, one().state.rule.every)
+        for (bad in listOf(
+            save("title" to "جيم", "weekdays" to "sat", "must_days" to "fri"), save("title" to "جيم", "every" to 3, "dates" to "fixed", "must_days" to "fri"),
+            save("title" to "جيم", "every" to 3, "must_days" to "كل شوية"), save("title" to "جيم", "every" to 3, "must_remind_at" to "09:00"),
+            save("title" to "جيم", "every" to 3, "must_days" to "fri", "remind_at" to "off", "must_remind_at" to "09:00"),
+        )) assertEquals(bad, Outcome.FAILED, Outcome.of(bad))
+        assertEquals(1, all().size)
+    }
+
+    @Test fun pausesAndGoesOnButNeverSkips() {
+        plants()
+        assertEquals(Outcome.FAILED, Outcome.of(mark("أسقي الزرع", "skip"))); assertTrue(one().events.isEmpty())
         mark("أسقي الزرع", "pause")
         assertTrue(one().state.paused); assertEquals(Outcome.FAILED, Outcome.of(mark("أسقي الزرع", "done")))
         mark("أسقي الزرع", "resume", "day" to "tomorrow")

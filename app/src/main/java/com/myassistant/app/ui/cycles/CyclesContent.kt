@@ -150,7 +150,7 @@ private fun LazyListScope.list(state: CyclesUiState, actions: CyclesActions) {
 
 private fun headline(c: CycleItem): String = when (c.status) {
     CycleStatus.GRACE -> if (c.lastChance && !c.restart) "آخر فرصة النهارده" else "كان ميعادها ${c.dueText}، والسماح لحد ${c.graceEndText}"
-    CycleStatus.DUE -> if (c.restart) "النهارده · بداية جديدة" else "النهارده"
+    CycleStatus.DUE -> if (c.restart) "النهارده · بداية جديدة" else if (c.mustToday) "لازم النهارده" else "النهارده"
     CycleStatus.BROKEN -> "السلسلة وقفت · الجاية ${c.dueText}"
     CycleStatus.UPCOMING -> "الجاية ${c.dueText}"
     CycleStatus.DONE_TODAY -> "اتعملت · الجاية ${c.dueText}"
@@ -191,7 +191,6 @@ private fun StreakCard(c: CycleItem, busy: Boolean, actions: CyclesActions) {
                 LunarMenu(menu, { menu = false }) {
                     LunarMenuItem({ Text("تعديل") }, onClick = { menu = false; actions.edit(c.id) })
                     LunarMenuItem({ Text("التفاصيل والسجل") }, onClick = { menu = false; open() })
-                    if (c.canDo && !c.early) LunarMenuItem({ Text("عدّي المرة دي") }, onClick = { menu = false; actions.skip(c.id) })
                     if (c.status != CycleStatus.PAUSED) LunarMenuItem({ Text("وقّفها مؤقتًا") }, onClick = { menu = false; actions.pause(c.id) })
                 }
             }
@@ -306,10 +305,7 @@ private fun LazyListScope.details(c: CycleItem, busy: Boolean, actions: CyclesAc
         }
     }
     if (c.status != CycleStatus.PAUSED) item {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            if (c.canDo) LunarButton({ actions.skip(c.id) }, enabled = !busy, kind = ButtonKind.Quiet) { Text("عدّي المرة دي") }
-            LunarButton({ actions.pause(c.id) }, enabled = !busy, kind = ButtonKind.Quiet) { Text("وقّفها مؤقتًا") }
-        }
+        LunarButton({ actions.pause(c.id) }, enabled = !busy, kind = ButtonKind.Quiet) { Text("وقّفها مؤقتًا") }
     }
     item {
         val ctx = LocalContext.current
@@ -348,7 +344,7 @@ private fun Record(c: CycleItem, r: CycleRecord, busy: Boolean, actions: CyclesA
         if (r.editable) Box {
             LunarIconButton({ menu = true }, enabled = !busy) { Icon(NovaIcons.More, "تعديل تسجيل ${r.dayText}", tint = Lunar.colors.textMuted) }
             LunarMenu(menu, { menu = false }) {
-                LunarMenuItem({ Text("انقله ليوم تاني") }, onClick = { menu = false; pickDay(ctx, r.day, max = c.today) { actions.askMove(c.id, r.id, it) } })
+                if (r.kind == CycleRecordKind.DONE) LunarMenuItem({ Text("انقله ليوم تاني") }, onClick = { menu = false; pickDay(ctx, r.day, max = c.today) { actions.askMove(c.id, r.id, it) } })
                 LunarMenuItem({ Text("شيله") }, onClick = { menu = false; actions.askRemove(c.id, r.id) })
             }
         }
@@ -399,7 +395,11 @@ private fun Editor(d: CycleDraft, busy: Boolean, blocked: Boolean, actions: Cycl
                     LunarSwitch(d.remindOn, null)
                 }
                 if (d.remindOn) {
-                    ReminderTimes(d, actions)
+                    ReminderTimes(d.remindAt, listOf(18 * 60, 20 * 60, 21 * 60)) { actions.draft(d.copy(remindAt = it)) }
+                    if (d.canMust && d.must.isNotEmpty()) {
+                        Text("تذكير ${CycleMath.daysText(d.must)}", Modifier.padding(top = 10.dp, bottom = 6.dp), style = Lunar.type.bodyMid)
+                        ReminderTimes(d.mustAt, listOf(9 * 60, 11 * 60), same = { actions.draft(d.copy(mustAt = null)) }) { actions.draft(d.copy(mustAt = it)) }
+                    }
                     if (blocked) Blocked(actions)
                 }
             }
@@ -504,9 +504,32 @@ private fun RepeatPanel(d: CycleDraft, actions: CyclesActions) {
                 }
             }
         }
+        if (d.canMust) MustDays(d, actions)
         d.everyError?.let { Text(it, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = Lunar.colors.danger, style = Lunar.type.bodySmall) }
         Quiet(if (d.fixed || d.unit == CycleUnit.WEEKDAYS) "المواعيد ثابتة حتى لو اتأخرت" else "الميعاد الجاي بيتحسب من آخر مرة عملتها")
     }
+}
+
+/** "And always on Friday": closed until it's wanted, so the usual form stays short. */
+@Composable
+private fun MustDays(d: CycleDraft, actions: CyclesActions) {
+    var asked by remember { mutableStateOf(false) }
+    val open = asked || d.must.isNotEmpty()
+    if (!open) {
+        LunarButton({ asked = true }, Modifier.fillMaxWidth(), kind = ButtonKind.Ghost, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Icon(NovaIcons.Add, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("ولازم كمان يوم معيّن", Modifier.weight(1f), style = Lunar.type.bodyMid)
+        }
+        return
+    }
+    Text("ولازم كمان يوم", style = Lunar.type.headingSmall)
+    Choices {
+        CycleMath.week.forEach { w ->
+            Choice(CycleMath.dayName(w), w in d.must) { actions.draft(d.copy(must = if (w in d.must) d.must - w else d.must + w)) }
+        }
+    }
+    if (d.must.isNotEmpty()) Quiet("من غير سماح: لو ${if (d.must.size == 1) "اليوم ده" else "يوم منهم"} عدّى من غير ما تعملها السلسلة تقف، حتى لو عملتها قبله بيوم")
 }
 
 @Composable
@@ -535,16 +558,17 @@ private fun Interval(d: CycleDraft, actions: CyclesActions) {
 }
 
 @Composable
-private fun ReminderTimes(d: CycleDraft, actions: CyclesActions) {
+private fun ReminderTimes(chosen: Int?, times: List<Int>, same: (() -> Unit)? = null, pick: (Int) -> Unit) {
     val ctx = LocalContext.current
-    val times = listOf(18 * 60, 20 * 60, 21 * 60)
     Choices {
-        times.forEach { time ->
-            Choice(CycleMath.clock(time), d.remindAt == time) { actions.draft(d.copy(remindAt = time)) }
+        if (same != null) Choice("نفس الميعاد", chosen == null, choose = same)
+        // The usual times, and the user's own when it isn't one of them.
+        (if (same == null || chosen == null || chosen in times) times else times + chosen).forEach { time ->
+            Choice(CycleMath.clock(time), chosen == time) { pick(time) }
         }
         LunarIconButton({
-            TimePickerDialog(ctx, { _, h, m -> actions.draft(d.copy(remindAt = h * 60 + m)) },
-                d.remindAt / 60, d.remindAt % 60, false).show()
+            val from = chosen ?: times.first()
+            TimePickerDialog(ctx, { _, h, m -> pick(h * 60 + m) }, from / 60, from % 60, false).show()
         }, filled = true) { Icon(NovaIcons.Edit, "اختار وقت تاني") }
     }
 }

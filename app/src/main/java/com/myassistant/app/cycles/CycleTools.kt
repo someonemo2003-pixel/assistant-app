@@ -42,6 +42,9 @@ class CycleSaveTool : Tool {
         "unit" to Schema.string("day | week | month"),
         "weekdays" to Schema.string("Instead of every/unit: chosen days, e.g. 'sat, wed'"),
         "dates" to Schema.string("from_last (default): the next date counts from the last time it was done | fixed: the dates stand still even if late"),
+        "must_days" to Schema.string("With every/unit: weekdays it must also be done on whatever the count, e.g. 'fri' for كل 3 أيام ولازم الجمعة. " +
+            "Missing one ends the run, with no grace. 'none' removes them"),
+        "must_remind_at" to Schema.string("Reminder time on must_days, 'HH:mm' (24h), or 'same' as remind_at"),
         "start" to Schema.string("First (or next) date, yyyy-MM-dd. Default: today"),
         "remind_at" to Schema.string("Reminder time 'HH:mm' (24h), or 'off'. Default 20:00"),
         "grace" to Schema.integer("Days it may be late without breaking the run (default 1)"),
@@ -91,11 +94,11 @@ class CycleMarkTool : Tool {
     override val name = "streak_mark"
     override val title = "تسجيل ستريك"
     override val description =
-        "Record what happened with a streak: the user did it (done), wants to pass this one time without breaking the run (skip), " +
-            "takes back what was recorded (undo), stops it for a while (pause) or goes on (resume)."
+        "Record what happened with a streak: the user did it (done), " +
+            "takes back what was recorded (undo), stops it for a while (pause) or goes on (resume). One time can't be skipped: offer pause instead."
     override val parameters = Schema.obj(
         "streak" to Schema.string("The streak's name"),
-        "action" to Schema.string("done | skip | undo | pause | resume"),
+        "action" to Schema.string("done | undo | pause | resume"),
         "day" to Schema.string("done/undo: today (default) | yesterday | yyyy-MM-dd. resume: the first date to ask for again"),
         "ahead_of" to Schema.string("Only after the user agreed to record it before its date: that date, as the first try named it"),
         required = listOf("streak", "action"),

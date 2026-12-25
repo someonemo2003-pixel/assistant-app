@@ -63,6 +63,8 @@ data class CycleItem(
     val graceEnd: Long,
     val graceEndText: String,
     val lastChance: Boolean,
+    /** Today is a day it must be done on: there is no grace after it. */
+    val mustToday: Boolean,
     /** The run is broken: doing it now starts a new one. */
     val restart: Boolean,
     /** "8:00 م"; null when it's off. */
@@ -107,6 +109,10 @@ data class CycleDraft(
     val every: String = "3",
     val weekdays: Set<DayOfWeek> = emptySet(),
     val fixed: Boolean = false,
+    /** Days it must also be done on. Kept while [canMust] is false, but not used. */
+    val must: Set<DayOfWeek> = emptySet(),
+    /** The reminder's own time on those days; null = the same as [remindAt]. */
+    val mustAt: Int? = null,
     /** The first date for a new streak, the next one for an old one. */
     val start: Long = 0,
     val remindOn: Boolean = true,
@@ -126,7 +132,10 @@ data class CycleDraft(
     val firstReminder: String? = null,
     /** "الميعاد كان … هيبقى …", when an edit moves it. */
     val moved: String? = null,
-)
+) {
+    /** Only dates counted from the last time can have [must] days. */
+    val canMust: Boolean get() = !fixed && unit != CycleUnit.WEEKDAYS
+}
 
 /** A question over the page. */
 sealed interface CycleDialog {
@@ -159,7 +168,6 @@ interface CyclesActions {
     fun done(id: Long)
     /** Takes back what was recorded today. */
     fun undo(id: Long)
-    fun skip(id: Long)
     fun pause(id: Long)
     fun askResume(id: Long)
     fun askDelete(id: Long)
@@ -199,7 +207,8 @@ object CyclesRules {
         return CycleItem(
             id = c.id, title = c.title, notes = c.notes, status = s.status, repeat = CycleMath.repeatText(s.rule), fixed = s.rule.stands,
             today = s.today, due = s.due, dueText = CycleMath.dayText(s.due, s.today), graceEnd = s.graceEnd, graceEndText = CycleMath.dayText(s.graceEnd, s.today),
-            lastChance = s.lastChance, restart = s.restart, remindAt = c.remindAt?.let(CycleMath::clock),
+            lastChance = s.lastChance, mustToday = s.mustToday, restart = s.restart,
+            remindAt = c.remindAt?.let { CycleMath.clock(CycleMath.minutesOn(s.rule, maxOf(s.due, s.today), it, c.mustAt)) },
             nextReminder = CycleReminders.next(info, now)?.let { CycleMath.momentText(it, now, zone) },
             count = s.count, countText = CycleMath.countText(s.count), best = s.best, total = s.total, target = c.target,
             lastDoneText = s.lastDone?.let { CycleMath.dayText(it, s.today) }, marks = s.marks.takeLast(MARKS),
@@ -236,6 +245,7 @@ object CyclesRules {
             unit = when { r.kind == CycleKind.WEEKDAYS -> CycleUnit.WEEKDAYS; r.kind == CycleKind.MONTHS -> CycleUnit.MONTH; weeks -> CycleUnit.WEEK; else -> CycleUnit.DAY },
             every = (if (weeks) r.every / 7 else r.every).toString(), weekdays = r.weekdays, fixed = r.fixed, start = info.state.due,
             remindOn = info.cycle.remindAt != null, remindAt = info.cycle.remindAt ?: (20 * 60), grace = r.grace, target = info.cycle.target?.toString().orEmpty(),
+            must = r.must, mustAt = info.cycle.mustAt,
         )
     }
 
@@ -249,32 +259,32 @@ object CyclesRules {
         val days = if (kind == CycleKind.WEEKDAYS) d.weekdays else emptySet()
         if (kind == CycleKind.WEEKDAYS && days.isEmpty()) return null
         val max = CycleMath.maxGrace(kind, every, days)
-        return CycleRule(kind, every, days, d.fixed && kind != CycleKind.WEEKDAYS, d.start, (d.grace ?: 1).coerceIn(0, max), from = today)
+        return CycleRule(kind, every, days, d.fixed && kind != CycleKind.WEEKDAYS, d.start, (d.grace ?: 1).coerceIn(0, max), from = today, must = if (d.canMust) d.must else emptySet())
             .let { it.copy(start = CycleMath.first(it)) }
     }
 
     /** Whether the two ask for the same dates from here on. */
     private fun same(a: CycleRule, due: Long, b: CycleRule) =
-        a.kind == b.kind && a.every == b.every && a.weekdays == b.weekdays && a.fixed == b.fixed && a.grace == b.grace && due == b.start
+        a.kind == b.kind && a.every == b.every && a.weekdays == b.weekdays && a.fixed == b.fixed && a.grace == b.grace && a.must == b.must && due == b.start
 
     /** Standing dates keep where they are counted from when they don't move, so the 31st stays the 31st. */
     private fun anchored(r: CycleRule, info: CycleInfo): CycleRule = info.state.rule.let { old ->
         if (r.stands && r.start == info.state.due && same(old.copy(grace = r.grace), info.state.due, r)) r.copy(start = old.start) else r
     }
 
-    private fun schedule(d: CycleDraft) = listOf(d.unit, d.every, d.weekdays, d.fixed, d.start, d.grace)
+    private fun schedule(d: CycleDraft) = listOf(d.unit, d.every, d.weekdays, d.fixed, d.start, d.grace, d.must)
 
     /**
      * The rule [d] asks for. [opened]: the draft as the editor opened. The streak may have been done from its
-     * notification since, so a date nobody touched is the one open now.
+     * notification since, so a date nobody touched is the one open now: by the count, as must days are put in after it.
      */
     private fun proposed(d: CycleDraft, opened: CycleDraft, info: CycleInfo): CycleRule? =
-        rule(if (d.start == opened.start) d.copy(start = info.state.due) else d, info.state.today)
+        rule(if (d.start == opened.start) d.copy(start = info.state.plain) else d, info.state.today)
 
     /** The rule to write for an edited streak; null when its schedule wasn't touched. */
     fun changedRule(d: CycleDraft, opened: CycleDraft, info: CycleInfo): CycleRule? =
         if (schedule(d) == schedule(opened)) null
-        else proposed(d, opened, info)?.takeUnless { same(info.state.rule, info.state.due, it) }?.let { anchored(it, info) }
+        else proposed(d, opened, info)?.takeUnless { same(info.state.rule, info.state.plain, it) }?.let { anchored(it, info) }
 
     /** [d] with its previews, as the page shows it. [info]: the streak being edited, [opened] as in [changedRule]. */
     fun fill(d: CycleDraft, info: CycleInfo?, now: Long, zone: ZoneId = ZoneId.systemDefault(), opened: CycleDraft? = null): CycleDraft {
@@ -289,7 +299,7 @@ object CyclesRules {
         return d.copy(
             startText = CycleMath.dayText(s.due, today), maxGrace = CycleMath.maxGrace(r.kind, r.every, r.weekdays), shownGrace = r.grace,
             preview = CycleMath.preview(s.rule, day = s.due).map { CycleMath.dayText(it, today) },
-            firstReminder = if (!d.remindOn) null else CycleMath.nextReminder(s, d.remindAt, now, zone)?.let { CycleMath.momentText(it, now, zone) },
+            firstReminder = if (!d.remindOn) null else CycleMath.nextReminder(s, d.remindAt, now, zone, d.mustAt)?.let { CycleMath.momentText(it, now, zone) },
             moved = before?.takeIf { it.due != s.due }?.let {
                 "الميعاد كان ${CycleMath.dayText(it.due, today)}، وهيبقى ${CycleMath.dayText(s.due, today)}" + if (s.count < it.count) ". السلسلة الحالية هتقف" else ""
             },
@@ -316,6 +326,6 @@ object CyclesRules {
             targetError = if (target.isNotEmpty() && goal == null) "اكتب رقم أكبر من صفر، أو سيبه فاضي" else null,
         )
         if (checked.titleError != null || checked.everyError != null || checked.targetError != null) return null to checked
-        return Cycle(d.id ?: 0, title, d.notes.trim(), d.remindAt.takeIf { d.remindOn }, goal) to checked
+        return Cycle(d.id ?: 0, title, d.notes.trim(), d.remindAt.takeIf { d.remindOn }, goal, mustAt = d.mustAt.takeIf { d.remindOn && d.canMust && d.must.isNotEmpty() }) to checked
     }
 }

@@ -32,6 +32,40 @@ class CycleStoreTest {
         assertEquals(1, store.all(day).size)
     }
 
+    @Test fun keepsTheDayItMustBeDoneOn() {
+        val r = CycleRule(CycleKind.DAYS, 3, start = day, grace = 1, must = setOf(DayOfWeek.FRIDAY)) // day is a Friday
+        val id = store.add(Cycle(0, "الاستحمام", remindAt = 1200, mustAt = 540), r, day, tick())
+        assertEquals(setOf(DayOfWeek.FRIDAY), store.get(id, day)!!.state.rule.must); assertEquals(540, store.get(id, day)!!.cycle.mustAt)
+        done(id, day); done(id, day + 3); done(id, day + 4)
+        assertEquals(CycleOutcome.SAVED, done(id, day + 6)) // Thursday, while Friday is the open date
+        val c = store.get(id, day + 6)!!
+        assertEquals(day + 7, c.state.due); assertEquals(day + 6, c.events.last().due); assertEquals(4, c.state.count)
+        assertEquals(CycleOutcome.STALE, done(id, day + 6)) // a second press
+        assertEquals(CycleOutcome.SAVED, done(id, day + 7)); assertEquals(5, store.get(id, day + 7)!!.state.count)
+    }
+
+    /** Streaks saved by the version before keep everything, a skipped time included. */
+    @Test fun olderStreaksComeThroughTheUpgrade() {
+        val s = CycleStore(FakeContext(File(System.getProperty("java.io.tmpdir"), "cycles-old")))
+        val db = s.writableDatabase
+        for (t in listOf("cycles", "cycle_rules", "cycle_events")) db.execSQL("DROP TABLE $t")
+        db.execSQL("CREATE TABLE cycles (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', remind_at INTEGER, " +
+            "target INTEGER, created INTEGER NOT NULL, shown_at INTEGER NOT NULL DEFAULT 0, snooze_at INTEGER, snooze_due INTEGER)")
+        db.execSQL("CREATE TABLE cycle_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER NOT NULL, from_day INTEGER NOT NULL, kind TEXT NOT NULL, " +
+            "every INTEGER NOT NULL, weekdays TEXT NOT NULL DEFAULT '', fixed INTEGER NOT NULL, start INTEGER NOT NULL, grace INTEGER NOT NULL, at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE cycle_events (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, due INTEGER, at INTEGER NOT NULL)")
+        db.execSQL("INSERT INTO cycles VALUES (7, 'الاستحمام', 'ملاحظة', 1200, 30, 1, 5, NULL, NULL)")
+        db.execSQL("INSERT INTO cycle_rules VALUES (3, 7, $day, 'days', 3, '', 0, $day, 1, 1)")
+        db.execSQL("INSERT INTO cycle_events VALUES (1, 7, $day, 'done', $day, 2), (2, 7, ${day + 3}, 'skip', ${day + 3}, 3), (3, 7, ${day + 6}, 'done', ${day + 6}, 4)")
+        s.onUpgrade(db, 1, 2)
+        val c = s.get(7, day + 6)!!
+        assertEquals("الاستحمام", c.cycle.title); assertEquals("ملاحظة", c.cycle.notes); assertEquals(1200, c.cycle.remindAt); assertEquals(30, c.cycle.target); assertNull(c.cycle.mustAt)
+        assertEquals(2, c.state.count); assertEquals(day + 9, c.state.due); assertEquals(3, c.events.size); assertTrue(c.state.rule.must.isEmpty())
+        // And the new rule can be put on it.
+        s.update(c.cycle.copy(mustAt = 540), c.state.rule.copy(must = setOf(DayOfWeek.FRIDAY), start = c.state.plain), day + 6, 9_000)
+        assertEquals(day + 7, s.get(7, day + 6)!!.state.due); assertEquals(2, s.get(7, day + 6)!!.state.count)
+    }
+
     @Test fun doneRecordsTheRealDayAndTheDateItWasFor() {
         val id = plants()
         assertEquals(CycleOutcome.SAVED, done(id, day))

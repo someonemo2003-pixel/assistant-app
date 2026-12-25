@@ -27,7 +27,6 @@ object Cycles {
 
     fun update(ctx: Context, c: Cycle, rule: CycleRule?) = change(ctx, c.id) { today, now -> update(c, rule, today, now) }
     fun done(ctx: Context, t: CycleToken, early: Boolean = true) = change(ctx, t.id) { today, now -> settle(t, CycleEventKind.DONE, today, now, early) }
-    fun skip(ctx: Context, t: CycleToken) = change(ctx, t.id) { today, now -> settle(t, CycleEventKind.SKIP, today, now) }
     fun pause(ctx: Context, id: Long) = change(ctx, id) { today, now -> pause(id, today, now) }
     fun resume(ctx: Context, id: Long, due: Long) = change(ctx, id) { today, now -> resume(id, due, today, now) }
     fun correct(ctx: Context, id: Long, edit: CycleEdit) = change(ctx, id) { today, now -> correct(id, edit, today, now) }
@@ -57,13 +56,13 @@ object CycleReminders {
 
     /** When [info] should next speak up after [now], a put-off reminder included. */
     fun next(info: CycleInfo, now: Long): Long? = listOfNotNull(
-        info.cycle.remindAt?.let { CycleMath.nextReminder(info.state, it, now) },
+        info.cycle.remindAt?.let { CycleMath.nextReminder(info.state, it, now, mustAt = info.cycle.mustAt) },
         info.cycle.snoozeAt?.takeIf { snoozed(info) && it > now },
     ).minOrNull()
 
     /** The reminder to show at [now], as the time it was meant for; null when there is none or it was shown. */
     fun waiting(info: CycleInfo, now: Long): Long? = listOfNotNull(
-        info.cycle.remindAt?.let { CycleMath.reminderDue(info.state, it, now) },
+        info.cycle.remindAt?.let { CycleMath.reminderDue(info.state, it, now, mustAt = info.cycle.mustAt) },
         info.cycle.snoozeAt?.takeIf { snoozed(info) && it <= now },
     ).filter { it > info.cycle.shownAt }.maxOrNull()
 
@@ -108,13 +107,7 @@ object CycleReminders {
     fun dismiss(ctx: Context, cycle: Long) { ctx.getSystemService(NotificationManager::class.java)?.cancel(id(cycle)) }
 
     private fun show(ctx: Context, info: CycleInfo) {
-        val s = info.state
-        val text = when {
-            s.lastChance && s.count > 0 -> "آخر فرصة النهارده عشان السلسلة تكمّل (${CycleMath.countText(s.count)})"
-            s.status == CycleStatus.GRACE -> "كان ميعادها ${CycleMath.dayText(s.due, s.today)}، ولسه في السماح"
-            s.count > 0 -> "ميعادها النهارده · ${CycleMath.countText(s.count)}"
-            else -> "ميعادها النهارده"
-        }
+        val text = CycleMath.reminderText(info.state)
         val open = Intent(ctx, MainActivity::class.java).setAction("com.myassistant.app.OPEN_CYCLE:${info.cycle.id}").putExtra("open_screen", "streaks:${info.cycle.id}")
         Notices.post(
             ctx, id(info.cycle.id),

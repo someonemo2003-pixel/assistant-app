@@ -23,6 +23,8 @@ data class Cycle(
     val shownAt: Long = 0,
     val snoozeAt: Long? = null,
     val snoozeDue: Long? = null,
+    /** The reminder's own time on the days of [CycleRule.must]; null = [remindAt] there too. */
+    val mustAt: Int? = null,
 )
 
 /** A streak with its whole history and where it stands. */
@@ -46,15 +48,16 @@ enum class CycleOutcome { SAVED, /** The date changed or was already settled. */
  * Streaks, kept on the phone. What happened is stored; counts and dates are worked out from it ([CycleMath]).
  * Every change checks and writes in one transaction. Blocking: use from IO.
  */
-class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 1) {
+class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 2) {
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE cycles (id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, notes TEXT NOT NULL DEFAULT '', remind_at INTEGER, " +
-                "target INTEGER, created INTEGER NOT NULL, shown_at INTEGER NOT NULL DEFAULT 0, snooze_at INTEGER, snooze_due INTEGER)",
+                "target INTEGER, created INTEGER NOT NULL, shown_at INTEGER NOT NULL DEFAULT 0, snooze_at INTEGER, snooze_due INTEGER, must_at INTEGER)",
         )
         db.execSQL(
             "CREATE TABLE cycle_rules (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER NOT NULL, from_day INTEGER NOT NULL, kind TEXT NOT NULL, " +
-                "every INTEGER NOT NULL, weekdays TEXT NOT NULL DEFAULT '', fixed INTEGER NOT NULL, start INTEGER NOT NULL, grace INTEGER NOT NULL, at INTEGER NOT NULL)",
+                "every INTEGER NOT NULL, weekdays TEXT NOT NULL DEFAULT '', fixed INTEGER NOT NULL, start INTEGER NOT NULL, grace INTEGER NOT NULL, at INTEGER NOT NULL, " +
+                "must TEXT NOT NULL DEFAULT '')",
         )
         db.execSQL(
             "CREATE TABLE cycle_events (id INTEGER PRIMARY KEY AUTOINCREMENT, cycle_id INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, " +
@@ -64,7 +67,13 @@ class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 1) {
         db.execSQL("CREATE INDEX cycle_events_of ON cycle_events(cycle_id)")
     }
 
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
+    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+        // 2: days a streak must also be done on. The ones already there have none, so nothing in them changes.
+        if (oldVersion < 2) {
+            db.execSQL("ALTER TABLE cycle_rules ADD COLUMN must TEXT NOT NULL DEFAULT ''")
+            db.execSQL("ALTER TABLE cycles ADD COLUMN must_at INTEGER")
+        }
+    }
 
     // ---------- reading ----------
 
@@ -75,16 +84,16 @@ class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 1) {
             .use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
 
     private fun load(id: Long?, today: Long): List<CycleInfo> {
-        val rules = rows("SELECT cycle_id, id, from_day, kind, every, weekdays, fixed, start, grace, at FROM cycle_rules", id, "cycle_id", " ORDER BY id") { c ->
+        val rules = rows("SELECT cycle_id, id, from_day, kind, every, weekdays, fixed, start, grace, at, must FROM cycle_rules", id, "cycle_id", " ORDER BY id") { c ->
             c.getLong(0) to CycleRule(
-                CycleKind.of(c.getString(3)), c.getInt(4), days(c.getString(5)), c.getInt(6) == 1, c.getLong(7), c.getInt(8), c.getLong(2), c.getLong(9), c.getLong(1),
+                CycleKind.of(c.getString(3)), c.getInt(4), days(c.getString(5)), c.getInt(6) == 1, c.getLong(7), c.getInt(8), c.getLong(2), c.getLong(9), c.getLong(1), days(c.getString(10)),
             )
         }.groupBy({ it.first }, { it.second })
         val events = rows("SELECT cycle_id, id, day, kind, due, at FROM cycle_events", id, "cycle_id", " ORDER BY day, at") { c ->
             CycleEventKind.of(c.getString(3))?.let { c.getLong(0) to CycleEvent(c.getLong(1), c.getLong(2), it, c.long(4), c.getLong(5)) }
         }.filterNotNull().groupBy({ it.first }, { it.second })
-        return rows("SELECT id, title, notes, remind_at, target, shown_at, snooze_at, snooze_due FROM cycles", id, "id", " ORDER BY id") { c ->
-            Cycle(c.getLong(0), c.getString(1), c.getString(2), c.long(3)?.toInt(), c.long(4)?.toInt(), c.getLong(5), c.long(6), c.long(7))
+        return rows("SELECT id, title, notes, remind_at, target, shown_at, snooze_at, snooze_due, must_at FROM cycles", id, "id", " ORDER BY id") { c ->
+            Cycle(c.getLong(0), c.getString(1), c.getString(2), c.long(3)?.toInt(), c.long(4)?.toInt(), c.getLong(5), c.long(6), c.long(7), c.long(8)?.toInt())
         }.mapNotNull { cycle ->
             val r = rules[cycle.id] ?: return@mapNotNull null
             val e = events[cycle.id].orEmpty()
@@ -107,14 +116,14 @@ class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 1) {
     }
 
     private fun values(c: Cycle) = ContentValues().apply {
-        put("title", c.title.trim()); put("notes", c.notes.trim()); put("remind_at", c.remindAt); put("target", c.target)
+        put("title", c.title.trim()); put("notes", c.notes.trim()); put("remind_at", c.remindAt); put("target", c.target); put("must_at", c.mustAt)
     }
 
     private fun SQLiteDatabase.addRule(id: Long, r: CycleRule, from: Long, now: Long) {
         insertOrThrow("cycle_rules", null, ContentValues().apply {
             put("cycle_id", id); put("from_day", from); put("kind", r.kind.key); put("every", r.every)
             put("weekdays", r.weekdays.sorted().joinToString(",") { it.value.toString() }); put("fixed", if (r.fixed) 1 else 0)
-            put("start", r.start); put("grace", r.grace); put("at", now)
+            put("start", r.start); put("grace", r.grace); put("at", now); put("must", r.must.sorted().joinToString(",") { it.value.toString() })
         })
     }
 
@@ -144,7 +153,7 @@ class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 1) {
     fun update(c: Cycle, rule: CycleRule?, today: Long, now: Long): CycleOutcome = write {
         val before = get(c.id, today) ?: return@write CycleOutcome.GONE
         val v = values(c)
-        if (rule != null || before.cycle.remindAt != c.remindAt) { v.put("shown_at", now); v.put("snooze_at", null as Long?); v.put("snooze_due", null as Long?) }
+        if (rule != null || before.cycle.remindAt != c.remindAt || before.cycle.mustAt != c.mustAt) { v.put("shown_at", now); v.put("snooze_at", null as Long?); v.put("snooze_due", null as Long?) }
         update("cycles", v, "id = ?", arrayOf(c.id.toString()))
         if (rule != null) addRule(c.id, rule, today, now)
         CycleOutcome.SAVED
@@ -158,6 +167,7 @@ class CycleStore(ctx: Context) : SQLiteOpenHelper(ctx, "cycles.db", null, 1) {
         val info = get(t.id, today) ?: return@write CycleOutcome.GONE
         if (info.token != t || info.state.paused || (!early && t.due > today) || (kind == CycleEventKind.DONE && !info.state.canDo)) return@write CycleOutcome.STALE
         addEvent(t.id, today, kind, t.due, now)
+        relink(t.id, today) // ahead of a must day it isn't for that one
         clearSnooze(t.id)
         CycleOutcome.SAVED
     }.also { if (it == CycleOutcome.SAVED) changed() }
@@ -252,7 +262,8 @@ object CycleEdits {
         fun entry(id: Long) = events.firstOrNull { it.id == id && (it.kind == CycleEventKind.DONE || it.kind == CycleEventKind.SKIP) }
         return when (edit) {
             is CycleEdit.Add -> if (free(edit.day)) events + CycleEvent(Long.MAX_VALUE, edit.day, CycleEventKind.DONE) else null
-            is CycleEdit.Move -> entry(edit.event)?.takeIf { free(edit.day, it.id) }?.let { e -> events.map { if (it.id == e.id) it.copy(day = edit.day) else it } }
+            // A skipped time from before can be taken out, not moved: that would skip another date.
+            is CycleEdit.Move -> entry(edit.event)?.takeIf { it.kind == CycleEventKind.DONE && free(edit.day, it.id) }?.let { e -> events.map { if (it.id == e.id) it.copy(day = edit.day) else it } }
             is CycleEdit.Remove -> entry(edit.event)?.let { e -> events.filter { it.id != e.id } }
         }
     }

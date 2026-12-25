@@ -36,6 +36,7 @@ object CyclesSamples {
         info(5, "جيم", CycleRule(CycleKind.WEEKDAYS, weekdays = setOf(DayOfWeek.SUNDAY, DayOfWeek.WEDNESDAY), start = TODAY - 10, grace = 1), 10 to DONE, 7 to DONE, 3 to DONE, 0 to DONE, target = 100),
         info(6, "أغير الملايات", days(14, 30), 30 to DONE, 16 to DONE, 10 to PAUSE, remindAt = null),
         info(7, "أفحص كاوتش العربية", days(5, 12), 12 to DONE, 7 to DONE),
+        info(8, "الاستحمام", days(3, 8).copy(must = setOf(DayOfWeek.FRIDAY)), 8 to DONE, 5 to DONE, 2 to DONE, 0 to DONE),
     )
     val items = CyclesRules.order(infos.map { CyclesRules.item(it, now, zone) })
     private val full = CyclesUiState(loading = false, items = items)
@@ -63,6 +64,8 @@ object CyclesSamples {
         "details paused" to full.copy(openId = 6),
         "new" to full.copy(editor = filled(new)),
         "new, weekdays" to full.copy(editor = filled(new.copy(title = "جيم", unit = CycleUnit.WEEKDAYS, weekdays = setOf(DayOfWeek.SUNDAY, DayOfWeek.WEDNESDAY)))),
+        "new, a day it must be done on" to full.copy(editor = filled(new.copy(title = "الاستحمام", must = setOf(DayOfWeek.FRIDAY), mustAt = 9 * 60))),
+        "details, a day it must be done on" to full.copy(openId = 8),
         "new, errors" to full.copy(editor = CyclesRules.check(filled(new.copy(every = "0", target = "x")), TODAY).second),
         "edit" to full.copy(openId = 1, editor = filled(CyclesRules.draft(infos[0]), infos[0])),
         "edit that moves the date" to full.copy(openId = 1, unsaved = true, editor = filled(CyclesRules.draft(infos[0]).copy(start = TODAY + 2), infos[0])),

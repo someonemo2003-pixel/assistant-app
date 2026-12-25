@@ -155,11 +155,6 @@ class CyclesModel(app: Application) : AndroidViewModel(app), CyclesActions {
         change(id) { ok(Cycles.correct(ctx, id, CycleEdit.Remove(record))); CyclesEvent.Saved(id, "اتراجعت عنها") }
     }
 
-    override fun skip(id: Long) {
-        val t = infos[id]?.token ?: return
-        change(id) { ok(Cycles.skip(ctx, t)); CyclesEvent.Saved(id, "عدّينا المرة دي") }
-    }
-
     override fun pause(id: Long) = change(id) { ok(Cycles.pause(ctx, id)); CyclesEvent.Saved(id, "وقفت مؤقتًا") }
 
     override fun askResume(id: Long) { infos[id]?.let { ask(resume(it, CycleMath.earliest(it.state))) } }
