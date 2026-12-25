@@ -9,6 +9,7 @@ import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -68,7 +69,8 @@ fun ModulePageScreen(vm: AppViewModel) {
     """.trimIndent() }
 
     androidx.compose.foundation.layout.Box(Modifier.fillMaxSize()) {
-        Column(Modifier.fillMaxSize()) {
+        // The keyboard shrinks the page instead of covering what is being typed.
+        Column(Modifier.fillMaxSize().imePadding()) {
             LunarTopBar(
                 title = { Text(title, maxLines = 1) },
                 navigationIcon = { LunarIconButton(onClick = { vm.screen = Screen.Chat }) { Icon(NovaIcons.Back, "رجوع") } },
@@ -79,6 +81,8 @@ fun ModulePageScreen(vm: AppViewModel) {
             }
             AndroidView(modifier = Modifier.fillMaxSize(), factory = { ctx ->
                 WebView(ctx).apply {
+                    // Without a fixed size, a page's vh units come out as zero.
+                    layoutParams = android.view.ViewGroup.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(android.graphics.Color.TRANSPARENT)
                     settings.javaScriptEnabled = true
                     settings.domStorageEnabled = false
