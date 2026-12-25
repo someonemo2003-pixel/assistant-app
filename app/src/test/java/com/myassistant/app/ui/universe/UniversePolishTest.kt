@@ -36,7 +36,8 @@ class UniversePolishTest {
     @Test fun everySphereFitsTheOrbitAndFallsBackToTheOriginalMoon() {
         assertEquals(CelestialBody.Moon, CelestialBody.fromId(null))
         assertEquals(CelestialBody.Moon, CelestialBody.fromId("unknown"))
-        assertEquals(5, CelestialBody.entries.size)
+        // The saved ids and their order: a new body only goes last.
+        assertEquals(listOf("moon", "ice", "copper", "giant", "ocean", "atlas"), CelestialBody.entries.map { it.id })
         for (body in CelestialBody.entries) {
             assertEquals(body, CelestialBody.fromId(body.id))
             assertEquals(1.95f, body.extent(), 0.0001f)

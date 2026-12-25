@@ -41,7 +41,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.myassistant.app.ui.lunar.ButtonKind
 import com.myassistant.app.ui.lunar.Lunar
+import com.myassistant.app.ui.lunar.LunarButton
 import com.myassistant.app.ui.lunar.LunarCard
 import com.myassistant.app.ui.lunar.LunarDivider
 import com.myassistant.app.ui.lunar.LunarSwitch
@@ -53,6 +55,7 @@ import kotlin.math.roundToInt
 @Composable
 fun UniverseSettingsPanel() {
     val s = UniverseSettings
+    val moon = s.body == CelestialBody.Moon || s.body == CelestialBody.Atlas
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionHeading("كوني", Modifier.padding(top = 10.dp))
         // Today's moon, in words (the look never relies on the picture alone).
@@ -80,6 +83,16 @@ fun UniverseSettingsPanel() {
             }
         }
         LiveSkyPreview(Modifier.fillMaxWidth().height(116.dp).clip(Lunar.shapes.card))
+        if (s.body == CelestialBody.Atlas) {
+            if (AtlasStatus.failed) Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("أطلس الكامل مش متاح دلوقتي، فظاهر الشكل الخفيف.", Modifier.weight(1f), style = Lunar.type.bodySmall, color = Lunar.colors.text)
+                LunarButton({ AtlasStatus.attempt++ }, kind = ButtonKind.Ghost) { Text("جرّب تاني") }
+            }
+            Text(
+                "أطلس: تضاريس القمر الحقيقية من بيانات ناسا (LRO/LOLA) وصور LROC بجامعة ولاية أريزونا، من CGI Moon Kit. الألوان والإضاءة من Nova.",
+                style = Lunar.type.bodySmall, color = Lunar.colors.textMuted, modifier = Modifier.padding(horizontal = 4.dp),
+            )
+        }
         LunarCard {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 SliderRow("كثافة النجوم", s.starDensity, 0.4f, 1.6f) { s.changeStarDensity(it) }
@@ -87,12 +100,12 @@ fun UniverseSettingsPanel() {
                 SliderRow("قوة الحركة", s.motion, 0f, 1f) { s.changeMotion(it) }
                 SliderRow("سرعة المركبة", s.spacecraftSpeed, 0.25f, 3f) { s.changeSpacecraftSpeed(it) }
                 SliderRow("الزجاج: شفاف ← مطفي", s.glassOpacity, 0.5f, 1f) { s.changeGlassOpacity(it) }
-                SliderRow(if (s.body == CelestialBody.Moon) "حجم القمر" else "حجم الجرم", s.moonSize, 0.7f, 1.4f) { s.changeMoonSize(it) }
+                SliderRow(if (moon) "حجم القمر" else "حجم الجرم", s.moonSize, 0.7f, 1.4f) { s.changeMoonSize(it) }
             }
         }
         LunarCard {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                SwitchRow(if (s.body == CelestialBody.Moon) "ثبّت القمر" else "ثبّت الجرم", "يفضل مكان ما حطيته (اسحبه بعد ضغطة طويلة)", s.pinMoon) { s.changePinMoon(it) }
+                SwitchRow(if (moon) "ثبّت القمر" else "ثبّت الجرم", "يفضل مكان ما حطيته (اسحبه بعد ضغطة طويلة)", s.pinMoon) { s.changePinMoon(it) }
                 LunarDivider()
                 SwitchRow("حركة المركبة", "الصاروخ بيلف في مداره وبيطلع جولات صغيرة", s.spacecraft) { s.changeSpacecraft(it) }
                 LunarDivider()

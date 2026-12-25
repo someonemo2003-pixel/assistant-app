@@ -48,9 +48,12 @@ import com.myassistant.app.ui.AppViewModel
 import com.myassistant.app.ui.Screen
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.sin
@@ -65,6 +68,7 @@ fun UniverseSky(vm: AppViewModel, haze: HazeState) {
     val ctx = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val r = remember { SkyRenderer() }
+    val atlas = remember { AtlasRenderer(ctx) { UniverseScene.frame.longValue++ } }
 
     // The controller: what Nova is doing → the scene's targets. Collected here, so nothing recomposes for it.
     LaunchedEffect(vm) {
@@ -126,6 +130,22 @@ fun UniverseSky(vm: AppViewModel, haze: HazeState) {
         }
     }
 
+    // Atlas holds its GPU maps only while it is chosen and Nova is on screen.
+    LaunchedEffect(lifecycle) {
+        try {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                snapshotFlow { (UniverseSettings.body == CelestialBody.Atlas) to AtlasStatus.attempt }.collectLatest { (on, _) ->
+                    AtlasStatus.failed = false
+                    if (!on) { atlas.stop(); return@collectLatest }
+                    loadAtlasMap(ctx)
+                    atlas.start()
+                    UniverseScene.frame.longValue++
+                    try { awaitCancellation() } finally { atlas.stop(keepPicture = true) }
+                }
+            }
+        } finally { atlas.stop() }
+    }
+
     GyroParallax()
 
     val insets = WindowInsets.safeDrawing
@@ -151,7 +171,7 @@ fun UniverseSky(vm: AppViewModel, haze: HazeState) {
         Box(Modifier.fillMaxSize().hazeSource(haze).drawBehind { r.drawBackdrop(this) })
         Box(Modifier.fillMaxSize().graphicsLayer { }.drawBehind {
             UniverseScene.frame.longValue
-            r.draw(this)
+            r.draw(this, atlas = atlas)
         })
     }
 }
@@ -282,6 +302,13 @@ private fun GyroParallax() {
     }
 }
 
+/** Atlas' small map, once per process. Small places never open its big maps or a GPU context. */
+private suspend fun loadAtlasMap(ctx: Context) {
+    if (UniverseShaders.atlas != null) return
+    withContext(Dispatchers.IO) { UniverseShaders.loadAtlas(ctx.assets) }
+    UniverseScene.frame.longValue++
+}
+
 /** The settings cards cover most of the sky. Reuse its clock and renderer next to the sliders. */
 @Composable
 internal fun LiveSkyPreview(
@@ -290,6 +317,10 @@ internal fun LiveSkyPreview(
     miniature: Boolean = false,
 ) {
     val renderer = remember { SkyRenderer() }
+    if (body == CelestialBody.Atlas) {
+        val ctx = LocalContext.current
+        LaunchedEffect(Unit) { loadAtlasMap(ctx) }
+    }
     Box(modifier.graphicsLayer { }.drawBehind {
         if (!miniature) renderer.drawBackdrop(this)
         UniverseScene.frame.longValue
@@ -328,6 +359,7 @@ private class SkyRenderer {
         preview: Boolean = false,
         body: CelestialBody = UniverseSettings.body,
         miniature: Boolean = false,
+        atlas: AtlasRenderer? = null,
     ) = scope.drawIntoCanvas { c ->
         val s = UniverseScene
         val nc = c.nativeCanvas
@@ -379,8 +411,14 @@ private class SkyRenderer {
         if (behind) drawRocket(nc, s, cx, cy, R, groupAlpha, bright, preview)
 
         // The sphere.
-        val moon = UniverseShaders.sphere(body)
-        if (moon == null) {
+        val real = atlas != null && body == CelestialBody.Atlas && atlas.running && !atlas.failed && run {
+            atlas.submit(s.rotation, s.sun, cx, cy, R, bright, UniverseSettings.still)
+            atlas.draw(nc, cx, cy, R, groupAlpha)
+        }
+        val moon = if (real) null else UniverseShaders.sphere(body)
+        if (real) {
+            // Already on the canvas.
+        } else if (moon == null) {
             fallback.draw(nc, cx, cy, R, s.sun, groupAlpha, bright)
         } else {
             moon.setFloatUniform("center", cx, cy)
