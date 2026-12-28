@@ -1,7 +1,7 @@
 {
   "id": "watch",
   "name": "اتفرج على إيه",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "refresh": "refill",
   "page": "page.html",
   "api": 1,
@@ -29,6 +29,14 @@
     }
   ],
   "settings": [
+    {
+      "key": "mine",
+      "type": "toggle",
+      "label": "اقترح من قنواتي بس",
+      "help": "أول ما تحفظ قناة، الاقتراحات كلها تبقى من القنوات والقوايم اللي حافظها. اقفله لو عايز نوفا يدوّر في يوتيوب كله.",
+      "default": true,
+      "section": "what"
+    },
     {
       "key": "interests",
       "type": "list",
@@ -99,7 +107,7 @@
     {
       "name": "watch_suggestions",
       "title": "اقترح أتفرج على إيه",
-      "description": "Pick 3 good YouTube videos for the user from their interests, topics and saved playlists (no Shorts, no blocked channels, nothing they watched), fitting the time they have. Returns title, channel, length, link and a one-line reason for each.",
+      "description": "Pick 3 good YouTube videos for the user from the channels and playlists they saved, or their interests and topics if they saved no channel (no Shorts, no blocked channels, nothing they watched), fitting the time they have. Returns title, channel, length, link and a one-line reason for each.",
       "params": {
         "minutes": "How long they have (optional)",
         "topic": "A topic they want now (optional; else from their interests)"
