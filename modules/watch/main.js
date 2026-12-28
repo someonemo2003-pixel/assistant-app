@@ -70,6 +70,7 @@ function interestsSetting() {
 }
 
 var EMPTY = 'لسه بجهّزلك اختيارات، اسألني تاني كمان شوية.';
+var NO_MORE = 'خلصت الجديد في القنوات اللي حافظها. ضيف قناة كمان، أو اسألني تاني بعدين.';
 var DAY = 86400000, STALE = 8 * 3600000, RETRY = 45 * 60000;
 var POOL = 60, LOW = 12;
 function stored(k, fallback) { return safe(function () { return nova.storage.get(k); }, fallback); }
@@ -283,6 +284,12 @@ function readVideo(id) {
   return r.status === 400 || r.status === 401 || r.status === 403 || r.status === 404 ? { state: 'gone' } : null;
 }
 
+/** A channel's newest videos (up to 100), without its Shorts when YouTube has that list. */
+function newestOf(id) {
+  var j = yt('browse', { browseId: 'VLUULF' + id.slice(2) }, LIST_FIELDS), out = [], token = j ? listPage(j, out) : '';
+  return out.length ? { count: out.length, more: !!token, videos: out.slice(0, 100) } : readPlaylist('UU' + id.slice(2), 100);
+}
+
 function readChannel(ref) {
   var id = ref;
   if (!/^UC[\w-]{22}$/.test(ref)) {
@@ -294,7 +301,7 @@ function readChannel(ref) {
   var j = yt('browse', { browseId: id }, 'metadata/channelMetadataRenderer(title,description,vanityChannelUrl)');
   var md = j && j.metadata && j.metadata.channelMetadataRenderer;
   if (!md || !md.title) return null;
-  var up = readPlaylist('UU' + id.slice(2), 60), videos = up && up.videos || [], name = clean(md.title, 80);
+  var up = newestOf(id), videos = up && up.videos || [], name = clean(md.title, 80);
   videos.forEach(function (v) { v.channel = name; });
   // "at: 0" = the channel is known but its videos didn't load: read it again in an hour.
   var handle = /\/@([^\/?]+)/.exec(md.vanityChannelUrl || '');
@@ -482,7 +489,7 @@ function catchUp(started) {
   var due = function (id) {
     var x = metas[id];
     if (!x || x.state === 'waiting') return !x || (x.next || 0) <= now ? 2 : 0;
-    return x.state === 'ready' && /^[pc]:/.test(id) && now - (x.at || 0) > DAY && (x.next || 0) <= now ? 1 : 0;
+    return x.state === 'ready' && /^[pc]:/.test(id) && now - (x.at || 0) > (id.charAt(0) === 'c' ? DAY / 4 : DAY) && (x.next || 0) <= now ? 1 : 0;
   };
   ids.filter(due).sort(function (a, b) { return due(b) - due(a) || ((metas[a] || {}).at || 0) - ((metas[b] || {}).at || 0); }).forEach(function (id) {
     if (reads >= 6 || late()) return;
@@ -592,6 +599,24 @@ function searches(id, l, metas) {
   return out;
 }
 
+/** The user's own channels, under [topic] if given: suggestions come only from them once there is one. [] = general suggestions. */
+function myChannels(topic, l, metas) {
+  if (setting('mine', true) === false) return [];
+  return Object.keys(l.items).filter(function (id) {
+    var m = metas[id];
+    return id.charAt(0) === 'c' && m && m.state === 'ready' && m.count && (!topic || topicsOf(id, l, m).indexOf(topic) >= 0);
+  }).sort(function (a, b) { return (l.favs.indexOf(b) >= 0) - (l.favs.indexOf(a) >= 0) || l.items[b].at - l.items[a].at; });
+}
+/** Their videos: the newest of each channel, then the second of each, and so on. */
+function videosFrom(ids, l, metas) {
+  var all = ids.map(function (id) {
+    var m = metas[id], pod = kindOf(id, l, m) === 'podcast' || undefined;
+    return videosOf(id).map(function (v) { return { id: v.id, title: v.title, channel: v.channel || m.title, channelId: m.channelId || '', handle: m.handle || '', length: v.length, pod: pod, from: id, why: 'من القنوات اللي حافظها' }; });
+  }), out = [];
+  for (var i = 0; all.some(function (a) { return i < a.length; }); i++) all.forEach(function (a) { if (a[i]) out.push(a[i]); });
+  return out;
+}
+
 function savePool(id, st, items) {
   var shown = shownMap(), now = nova.now(), list = items.filter(allowed({ stock: true }));
   var rested = list.filter(function (v) { return !resting(shown[v.id], now); });
@@ -642,7 +667,15 @@ function refill(scheduled) {
   var started = nova.now(), l = peek(), len = lengthSetting(), feed = stored('subfeed', []) || [];
   safe(function () { catchUp(started); }, null);
   var metas = metaMap(), want = stored('wanted', null) || {}, refused = JSON.stringify([dislikes(), setting('avoid', '')]);
+  var mine = myChannels('', l, metas).length > 0;
   var jobs = ['mix'].concat(l.topics.map(function (t) { return t.id; })).map(function (id) {
+    if (mine) { // nothing to search for: their videos are already here, and only the AI's order is made again when something is new
+      var ids = myChannels(id === 'mix' ? '' : id, l, metas), s = pool(id);
+      var k = 'mine' + JSON.stringify(ids.map(function (x) { return x + metas[x].thumb; })) + refused, fresh = s.key !== k || nova.now() - (s.at || 0) > STALE;
+      if (ids.length && fresh) { s.at = nova.now(); s.key = k; s.ranked = false; savePool(id, s, videosFrom(ids, l, metas)); }
+      if (want.id === id) nova.storage.set('wanted', null);
+      return { id: id, st: s, need: false, first: want.id === id ? 2 : id === 'mix' ? 1 : 0, rank: ids.length > 0 && !s.ranked };
+    }
     var st = pool(id), q = searches(id, l, metas), key = JSON.stringify(q) + refused, now = nova.now();
     var changed = st.key !== key, low = st.left === undefined || st.left < LOW || !st.picks.filter(allowed({ max: len, podcasts: len !== 10 })).slice(2).length;
     // A stock that stays low, or a search with no answer, isn't tried again at every tick (sooner if the user is waiting for it).
@@ -691,11 +724,11 @@ function refill(scheduled) {
 
 // ---------- choosing ----------
 
-/** The next video of each saved playlist or channel (favourites first), under [topic] if given. */
-function nextSaved(topic, l, metas, ok, max) {
+/** The next video of each saved playlist or channel (favourites first), under [topic] if given. [lists] = playlists only. */
+function nextSaved(topic, l, metas, ok, max, lists) {
   var out = [], looked = 0;
   Object.keys(l.items).filter(function (id) {
-    return /^[pc]:/.test(id) && metas[id] && metas[id].state === 'ready' && (!topic || topicsOf(id, l, metas[id]).indexOf(topic) >= 0);
+    return (lists ? /^p:/ : /^[pc]:/).test(id) && metas[id] && metas[id].state === 'ready' && (!topic || topicsOf(id, l, metas[id]).indexOf(topic) >= 0);
   }).sort(function (a, b) { return (l.favs.indexOf(b) >= 0) - (l.favs.indexOf(a) >= 0) || l.items[b].at - l.items[a].at; }).forEach(function (id) {
     if (out.length >= max || looked >= 12) return;
     looked++;
@@ -714,6 +747,7 @@ function choose(topic, n, o) {
   var l = peek(), metas = metaMap(), ok = allowed(o);
   // The user picked these playlists themselves, so their videos aren't held to the length limit unless a time was asked for.
   var okSaved = o.strict ? ok : allowed({ max: 0, night: false });
+  if (myChannels('', l, metas).length) return chooseMine(topic, n, o, l, metas, okSaved);
   var saved = nextSaved(topic, l, metas, okSaved, Math.max(1, Math.floor(n / 3)));
   var take = Object.create(null);
   saved.forEach(function (v) { take[v.id] = true; });
@@ -747,6 +781,27 @@ function choose(topic, n, o) {
   return full();
 }
 
+/** Only from the channels (and playlists) the user saved: in the AI's order when there is one, else the newest of each. */
+function chooseMine(topic, n, o, l, metas, ok) {
+  var known = Object.create(null), all = videosFrom(myChannels(topic, l, metas), l, metas);
+  all.forEach(function (v) { known[v.id] = v; });
+  var best = pool(topic || 'mix').picks.filter(function (p) { return known[p.id]; }).map(function (p) { var v = known[p.id]; if (p.why) v.why = p.why; return v; });
+  var saved = nextSaved(topic, l, metas, ok, Math.max(1, Math.floor(n / 3)), true);
+  // The usual length and light nights come first, but don't hide a channel they chose.
+  var usual = function (v) { return (!o.max || seconds(v.length) <= o.max * 60 || (o.podcasts && isPodcast(v))) && !(o.night && LESSON.test(v.title)); };
+  var list = best.concat(all).filter(ok), out = [], spare = [], per = {}, cap = Math.max(1, Math.ceil(n / 3));
+  list = list.filter(usual).concat(list.filter(function (v) { return !usual(v); }));
+  var add = function (v) {
+    if (!v || out.length >= n) return;
+    var c = norm(v.channel);
+    if ((per[c] || 0) >= cap) { spare.push(v); return; }
+    per[c] = (per[c] || 0) + 1;
+    out.push(v);
+  };
+  for (var i = 0; out.length < n && (i * 2 < list.length || i < saved.length); i++) { add(list[i * 2]); add(list[i * 2 + 1]); add(saved[i]); }
+  return out.concat(spare).slice(0, n);
+}
+
 function take(list) {
   markShown(list.map(function (p) { return p.id; }));
   nova.storage.set('last', { at: nova.now(), picks: list });
@@ -775,16 +830,24 @@ function suggest(a) {
       o.night = false; // they said what they want
       var t = findTopic(peek(), topic);
       list = t ? choose(t.id, 3, o) : [];
+      var l = peek(), mine = myChannels('', l, metaMap()).length > 0, words = plain(topic).split(' ').filter(function (w) { return w.length > 2; });
+      if (!t && mine && words.length) { // not one of their topics: videos of their channels that say it
+        var okMine = allowed(strict ? o : { max: 0 });
+        list = videosFrom(myChannels('', l, metaMap()), l, metaMap()).filter(function (v) {
+          var x = ' ' + plain(v.title + ' ' + v.channel); return words.every(function (w) { return x.indexOf(w.replace(/^ال/, '')) >= 0; }) && okMine(v);
+        }).slice(0, 3);
+      }
       if (t && list.length < 3) nova.storage.set('wanted', { id: t.id });
-      if (list.length < 3) { // a topic with nothing ready: look now instead of "ask me later"
+      if (list.length < (mine ? 1 : 3)) { // with channels of their own, others only when theirs have nothing about it
+        // a topic with nothing ready: look now instead of "ask me later"
         var ok = allowed(o), known = {};
         list.forEach(function (v) { known[v.id] = true; });
         search(topic, len && len <= 20 ? 20 : 0).filter(ok).forEach(function (v) {
-          if (list.length < 3 && !known[v.id]) { v.topic = topic; v.why = 'عن ' + topic; list.push(v); }
+          if (list.length < 3 && !known[v.id]) { v.topic = topic; v.why = (mine ? 'من برّه قنواتك، عن ' : 'عن ') + topic; list.push(v); }
         });
       }
     }
-    if (!list.length) return EMPTY;
+    if (!list.length) return myChannels('', peek(), metaMap()).length ? NO_MORE : EMPTY;
     take(list);
     return 'اختارتلك دول 🎬 دوس ▶ على اللي يعجبك:\n' + cards(list);
   } catch (e) { return EMPTY; }
@@ -829,7 +892,7 @@ function page_data() {
     return {
       ok: true, topics: l.topics.map(function (t) { return { id: t.id, name: t.name, count: count[t.id] || 0 }; }),
       lists: l.lists.map(function (x) { return { id: x.id, name: x.name, count: x.items.length, thumb: x.items.map(function (i) { return (metas[i] || {}).thumb; }).filter(Boolean)[0] || '' }; }),
-      favs: l.favs.length, saved: Object.keys(l.items).length, waiting: waiting, minutes: pageMinutes(), kinds: KINDS, undo: canUndo(l)
+      favs: l.favs.length, saved: Object.keys(l.items).length, mine: myChannels('', l, metas).length, waiting: waiting, minutes: pageMinutes(), kinds: KINDS, undo: canUndo(l)
     };
   });
 }
@@ -874,9 +937,10 @@ function page_suggest(a) {
     if (a.fresh && Array.isArray(a.shown)) markShown(a.shown.slice(0, 50).map(function (x) { return String(x).replace(/^v:/, ''); }).filter(function (x) { return /^[\w-]{1,20}$/.test(x); }));
     var len = pageMinutes();
     var list = choose(topic, Math.max(1, Math.min(30, parseInt(a.n, 10) || 12)), { max: len, podcasts: len !== 10, night: !topic && isNight(), strict: typeof stored('page_minutes', null) === 'number' }); // a length picked here counts for saved playlists too
-    if (topic && list.length < 6) nova.storage.set('wanted', { id: topic });
+    var mine = myChannels('', l, metaMap()).length > 0;
+    if (topic && list.length < 6 && !mine) nova.storage.set('wanted', { id: topic });
     if (list.length < 6 || a.fresh) requestRefresh();
-    return { ok: true, topic: topic, preparing: list.length < 3, items: list.map(function (v) {
+    return { ok: true, topic: topic, mine: mine, preparing: !mine && list.length < 3, items: list.map(function (v) {
       return { id: 'v:' + v.id, title: v.title, channel: v.channel, length: v.length, why: v.why, thumb: v.id, from: v.from || '', fav: l.favs.indexOf('v:' + v.id) >= 0 };
     }) };
   });
@@ -1127,7 +1191,7 @@ function sync() {
   r.videos.forEach(function (v) {
     var i = -1;
     for (var k = hist.length - 1; k >= 0 && k >= hist.length - 200; k--) if (hist[k].id === v.id && Math.abs(hist[k].at - v.at) < 6 * 3600000) { i = k; break; }
-    var rec = { id: v.id, title: v.title, channel: v.channel, handle: v.handle, duration: v.duration, watched: v.watched, at: v.at };
+    var rec = { id: v.id, title: v.title, channel: v.channel, handle: v.handle, duration: v.duration, watched: v.watched, at: v.at, own: v.own };
     if (i >= 0) hist[i] = rec; else hist.push(rec);
   });
   nova.storage.set('history', hist.slice(-1500));
@@ -1160,7 +1224,7 @@ function ratio(v) { return v.duration ? Math.min(1, v.watched / v.duration) : 0;
 function channelStats(days) {
   var from = nova.now() - (days || 30) * 86400000, by = {};
   (safe(function () { return nova.storage.get('history'); }, []) || []).forEach(function (v) {
-    if (v.at < from || !v.channel) return;
+    if (v.at < from || !v.channel || !v.own) return; // before Edge 2.13 the channel could be another video's
     var c = by[v.channel] || (by[v.channel] = { channel: v.channel, n: 0, mins: 0, done: 0, left: 0 });
     c.n++; c.mins += v.watched / 60;
     if (ratio(v) >= 0.7) c.done++; else if (v.watched < 90) c.left++;

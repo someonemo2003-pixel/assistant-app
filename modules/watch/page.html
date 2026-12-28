@@ -237,8 +237,9 @@
     var tools = h('div', { cls: 'row', style: 'margin-top:10px;flex-wrap:wrap' }, h('button', { cls: 'chip', type: 'button', on: pickLength }, icon('clock'), len), h('span', { cls: 'grow' }), h('button', { cls: 'chip', type: 'button', on: function () { more(); } }, icon('fresh'), 'غيرهم'));
     var put = function (r) {
       if (r.error) return show(bar, tools, failed(r));
+      if (!r.items.length && r.mine) return show(bar, tools, empty(topic ? 'مفيش جديد من قنواتك تحت «' + topicName(topic) + '». ضيف قناة، أو من «المحفوظ» اختار موضوع قناة عندك.' : 'خلصت الجديد في قنواتك. الصق لينك قناة كمان فوق.'));
       if (!r.items.length) return show(bar, tools, empty(topic ? 'بدوّر على فيديوهات «' + topicName(topic) + '». دقيقة وتظهر هنا.' : 'بجهّز اختياراتك. دقيقة وتظهر هنا.'));
-      show(bar, tools, hero(r.items[0]), r.items.slice(1).map(function (v) { return row(v, pickMenu); }));
+      show(bar, tools, r.mine ? h('p', { cls: 'muted', style: 'margin:10px 4px 0' }, 'من القنوات اللي حافظها بس (' + data.mine + ')') : null, hero(r.items[0]), r.items.slice(1).map(function (v) { return row(v, pickMenu); }));
     };
     if (picks[topic]) return put(picks[topic]);
     load({}, put);
@@ -257,7 +258,7 @@
     var t = topic, was = picks[t], ids = was ? was.items.map(function (v) { return v.id; }) : [];
     ask('page_suggest', { topic: t, fresh: true, shown: ids }).then(function (r) {
       if (r.error) return toast(r.error);
-      if (!r.items.length) return toast('مفيش غيرهم دلوقتي. بدوّر على جديد.');
+      if (!r.items.length) return toast(r.mine ? 'خلصت الجديد في قنواتك.' : 'مفيش غيرهم دلوقتي. بدوّر على جديد.');
       picks[t] = r;
       if (t === topic && here().at === 'home') { here().y = 0; draw(); }
     });

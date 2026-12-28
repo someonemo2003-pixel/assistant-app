@@ -34,9 +34,12 @@ async function setupYouTube() {
   if (!tab || !/^https?:\/\/([^/]*\.)?youtube\.com\//.test(tab.url || '')) return;
   $('yt').hidden = false;
   $('blockChannel').onclick = async () => {
-    let ch = null;
-    try { ch = await chrome.tabs.sendMessage(tab.id, { type: 'channel' }); } catch (e) { /* page not ready */ }
-    if (!ch || !(ch.handle || ch.id || ch.name)) { $('chMsg').textContent = 'افتح فيديو أو صفحة القناة الأول.'; return; }
+    // The page as it is now: the user may have moved to another video since the popup opened.
+    const now = await chrome.tabs.get(tab.id).catch(() => tab);
+    $('chMsg').textContent = 'بشوف دي قناة مين…';
+    const ch = await ask({ type: 'owner', url: now.url || tab.url });
+    if (!ch || !(ch.handle || ch.id)) { $('chMsg').textContent = 'مش عارف قناة مين دي. افتح فيديو أو صفحة القناة وجرّب تاني.'; return; }
+    $('chMsg').textContent = '';
     const label = ch.name || ('@' + ch.handle) || ch.id;
     if (!confirm('تحظر «' + label + '»؟ الحظر ده مالوش إلغاء من هنا.')) return;
     const r = await chrome.runtime.sendMessage({ type: 'addChannel', channel: ch });
@@ -79,14 +82,26 @@ let page = null;
 const ask = m => chrome.runtime.sendMessage(m).catch(() => null);
 
 async function setupWatch() {
-  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
-  if (tab && /^https?:/.test(tab.url || '')) page = { link: tab.url, title: (tab.title || tab.url).replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '') };
-  if (page) { paintPage(page); await paintKinds(tab); }
-  else otherLink();
-  const saved = (await chrome.storage.local.get(['watchState', 'watchQueue']));
+  const saved = await chrome.storage.local.get(['watchState', 'watchQueue']);
   paintLists(saved.watchState); paintPicks(saved.watchState); paintSent(saved.watchQueue || []);
   showWatch();
+  const [tab] = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
+  if (!tab || !/^https?:/.test(tab.url || '')) return otherLink();
+  usePage(tab);
+  // YouTube gives a page its name a moment after its address.
+  chrome.tabs.onUpdated.addListener((id, info, t) => { if (id !== tab.id || !page || !(info.url || info.title)) return; if (/^https?:/.test(t.url || '')) usePage(t); else otherLink(); });
 }
+function usePage(tab) {
+  const title = (tab.title || '').replace(/^\(\d+\)\s*/, '').replace(/ - YouTube$/, '');
+  page = { link: tab.url, title: title && title !== 'YouTube' ? title : tab.url.replace(/^https?:\/\/(www\.|m\.)?/, '') };
+  paintPage(page);
+  paintKinds(tab);
+}
+// A sent link is followed here while Nova reads it.
+chrome.storage.onChanged.addListener(c => {
+  if (c.watchQueue) paintSent(c.watchQueue.newValue || []);
+  if (c.watchState) { paintLists(c.watchState.newValue); paintPicks(c.watchState.newValue); }
+});
 function paintPage(p) { $('tabTitle').textContent = p.title; $('tabHost').textContent = p.host || new URL(p.link).hostname.replace(/^www\./, ''); }
 /** What this YouTube page has to save: the video, its channel, the playlist it's playing in. Each one is a plain link to Nova. */
 function pageKinds(url, title, ch) {
@@ -101,16 +116,24 @@ function pageKinds(url, title, ch) {
   else if (channelPage) out.push({ name: 'القناة', link: url, title });
   return out;
 }
+let kindsOf = '', chosen = '';
+/** The page's choices at once, then its channel when YouTube says whose video it is. */
 async function paintKinds(tab) {
-  if (!/^https?:\/\/([^/]*\.)?youtube\.com\//.test(tab.url)) return;
-  const ch = await chrome.tabs.sendMessage(tab.id, { type: 'channel' }).catch(() => null);
-  if (!page) return; // another link was chosen meanwhile
-  const kinds = pageKinds(tab.url, page.title, ch);
-  if (!kinds.length) return;
-  const use = k => { page = { link: k.link, title: k.title, host: 'youtube.com' }; paintPage(page); $('send').textContent = saveLabel = 'احفظ ' + k.name + ' في نوفا'; };
-  const first = kinds.find(k => k.name === 'القايمة') || kinds[0]; // a link inside a playlist has always meant the playlist
+  if (tab.url !== kindsOf) { kindsOf = tab.url; chosen = ''; }
+  if (!/^https?:\/\/([^/]*\.)?youtube\.com\//.test(tab.url)) { $('kinds').hidden = true; $('send').textContent = saveLabel = 'احفظ في نوفا'; return; }
+  const title = page.title;
+  paintChoices(tab.url, title, null);
+  if (new URL(tab.url).pathname !== '/watch') return;
+  const ch = await ask({ type: 'owner', url: tab.url });
+  if (ch && page && kindsOf === tab.url) paintChoices(tab.url, title, ch); // else another link was chosen meanwhile
+}
+function paintChoices(url, title, ch) {
+  const kinds = pageKinds(url, title, ch);
+  if (!kinds.length) { $('kinds').hidden = true; $('send').textContent = saveLabel = 'احفظ في نوفا'; return; }
+  const use = k => { page = { link: k.link, title: k.title, host: 'youtube.com' }; paintPage(page); saveLabel = 'احفظ ' + k.name + ' في نوفا'; if (!$('send').disabled) $('send').textContent = saveLabel; };
+  const first = kinds.find(k => k.name === chosen) || kinds.find(k => k.name === 'القايمة') || kinds[0]; // a link inside a playlist has always meant the playlist
   $('kindRow').replaceChildren(...kinds.map(k => {
-    const r = document.createElement('input'); r.type = 'radio'; r.name = 'kind'; r.checked = k === first; r.onchange = () => use(k);
+    const r = document.createElement('input'); r.type = 'radio'; r.name = 'kind'; r.checked = k === first; r.onchange = () => { chosen = k.name; use(k); };
     return el('label', '', r, k.name);
   }));
   $('kinds').hidden = kinds.length < 2;
@@ -120,7 +143,7 @@ let saveLabel = 'احفظ في نوفا';
 /** Nova's answer when it's running, else what it said last time. */
 async function showWatch() {
   const r = await ask({ type: 'watchState' });
-  if (r) { paintLists(r.state); paintPicks(r.state); paintSent(r.queue); }
+  if (r) { paintLists(r.state); paintSent(r.queue); if (r.state) paintPicks(r.state); }
   show();
 }
 function otherLink() { page = null; $('kinds').hidden = true; $('send').textContent = saveLabel = 'احفظ في نوفا'; $('tabTitle').textContent = 'الصق اللينك'; $('tabHost').textContent = ''; $('link').hidden = false; $('other').hidden = true; }
@@ -152,7 +175,7 @@ function paintPicks(st) {
 function paintSent(queue) {
   const items = queue.filter(x => x.state !== 'done' || Date.now() - x.at < 10 * 60000).slice(-5).reverse();
   $('sent').replaceChildren(...items.map(x => {
-    const say = x.state === 'queued' ? 'مستني نوفا. هيتبعت لوحده أول ما تفتحه.' : x.state === 'failed' ? x.error : x.waiting ? 'اتحفظ، ولسه بيتقري' : x.added ? 'اتحفظ في نوفا' : 'محفوظ عندك من قبل كده';
+    const say = x.state === 'queued' ? (x.tried ? 'مستني نوفا. هيتبعت لوحده أول ما تفتحه.' : 'بيتبعت لنوفا…') : x.state === 'failed' ? x.error : x.waiting ? 'اتحفظ، ولسه بيتقري' : x.added ? 'اتحفظ في نوفا' : 'محفوظ عندك من قبل كده';
     const row = el('div', 'sent', el('div', '', el('span', 'title', x.title), el('span', 'small ' + (x.state === 'failed' ? 'bad' : x.state === 'done' ? 'ok' : 'muted'), say)));
     const add = (label, type) => { const b = el('button', '', label); b.onclick = async () => { b.disabled = true; await ask({ type, id: x.id }); showWatch(); }; row.append(b); };
     if (x.state === 'failed') add('جرّب تاني', 'watchRetry');

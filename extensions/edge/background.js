@@ -160,7 +160,7 @@ async function saveWatched(v) {
   const i = list.findIndex(x => x.id === v.id && Math.abs((x.at || 0) - (v.at || 0)) < 6 * 3600000);
   const rec = { id: String(v.id).slice(0, 20), title: String(v.title || '').slice(0, 200), channel: String(v.channel || '').slice(0, 100),
     handle: String(v.handle || '').slice(0, 60), channelId: String(v.channelId || '').slice(0, 40), duration: +v.duration || 0,
-    watched: +v.watched || 0, at: +v.at || Date.now(), updated: Date.now() };
+    watched: +v.watched || 0, at: +v.at || Date.now(), updated: Date.now(), own: !!v.own };
   if (i >= 0) { rec.watched = Math.max(rec.watched, list[i].watched || 0); list[i] = rec; } else list.push(rec);
   await chrome.storage.local.set({ watchlog: list.slice(-400) });
 }
@@ -256,6 +256,51 @@ async function ytPlaylist(id) {
   return { title: (((data.metadata || {}).playlistMetadataRenderer) || {}).title || '', videos: out.slice(0, 200), more, signedIn };
 }
 
+// ---------- whose video or channel page this is ----------
+// YouTube changes pages without loading them again, and on phones the page keeps naming the channel of the first video
+// that was opened. So the channel is asked for by the video's own id, never read from what's on the page.
+
+const owners = new Map();
+function handleOf(path) { const m = /^\/@([^/?#]+)/.exec(path || ''); if (!m) return ''; try { return decodeURIComponent(m[1]); } catch (e) { return m[1]; } }
+async function ytPublic(url) {
+  const r = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(8000) });
+  return r.ok ? await r.text() : '';
+}
+/** YouTube's small public card for a video; its whole page only when there's no card (embedding is off). */
+async function readOwner(v) {
+  try {
+    const j = JSON.parse(await ytPublic('https://www.youtube.com/oembed?format=json&url=' + encodeURIComponent('https://www.youtube.com/watch?v=' + v)) || '{}');
+    const path = j.author_url ? new URL(j.author_url).pathname : '', id = (/^\/channel\/(UC[\w-]{22})/.exec(path) || [])[1] || '';
+    if (handleOf(path) || id) return { handle: handleOf(path), id, name: String(j.author_name || '').trim() };
+  } catch (e) { /* the page, then */ }
+  const html = await ytPublic('https://www.youtube.com/watch?v=' + v);
+  const field = k => { const m = new RegExp('"' + k + '":("(?:[^"\\\\]|\\\\.)*")').exec(html); try { return m ? JSON.parse(m[1]) : ''; } catch (e) { return ''; } };
+  const url = field('ownerProfileUrl'), id = field('externalChannelId');
+  const ch = { handle: url ? handleOf(new URL(url).pathname) : '', id: /^UC[\w-]{22}$/.test(id) ? id : '', name: field('ownerChannelName').trim() };
+  return ch.handle || ch.id ? ch : null;
+}
+/** The channel of a video, asked once. null = not known now. */
+function ownerOf(v) {
+  if (!/^[\w-]{11}$/.test(v || '')) return Promise.resolve(null);
+  if (!owners.has(v)) {
+    if (owners.size > 300) owners.delete(owners.keys().next().value);
+    const p = readOwner(v).catch(() => null).then(ch => { if (!ch) owners.delete(v); return ch; });
+    owners.set(v, p);
+  }
+  return owners.get(v);
+}
+/** The channel of a YouTube address: the video's owner, or the channel page itself with its real name. */
+async function channelOf(url) {
+  const u = new URL(url);
+  if (u.pathname === '/watch') return await ownerOf(u.searchParams.get('v'));
+  const handle = handleOf(u.pathname), id = (/^\/channel\/(UC[\w-]{22})/.exec(u.pathname) || [])[1] || '';
+  if (!handle && !id) return null;
+  const html = await ytPublic('https://www.youtube.com/' + (id ? 'channel/' + id : '@' + encodeURIComponent(handle))).catch(() => '');
+  const m = /<meta property="og:title" content="([^"]*)"/.exec(html), uc = /<meta itemprop="identifier" content="(UC[\w-]{22})"/.exec(html);
+  const name = m ? m[1].replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim() : '';
+  return { handle, id: id || (uc ? uc[1] : ''), name };
+}
+
 // ---------- «أتفرج على إيه»: links sent to Nova from the popup ----------
 // A link waits here until Nova takes it: straight away when Nova is running, else when it next asks (watch_queue).
 
@@ -284,7 +329,8 @@ async function watchAdd(m) {
     profile: (await chrome.storage.local.get(['profile'])).profile || '' };
   const full = await watchChange(q => { if (q.filter(x => x.state === 'queued').length >= WATCH_MAX) return true; q.push(item); });
   if (full) return { error: 'فيه ' + WATCH_MAX + ' لينك مستنيين نوفا. افتح نوفا يستلمهم، وبعدها ابعت ده.' };
-  await watchFlush();
+  soon = 0;
+  watchFlush(); // the popup doesn't wait for it: it follows the link in watchQueue
   return { ok: true };
 }
 
@@ -298,27 +344,47 @@ let watchBusy = false;
 async function watchFlush() {
   if (watchBusy) return;
   watchBusy = true;
+  const tried = {};
+  let taken = 0;
+  /** Not taken now: it waits, and the popup says so. */
+  const later = id => watchChange(list => { const y = list.find(z => z.id === id); if (y && y.state === 'queued') y.tried = Date.now(); });
+  let now = '';
   try {
-    const tried = {};
     for (;;) {
       const q = (await chrome.storage.local.get(['watchQueue'])).watchQueue || [];
       const x = q.find(y => y.state === 'queued' && !tried[y.id]);
       if (!x) break;
       tried[x.id] = 1;
+      now = x.id;
       const r = await api('/watch', { fn: 'page_add', args: { link: x.link, list: x.list, new_list: x.new_list, fav: x.fav, profile: x.profile } });
-      if (!r || !r.ok && !/[\u0621-\u064A]/.test(r.error || '')) break;
+      if (!r || !r.ok && !/[\u0621-\u064A]/.test(r.error || '')) { await later(x.id); retrySoon(); continue; }
       await watchChange(list => { const y = list.find(z => z.id === x.id); if (y) watchAnswer(y, r); });
+      taken++;
     }
-  } catch (e) { /* Nova isn't running: they stay */ }
+  } catch (e) { await later(now); retrySoon(); /* Nova isn't running: they stay */ }
   finally { watchBusy = false; }
+  if (taken) await freshState();
+}
+async function freshState() {
+  try {
+    const r = await api('/watch', { fn: 'page_edge', args: {} });
+    if (r && r.ok) await chrome.storage.local.set({ watchState: r });
+  } catch (e) { /* the saved one stays */ }
+}
+/** Links are waiting and Nova didn't answer: try again soon (a few times), not only at the next alarm. */
+let soon = 0, soonTimer = null;
+async function retrySoon() {
+  const q = (await chrome.storage.local.get(['watchQueue'])).watchQueue || [];
+  if (soonTimer || soon >= 10 || !q.some(x => x.state === 'queued')) return;
+  soon++;
+  // If the browser stops this worker before then, the half-minute alarm does it.
+  soonTimer = setTimeout(() => { soonTimer = null; if (running) watchFlush(); else loop(); }, 5000);
 }
 
 /** Fresh lists and suggestions if Nova answers; else the last ones it gave. */
 async function watchState() {
-  try {
-    const r = await api('/watch', { fn: 'page_edge', args: {} });
-    if (r && r.ok) await chrome.storage.local.set({ watchState: r });
-  } catch (e) { /* the saved ones */ }
+  watchFlush();
+  await freshState();
   const s = await chrome.storage.local.get(['watchState', 'watchQueue', 'code']);
   return { state: s.watchState || null, queue: s.watchQueue || [], paired: !!s.code };
 }
@@ -424,6 +490,29 @@ async function addChannel(ch, why) {
   return { blocked: ch.name || ch.handle || ch.id, total: list.length };
 }
 
+/** The channel of an AI-made video goes. If YouTube can't say now whose it is, the video waits here until it can (at every alarm). */
+let aiLine = Promise.resolve();
+function blockAi(ch, v) {
+  aiLine = aiLine.then(async () => {
+    const wait = (await chrome.storage.local.get(['aiWaiting'])).aiWaiting || [];
+    if (ch) return await addChannel(ch, 'ai');
+    if (/^[\w-]{11}$/.test(v || '') && !wait.some(x => x.v === v)) await chrome.storage.local.set({ aiWaiting: wait.concat({ v, at: Date.now() }).slice(-100) });
+    return await blockWaiting();
+  }).catch(e => logError('ai', e));
+  return aiLine;
+}
+async function blockWaiting() {
+  const wait = (await chrome.storage.local.get(['aiWaiting'])).aiWaiting || [], left = [];
+  let last = null;
+  for (const x of wait) {
+    const ch = await ownerOf(x.v);
+    if (ch) last = await addChannel(ch, 'ai');
+    else if (Date.now() - x.at < 7 * 864e5) left.push(x); // a week without an answer: the video is gone
+  }
+  if (wait.length) await chrome.storage.local.set({ aiWaiting: left });
+  return last || { waiting: left.length };
+}
+
 async function diagnosis() {
   const s = await chrome.storage.local.get(null);
   let dyn = [];
@@ -512,8 +601,9 @@ async function loop() {
     await hello();
     await setState(true);
     report();
-    watchFlush();
+    soon = 0;
     for (;;) {
+      watchFlush(); // anything still waiting goes now, not at Nova's next visit
       const r = await api('/next', {});
       await setState(true);
       if (r && r.cmd) {
@@ -524,7 +614,7 @@ async function loop() {
       }
     }
   } catch (e) {
-    if (String(e.message) !== 'bad code' && String(e.message) !== 'no code') await setState(false, 'نوفا مش رادد — افتح نوفا');
+    if (String(e.message) !== 'bad code' && String(e.message) !== 'no code') { await setState(false, 'نوفا مش رادد — افتح نوفا'); retrySoon(); }
   } finally {
     running = false;
   }
@@ -532,7 +622,7 @@ async function loop() {
 
 chrome.runtime.onInstalled.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); rebuildDynamicRules().catch(e => logError('rules', e)); });
 chrome.runtime.onStartup.addListener(() => { chrome.alarms.create('nova', { periodInMinutes: 0.5 }); loop(); rebuildDynamicRules().catch(e => logError('rules', e)); });
-chrome.alarms.onAlarm.addListener(() => { loop(); closeEmptyTabs().catch(e => logError('alarm', e)); sendVisits(); });
+chrome.alarms.onAlarm.addListener(() => { loop(); aiLine = aiLine.then(blockWaiting).catch(e => logError('ai', e)); closeEmptyTabs().catch(e => logError('alarm', e)); sendVisits(); });
 chrome.tabs.onUpdated.addListener((id, info, tab) => {
   if (info.status === 'complete' || info.title) reportSoon();
   if (info.status === 'complete') logVisit(tab).catch(e => logError('visit', e));
@@ -551,9 +641,10 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
       .catch(e => reply({ error: String(e.message || e) }));
     return true;
   }
+  if (m && m.type === 'owner') { (m.v ? ownerOf(m.v) : channelOf(m.url)).then(reply).catch(() => reply(null)); return true; }
   if (m && m.type === 'watchState') { watchState().then(reply); return true; }
   if (m && m.type === 'watchAdd') { watchAdd(m).then(reply).catch(e => reply({ error: String(e.message || e) })); return true; }
-  if (m && m.type === 'watchRetry') { watchChange(q => { const x = q.find(y => y.id === m.id); if (x) x.state = 'queued'; }).then(watchFlush).then(() => reply({ ok: true })); return true; }
+  if (m && m.type === 'watchRetry') { watchChange(q => { const x = q.find(y => y.id === m.id); if (x) { x.state = 'queued'; x.tried = 0; } }).then(() => { watchFlush(); reply({ ok: true }); }); return true; }
   if (m && m.type === 'watchDrop') { watchChange(q => { const i = q.findIndex(y => y.id === m.id); if (i >= 0) q.splice(i, 1); }).then(() => reply({ ok: true })); return true; }
   if (m && m.type === 'watchOpen' && /^v:[\w-]{11}$/.test(m.id || '')) {
     chrome.tabs.create({ url: 'https://www.youtube.com/watch?v=' + m.id.slice(2), active: true }).catch(e => logError('watchOpen', e));
@@ -573,7 +664,7 @@ chrome.runtime.onMessage.addListener((m, _s, reply) => {
   }
   if (m && m.type === 'addChannel') { addChannel(m.channel).then(reply); return true; }
   // A video that says (or shows) it's AI-made: its whole channel goes.
-  if (m && m.type === 'aiChannel') { bump('ai'); addChannel(m.channel, 'ai').then(reply); return true; }
+  if (m && m.type === 'aiChannel') { bump('ai'); blockAi(m.channel, m.v).then(reply); return true; }
   return false;
 });
 loop();

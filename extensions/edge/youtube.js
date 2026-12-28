@@ -9,19 +9,46 @@
   }
   chrome.storage.onChanged.addListener(c => { if (c.channels) { channels = c.channels.newValue || []; check(); } });
 
-  /** The channel of the page: a channel page, or the owner of the video being watched. */
+  function videoId() { return location.pathname.startsWith('/watch') && new URLSearchParams(location.search).get('v') || ''; }
+  // YouTube moves from video to video without loading the page again. The page's own tags only ever describe the video it
+  // was loaded with, so any other video's channel is asked for by its id (background.js).
+  const loadedWith = videoId();
+  const owners = {}, asked = {};
+  function askOwner(v) {
+    const a = asked[v] || (asked[v] = { n: 0, at: 0 });
+    if (a.n >= 6 || Date.now() - a.at < 5000 * a.n) return;
+    a.n++;
+    a.at = Date.now();
+    try { chrome.runtime.sendMessage({ type: 'owner', v }).then(ch => { if (ch) { owners[v] = ch; check(); } }).catch(() => {}); } catch (e) { /* the extension was updated */ }
+  }
+  function ownerFromTags() {
+    const author = document.querySelector('span[itemprop="author"]'), url = author && author.querySelector('link[itemprop="url"]');
+    if (!url) return null;
+    const p = new URL(url.href).pathname, h = /^\/@([^/?]+)/.exec(p), c = /^\/channel\/([^/?]+)/.exec(p), name = author.querySelector('link[itemprop="name"]');
+    return h || c ? { handle: h ? decodeURIComponent(h[1]) : '', id: c ? c[1] : '', name: name && name.getAttribute('content') || '' } : null;
+  }
+
+  /** The channel of the page: a channel page, or the owner of the video being watched. null = not known yet. */
   function currentChannel() {
     const p = location.pathname;
     let m = /^\/@([^/]+)/.exec(p);
     if (m) return { handle: decodeURIComponent(m[1]), name: titleName() };
     m = /^\/channel\/([^/]+)/.exec(p);
     if (m) return { id: m[1], name: titleName() };
-    if (p.startsWith('/watch')) {
+    const v = videoId();
+    if (!v) return null;
+    if (owners[v]) return owners[v];
+    askOwner(v);
+    return v === loadedWith ? ownerFromTags() : null;
+  }
+
+  /** The owner as the page shows it. It can still be the previous video's: only for checking against the blocked channels. */
+  function shownOwner() {
+    if (videoId()) {
       const a = document.querySelector('ytd-watch-metadata #owner a[href^="/@"], ytd-video-owner-renderer a[href^="/@"], ' +
         'ytm-slim-owner-renderer a[href^="/@"], ytm-slim-owner-renderer a[href^="/channel/"], #owner a[href^="/channel/"], ' +
         'ytd-video-owner-renderer a[href^="/channel/"], .slim-owner-icon-and-title[href]');
-      const meta = document.querySelector('span[itemprop="author"] link[itemprop="url"]');
-      const href = (a && a.getAttribute('href')) || (meta && new URL(meta.href).pathname) || '';
+      const href = (a && a.getAttribute('href')) || '';
       const nameEl = document.querySelector('ytd-watch-metadata #owner #channel-name a, ytd-channel-name a, ytm-slim-owner-renderer .slim-owner-channel-name, .slim-owner-channel-name');
       const name = nameEl ? nameEl.textContent.trim() : '';
       let h = /^\/@([^/?]+)/.exec(href), c = /^\/channel\/([^/?]+)/.exec(href);
@@ -73,7 +100,7 @@
     if (!location.pathname.startsWith('/watch')) return;
     const id = new URLSearchParams(location.search).get('v') || location.href;
     const ch = currentChannel();
-    if (!ch || aiChecked === id + '|ok' ) return;
+    if (aiChecked === id + '|ok' ) return;
     if ((aiTries[id] || 0) >= 4 || Date.now() - aiLastAt < 2500) return;
     aiTries[id] = (aiTries[id] || 0) + 1;
     aiLastAt = Date.now();
@@ -90,7 +117,7 @@
     else if (looksAi(title) || looksAi(desc) || looksAi(tags)) why = 'words';
     if (why) {
       aiChecked = id + '|ok';
-      chrome.runtime.sendMessage({ type: 'aiChannel', channel: ch, why }).catch(() => {});
+      chrome.runtime.sendMessage({ type: 'aiChannel', channel: ch, v: videoId(), why }).catch(() => {});
       leave('channel');
     }
   }
@@ -136,14 +163,14 @@
     const ch = currentChannel() || {};
     const t = (document.querySelector('ytd-watch-metadata h1, h1.title, .slim-video-information-title, ytm-slim-video-metadata-section-renderer h2') || {}).textContent;
     if (t && t.trim()) track.title = t.trim().slice(0, 200);
-    if (ch.name || ch.handle) { track.channel = (ch.name || '').slice(0, 100); track.handle = ch.handle || ''; track.channelId = ch.id || ''; }
+    if (ch.name || ch.handle) { track.channel = (ch.name || '').slice(0, 100); track.handle = ch.handle || ''; track.channelId = ch.id || ''; track.own = true; }
     if (track.watched - track.sent >= 30) flushWatch(true);
   }
   function flushWatch(keep) {
     if (!track || track.watched < 5 || !track.title) { if (!keep) track = null; return; }
     track.sent = track.watched;
     chrome.runtime.sendMessage({ type: 'watched', video: { id: track.id, title: track.title, channel: track.channel || '', handle: track.handle || '',
-      channelId: track.channelId || '', duration: track.duration || 0, watched: Math.round(track.watched), at: track.start } }).catch(() => {});
+      channelId: track.channelId || '', own: !!track.own, duration: track.duration || 0, watched: Math.round(track.watched), at: track.start } }).catch(() => {});
     if (!keep) track = null;
   }
   setInterval(trackWatch, 2000);
@@ -153,7 +180,7 @@
   let last = '';
   function check() {
     if (location.pathname.startsWith('/shorts/')) return leave('shorts');
-    if (isBlocked(currentChannel())) return leave('channel');
+    if (isBlocked(currentChannel()) || isBlocked(shownOwner())) return leave('channel');
     hideItems();
     checkAi();
   }
@@ -172,10 +199,5 @@
     setTimeout(() => idle(() => { pending = false; check(); }, { timeout: 1500 }), 1200);
   }).observe(document.documentElement, { childList: true, subtree: true });
 
-  // The popup's "block this channel" asks the page whose channel it is.
-  chrome.runtime.onMessage.addListener((m, _s, reply) => {
-    if (m && m.type === 'channel') { reply(currentChannel()); return false; }
-    return false;
-  });
   load();
 })();
