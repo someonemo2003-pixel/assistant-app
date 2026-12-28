@@ -50,7 +50,7 @@ SDK levels (`app/build.gradle.kts`): `compileSdk = release(37) { minorApiLevel =
 | `control` | Accessibility service (`ScreenService`), screen reading and steps, notification listener and store, WhatsApp sender/watcher, auto-reply, Edge extension bridge, Telegram guard |
 | `admin` | Device owner (`DeviceOwner`, `AdminReceiver`), app lists and categories, browser policy, bank pause service, DNS filter VPN, protection lock |
 | `focus` | Focus rules, strict mode (`StrictMode`, `StrictLockActivity`), weekly report, Quran player, adult-content trigger |
-| `prayer` | Prayer times, `PrayerLockActivity`, habits |
+| `prayer` | Prayer times, `PrayerLockActivity`, habits. What to do at each adhan is asked of `modules/prayer`; `PrayerPolicy` holds the same rules built in, and the limits on its answer. `MosqueWatch` reads the location around each adhan, `MosqueStay` works out arrival and minutes stayed, `MosqueStore` (`mosques.db`) keeps answers and visits |
 | `streaks` | Daily goals over the habit log: days in a row, chat tools (`habit_goal_set`…), the evening reminder |
 | `cycles` | Streaks: things repeated on any rhythm. `CycleMath` works out dates and counts from the record in `CycleStore` (`cycles.db`), `CycleReminders` notifies, `CycleTools` are the chat tools (`streak_save`…). The page is `ui/cycles` |
 | `tasks` | Nova's own to-do list (`TaskStore`, on the phone) and its chat tools (`task_save`…); Google Tasks stays read-only in `gtasks` |

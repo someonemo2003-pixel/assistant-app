@@ -9,14 +9,17 @@ import android.content.Intent
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 import android.os.PowerManager
+import android.os.SystemClock
 import androidx.core.app.NotificationCompat
 import androidx.core.content.edit
+import com.myassistant.app.AssistantApp
 import com.myassistant.app.core.Notices
 import com.myassistant.app.core.wakeAt
 import com.myassistant.app.places.PlaceTracker
 import com.myassistant.app.streaks.HabitRow
 import com.myassistant.app.streaks.Streak
 import com.myassistant.app.streaks.StreakMath
+import com.myassistant.app.update.Reporter
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -56,6 +59,7 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
         db.execSQL("CREATE TABLE streak_days (habit TEXT NOT NULL, day INTEGER NOT NULL, PRIMARY KEY(habit, day))")
     }
 
+    @Synchronized // two at once (the lock screen and a mosque stay) must not undo each other
     fun mark(day: String, p: Prayer, status: String, at: Long = System.currentTimeMillis()) {
         // a better status never gets downgraded (e.g. mosque → unsure)
         val old = status(day, p)
@@ -153,13 +157,14 @@ class HabitStore private constructor(ctx: Context) : SQLiteOpenHelper(ctx, "habi
 /**
  * At each adhan: lock the phone (Nova's prayer screen) until you confirm you prayed.
  * - min 7 / max 20 minutes (Friday Dhuhr: 25 / 60)
- * - at a saved mosque → counted as prayed in the mosque, no lock
+ * - in a known mosque → no lock; counted as prayed there after a few minutes (see [MosqueWatch]), or at the adhan itself
+ *   when the phone gives no location readings
  * - driving → waits until you stop
  * - screen off (sleeping, phone in pocket) → locks when you next unlock the phone, if the prayer's time hasn't ended
  * - one reminder halfway through the prayer's time if it isn't confirmed
  */
 object Prayers {
-    private const val CHANNEL = "prayer"
+    internal const val CHANNEL = "prayer"
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("prayer", Context.MODE_PRIVATE)
     private val dayFmt get() = SimpleDateFormat("yyyy-MM-dd", Locale.US)
     fun dayKey(t: Long) = dayFmt.format(Date(t))
@@ -198,8 +203,6 @@ object Prayers {
         Notices.post(ctx, 7150, n)
     }
 
-    fun minMax(p: Prayer, adhan: Long): Pair<Int, Int> = if (p == Prayer.DHUHR && isFriday(adhan)) 25 to 60 else 7 to 20
-
     /** The prayer whose time we're in now (adhan, end), if any. */
     fun current(ctx: Context, now: Long = System.currentTimeMillis()): Triple<Prayer, Long, Long>? {
         for (off in listOf(0, -1)) {
@@ -237,60 +240,146 @@ object Prayers {
             val nextFajr = times(ctx, off + 1).fajr
             val p = Prayer.entries.firstOrNull { d.at(it) > now + 5_000 } ?: continue
             alarm(ctx, d.at(p), pi(ctx, ACTION_ADHAN, p, d.at(p), d.end(p, nextFajr), 7100))
+            runCatching { MosqueWatch.arm(ctx, p, d.at(p), d.end(p, nextFajr), isFriday(d.at(p))) }
             return
         }
     }
 
     fun onAdhan(ctx: Context, p: Prayer, adhan: Long, end: Long) {
+        // First of all, whatever is decided below: the next adhan and the halfway reminder.
         scheduleNext(ctx)
-        val day = dayKey(adhan)
-        val store = HabitStore.get(ctx)
-        // halfway reminder
         alarm(ctx, adhan + (end - adhan) / 2, pi(ctx, ACTION_HALF, p, adhan, end, 7101))
-        if (store.status(day, p) != null) return
-        if (PlaceTracker.isMosque(PlaceTracker.currentPlace(ctx))) { store.mark(day, p, PrayerStatus.MOSQUE); return }
-        if (!lockHere(ctx)) { notifyOnly(ctx, p); return }
-        tryLock(ctx, p, adhan, end, deferred = false)
+        synchronized(turn) {
+            if (recorded(ctx, p, adhan)) return
+            when (val a = decide(ctx, PrayerMoment.ADHAN, p, adhan)) {
+                null -> Unit // recorded meanwhile
+                PrayerAction.Mosque -> HabitStore.get(ctx).mark(dayKey(adhan), p, PrayerStatus.MOSQUE)
+                PrayerAction.Stay -> Unit // MosqueWatch records it; if it can't, the halfway reminder asks
+                PrayerAction.Notify -> notifyOnly(ctx, p)
+                else -> lockOrWait(ctx, a, p, adhan, end)
+            }
+        }
     }
 
-    /** Locks now if we can; otherwise waits (driving → check again in 3 min; screen off → lock on next unlock). */
-    fun tryLock(ctx: Context, p: Prayer, adhan: Long, end: Long, deferred: Boolean) {
+    /** A lock that had to wait (driving → checked again after a few minutes; screen off → at the next unlock). */
+    private fun tryLock(ctx: Context, p: Prayer, adhan: Long, end: Long, moment: PrayerMoment) = synchronized(turn) {
+        if (System.currentTimeMillis() >= end || recorded(ctx, p, adhan)) clearPending(ctx, adhan)
+        else lockOrWait(ctx, decide(ctx, moment, p, adhan) ?: PrayerAction.Nothing, p, adhan, end)
+    }
+
+    fun onRecheck(ctx: Context, p: Prayer, adhan: Long, end: Long) = tryLock(ctx, p, adhan, end, PrayerMoment.RECHECK)
+
+    private fun lockOrWait(ctx: Context, a: PrayerAction, p: Prayer, adhan: Long, end: Long) {
         val now = System.currentTimeMillis()
-        if (now >= end) { clearPending(ctx); return }
-        if (HabitStore.get(ctx).status(dayKey(adhan), p) != null) { clearPending(ctx); return }
-        if (!lockHere(ctx)) { clearPending(ctx); return } // left the lock places meanwhile
-        if (PlaceTracker.movingFast(ctx)) {
-            alarm(ctx, now + 3 * 60_000L, pi(ctx, ACTION_RECHECK, p, adhan, end, 7102))
-            return
+        if (now >= end) { clearPending(ctx, adhan); return }
+        when (a) {
+            is PrayerAction.Wait -> alarm(ctx, now + a.minutes * 60_000L, pi(ctx, ACTION_RECHECK, p, adhan, end, 7102))
+            PrayerAction.Hold -> prefs(ctx).edit { putString("pending", p.key).putLong("pAdhan", adhan).putLong("pEnd", end) }
+            is PrayerAction.Lock -> {
+                clearPending(ctx, adhan)
+                // An unlock and a recheck can come together: one lock screen per adhan while the first is still up.
+                val up = SystemClock.elapsedRealtime()
+                if (lockedAdhan == adhan && up < lockedUntil) return
+                PrayerLockActivity.start(ctx, p, adhan, end, a.min, a.max)
+                lockedAdhan = adhan; lockedUntil = up + a.max * 60_000L
+            }
+            else -> clearPending(ctx, adhan)
         }
-        val interactive = ctx.getSystemService(PowerManager::class.java).isInteractive
-        if (!interactive) {
-            prefs(ctx).edit { putString("pending", p.key).putLong("pAdhan", adhan).putLong("pEnd", end) }
-            return
-        }
-        clearPending(ctx)
-        val (min, max) = minMax(p, adhan)
-        PrayerLockActivity.start(ctx, p, adhan, end, if (deferred) 0 else min, max)
     }
 
-    private fun clearPending(ctx: Context) = prefs(ctx).edit { remove("pending") }
+    /** One decision at a time, so two of them can't both lock or record. Also guards the two fields below. */
+    private val turn = Any()
+    private var lockedAdhan = 0L
+    private var lockedUntil = 0L
+
+    private fun recorded(ctx: Context, p: Prayer, adhan: Long) = HabitStore.get(ctx).status(dayKey(adhan), p) != null
+
+    private fun facts(ctx: Context, moment: PrayerMoment, p: Prayer, adhan: Long): PrayerFacts {
+        val seen = MosqueWatch.seen(ctx, adhan) // null = this adhan isn't followed: everything as before
+        return PrayerFacts(
+            moment, p, isFriday(adhan),
+            atMosque = PrayerPolicy.atMosque(moment, seen != null, seen?.mosque, PlaceTracker.isMosque(PlaceTracker.currentPlace(ctx))),
+            lockHere = lockHere(ctx),
+            moving = PlaceTracker.movingFast(ctx) || seen?.driving == true,
+            screenOn = ctx.getSystemService(PowerManager::class.java).isInteractive,
+            detect = seen != null,
+        )
+    }
+
+    private fun choose(ctx: Context, f: PrayerFacts): PrayerAction = PrayerPolicy.choose(
+        f, refused = { Reporter.report(ctx, "قطعة prayer: قرار مرفوض", "${f.moment.key}: ${it.take(100)}") }, // never where or which prayer
+    ) { (ctx.applicationContext as? AssistantApp)?.graph?.modules?.ask("prayer", "prayer", it, ASK_MS) }
+
+    /** Before an adhan: may [MosqueWatch] follow this prayer? */
+    fun follow(ctx: Context, p: Prayer, adhan: Long): Boolean =
+        choose(ctx, PrayerFacts(PrayerMoment.WATCH, p, isFriday(adhan), atMosque = false, lockHere = true, moving = false, screenOn = true)) == PrayerAction.Watch
+
+    /** The user has been in a known mosque for [stayed] minutes since this adhan. */
+    fun onStay(ctx: Context, p: Prayer, adhan: Long, end: Long, stayed: Int, arriveAt: Long) {
+        fun may() = System.currentTimeMillis() < end && PrayerPolicy.mayRecordStay(HabitStore.get(ctx).status(dayKey(adhan), p), arriveAt - adhan)
+        if (!may()) return
+        val f = PrayerFacts(
+            PrayerMoment.STAY, p, isFriday(adhan), atMosque = true, lockHere = true, moving = false, screenOn = true,
+            detect = true, stayed = stayed, arrivedAfter = ((arriveAt - adhan) / 60_000L).toInt(), minStay = MosqueWatch.minStay(ctx),
+        )
+        if (choose(ctx, f) != PrayerAction.Mosque) return
+        // The user may have confirmed it while the module was answering.
+        synchronized(turn) { if (may()) recordMosque(ctx, p, adhan) }
+    }
+
+    /** Also lifts "unsure" and "on time" to "in the mosque", and closes this prayer's lock screen if it's up. */
+    fun recordMosque(ctx: Context, p: Prayer, adhan: Long) = synchronized(turn) {
+        HabitStore.get(ctx).mark(dayKey(adhan), p, PrayerStatus.MOSQUE)
+        clearPending(ctx, adhan)
+        unremind(ctx, p, adhan)
+        inMosque = adhan
+    }
+
+    /** The last adhan recorded as prayed in the mosque; an open lock screen for it closes itself. */
+    @Volatile var inMosque = 0L
+        private set
+
+    /** The module's decision, or the built-in one. Null = the prayer was recorded while waiting for the answer. */
+    private fun decide(ctx: Context, moment: PrayerMoment, p: Prayer, adhan: Long): PrayerAction? {
+        val before = facts(ctx, moment, p, adhan)
+        val a = choose(ctx, before)
+        if (recorded(ctx, p, adhan)) return null
+        // The phone may have been locked, or the user left, while the module was answering.
+        val now = facts(ctx, moment, p, adhan)
+        return if (now == before) a else PrayerPolicy.native(now)
+    }
+
+    /** Only this adhan's waiting lock: a late recheck of the last prayer must not drop the new one's. */
+    private fun clearPending(ctx: Context, adhan: Long) {
+        if (prefs(ctx).getLong("pAdhan", 0) == adhan) prefs(ctx).edit { remove("pending") }
+    }
+
+    /** Takes back "you haven't prayed yet" once the prayer is recorded. */
+    private fun unremind(ctx: Context, p: Prayer, adhan: Long) {
+        // By day: yesterday's answer must not take back today's reminder, and moving town shifts the adhan a little.
+        if (prefs(ctx).getString("reminded_${p.key}", null) == dayKey(adhan)) ctx.getSystemService(android.app.NotificationManager::class.java).cancel(7200 + p.ordinal)
+    }
 
     /** The phone was just unlocked: show a waiting prayer lock, if any. */
     fun onUserPresent(ctx: Context) {
         val pr = prefs(ctx)
         val p = Prayer.of(pr.getString("pending", null) ?: return) ?: return
-        tryLock(ctx, p, pr.getLong("pAdhan", 0), pr.getLong("pEnd", 0), deferred = true)
+        tryLock(ctx, p, pr.getLong("pAdhan", 0), pr.getLong("pEnd", 0), PrayerMoment.UNLOCK)
     }
 
     fun onHalf(ctx: Context, p: Prayer, adhan: Long) {
-        if (HabitStore.get(ctx).status(dayKey(adhan), p) != null) return
+        if (recorded(ctx, p, adhan) || decide(ctx, PrayerMoment.HALF, p, adhan) != PrayerAction.Remind) return
         if (!Notices.ready(ctx, CHANNEL, "الصلاة", high = true)) return
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("لسه مصليتش ${p.ar}")
             .setAutoCancel(true)
             .build()
-        Notices.post(ctx, 7200 + p.ordinal, n)
+        synchronized(turn) {
+            if (recorded(ctx, p, adhan)) return // confirmed meanwhile
+            prefs(ctx).edit { putString("reminded_${p.key}", dayKey(adhan)) }
+            Notices.post(ctx, 7200 + p.ordinal, n)
+        }
     }
 
     /** "I prayed X" from chat or the lock screen. */
@@ -300,9 +389,15 @@ object Prayers {
         val adhan = if (today.at(p) <= now) today.at(p) else times(ctx, -1).at(p)
         val end = if (today.at(p) <= now) today.end(p, times(ctx, 1).fajr) else times(ctx, -1).end(p, today.fajr)
         val status = if (now < end) PrayerStatus.ON_TIME else PrayerStatus.LATE
-        HabitStore.get(ctx).mark(dayKey(adhan), p, status, now)
+        synchronized(turn) {
+            HabitStore.get(ctx).mark(dayKey(adhan), p, status, now)
+            unremind(ctx, p, adhan)
+        }
         return PrayerStatus.ar(status)
     }
+
+    /** The lock ended by itself, without "I prayed". */
+    fun unsure(ctx: Context, p: Prayer, adhan: Long) = synchronized(turn) { HabitStore.get(ctx).mark(dayKey(adhan), p, PrayerStatus.UNSURE) }
 
     /** One line for Nova's context: today's prayers and the next one. */
     fun contextLine(ctx: Context): String {
@@ -317,6 +412,9 @@ object Prayers {
         return parts.joinToString(" · ")
     }
 
+    /** The module's time to answer before the built-in rules are used. */
+    private const val ASK_MS = 2_000L
+
     const val ACTION_ADHAN = "com.myassistant.app.ADHAN"
     const val ACTION_HALF = "com.myassistant.app.PRAYER_HALF"
     const val ACTION_RECHECK = "com.myassistant.app.PRAYER_RECHECK"
@@ -330,8 +428,11 @@ class PrayerReceiver : BroadcastReceiver() {
                 val adhan = intent.getLongExtra("adhan", 0); val end = intent.getLongExtra("end", 0)
                 when (intent.action) {
                     Prayers.ACTION_ADHAN -> if (p != null) Prayers.onAdhan(ctx, p, adhan, end)
-                    Prayers.ACTION_RECHECK -> if (p != null) Prayers.tryLock(ctx, p, adhan, end, deferred = false)
+                    Prayers.ACTION_RECHECK -> if (p != null) Prayers.onRecheck(ctx, p, adhan, end)
                     Prayers.ACTION_HALF -> if (p != null) Prayers.onHalf(ctx, p, adhan)
+                    MosqueWatch.ACTION_WATCH -> if (p != null) MosqueWatch.onAlarm(ctx, p, adhan, end, intent.getBooleanExtra("start", false))
+                    MosqueWatch.ACTION_YES -> MosqueWatch.onAnswer(ctx, adhan, yes = true)
+                    MosqueWatch.ACTION_NO -> MosqueWatch.onAnswer(ctx, adhan, yes = false)
                     else -> Prayers.scheduleNext(ctx)
                 }
         }

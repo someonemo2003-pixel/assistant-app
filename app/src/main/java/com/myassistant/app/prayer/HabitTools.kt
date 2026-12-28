@@ -49,12 +49,13 @@ class PrayerReportTool : Tool {
     override val title = "الصلاة"
     override val description =
         "Today's prayer times and which prayers the user prayed (on time / in the mosque / late / unsure / not yet), " +
+            "for today and yesterday also when they reached the mosque and how long they stayed (approximate), " +
             "or a summary for the week or month."
     override val parameters = Schema.obj("period" to Schema.string("today | yesterday | week | month"))
 
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         val period = args.str("period").ifBlank { "today" }
-        if (period == "today") return@withContext Prayers.contextLine(ctx.app)
+        if (period == "today") return@withContext Prayers.contextLine(ctx.app) + mosqueLines(ctx.app, System.currentTimeMillis())
         val (from, to) = periodRange(period)
         val df = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val rows = HabitStore.get(ctx.app).prayers(df.format(Date(from)), df.format(Date(to)))
@@ -66,8 +67,17 @@ class PrayerReportTool : Tool {
             append("$period: ${rows.size}/$total prayers recorded. ")
             append(by.entries.joinToString(", ") { "${PrayerStatus.ar(it.key)}: ${it.value}" })
             append(". Not recorded: ${total - rows.size} (Fajr not recorded: $missedFajr).")
+            if (days <= 2) append(mosqueLines(ctx.app, from))
         }
     }
+
+    /** "\nالعصر في الجامع: وصل بعد الأذان بـ3 دقيقة، وقعد 20 دقيقة": from location readings, so roughly. No mosque name: the answer goes to the AI provider. */
+    private fun mosqueLines(app: android.content.Context, day: Long): String =
+        MosqueStore.get(app).visits(Prayers.dayKey(day)).joinToString("") { v ->
+            val late = ((v.arrive - v.adhan) / 60_000L).toInt()
+            val whenCame = when { late < 0 -> "قبل الأذان بـ${-late} دقيقة"; late == 0 -> "مع الأذان"; else -> "بعد الأذان بـ$late دقيقة" }
+            "\n${v.prayer.ar} في الجامع: وصل $whenCame، وقعد ${if (v.left) "" else "على الأقل "}${(v.last - v.arrive) / 60_000L} دقيقة (تقريبًا)"
+        }
 }
 
 class LogHabitTool : Tool {

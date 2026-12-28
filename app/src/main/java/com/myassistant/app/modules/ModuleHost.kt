@@ -269,6 +269,18 @@ class ModuleHost(
     /** At most 4 events handled at once (a burst of WhatsApp messages waits its turn instead of starting a thread each). */
     private val eventPool = java.util.concurrent.Executors.newFixedThreadPool(4)
 
+    /**
+     * Asks one module's handler for [event] and waits for its answer. Null = no usable answer (off, missing, replaced
+     * meanwhile, failed or slower than [timeoutMs]): the core then decides by itself. Not for the main thread.
+     */
+    fun ask(id: String, event: String, json: String, timeoutMs: Long): String? {
+        val l = loaded[id]?.takeIf { enabled(id) } ?: return null
+        val fn = l.manifest.events.firstOrNull { it.on == event }?.function ?: return null
+        return runCatching { l.script(bridge).invoke(fn, json, timeoutMs) }
+            .reportTo(context, "قطعة $id: $fn فشلت")
+            .getOrNull()?.takeIf { enabled(id) && loaded[id] === l }
+    }
+
     fun handles(event: String) = loaded.values.any { l -> l.manifest.events.any { it.on == event } }
 
     // ---------- scheduled jobs ----------

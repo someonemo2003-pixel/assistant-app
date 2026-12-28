@@ -59,6 +59,7 @@ class PrayerLockActivity : ComponentActivity() {
             LaunchedEffect(Unit) {
                 while (true) {
                     now = System.currentTimeMillis()
+                    if (Prayers.inMosque == adhan) { close(); break } // recorded in the mosque meanwhile
                     if (now - started >= maxMs) { done(confirmed = false); break }
                     delay(1000)
                 }
@@ -117,10 +118,20 @@ class PrayerLockActivity : ComponentActivity() {
         if (finished) return
         finished = true
         com.myassistant.app.core.Background.run(applicationContext, "تسجيل الصلاة") {
-            val day = Prayers.dayKey(adhan)
             if (confirmed) Prayers.confirm(applicationContext, prayer)
-            else HabitStore.get(applicationContext).mark(day, prayer, PrayerStatus.UNSURE)
+            else Prayers.unsure(applicationContext, prayer, adhan)
         }
+        leave()
+    }
+
+    /** Closes without recording anything. */
+    private fun close() {
+        if (finished) return
+        finished = true
+        leave()
+    }
+
+    private fun leave() {
         runCatching {
             val am = getSystemService(ActivityManager::class.java)
             if (am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE) stopLockTask()
