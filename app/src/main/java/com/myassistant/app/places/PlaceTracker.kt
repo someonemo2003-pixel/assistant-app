@@ -156,7 +156,7 @@ object PlaceTracker {
         return d / ((lT - pT) / 1000f) > 5.5f
     }
 
-    fun isMosque(name: String?) = name != null && listOf("جامع", "مسجد", "mosque", "masjid").any { name.contains(it, true) }
+    fun isMosque(name: String?) = com.myassistant.app.prayer.MosqueStay.isMosqueName(name)
 
     /** The saved place the user is at right now (from tracking), if any. */
     fun currentPlace(ctx: Context): String? = VisitStore.get(ctx).open()?.takeIf {
@@ -277,6 +277,7 @@ class PlaceFixReceiver : android.content.BroadcastReceiver() {
         val done = goAsync()
         com.myassistant.app.core.Background.finish(app, "المكان ما اتسجلش", done) {
             PlaceTracker.onFix(app, loc.latitude, loc.longitude, acc, loc.time.takeIf { it > 0 } ?: System.currentTimeMillis())
+            com.myassistant.app.prayer.MosqueWatch.onLocation(app, loc)
         }
     }
 }
