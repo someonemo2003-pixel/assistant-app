@@ -10,6 +10,8 @@ data class Anchor(val start: Int, val end: Int, val quote: String, val before: S
 object Anchors {
     private const val AROUND = 48
     private const val NEAR = 10
+    private const val NONE = -1
+    private const val SEVERAL = -2
     /** A long selection is remembered by its two ends. */
     const val MAX_QUOTE = 2_000
 
@@ -28,20 +30,27 @@ object Anchors {
         fun right(i: Int) = text.startsWith(a.after, i + length)
         // Same place, same words, same neighbours: nothing before it changed.
         if (fits(a.start) && left(a.start) && right(a.start)) return TextSpan(a.start, a.end)
-        val places = ArrayList<Int>()
-        var i = text.indexOf(a.quote)
-        while (i >= 0 && places.size < 500) { if (fits(i) && (whole || right(i))) places += i; i = text.indexOf(a.quote, i + 1) }
+        /** The one place that passes [test]; NONE, or SEVERAL as soon as there is a second. Every place counts, however many. */
+        fun only(test: (Int) -> Boolean): Int {
+            var one = NONE
+            var i = text.indexOf(a.quote)
+            while (i >= 0) {
+                if (fits(i) && (whole || right(i)) && test(i)) { if (one != NONE) return SEVERAL; one = i }
+                i = text.indexOf(a.quote, i + 1)
+            }
+            return one
+        }
         // The neighbours it had, then only the nearest letters of them. The first test that anything passes decides.
         for (n in intArrayOf(AROUND, NEAR)) {
             val b = a.before.takeLast(n)
             val f = a.after.take(n)
             fun l(at: Int) = b.isNotBlank() && text.startsWith(b, at - b.length)
             fun r(at: Int) = f.isNotBlank() && text.startsWith(f, at + length)
-            val fit = places.filter { l(it) && r(it) }.ifEmpty { places.filter { l(it) || r(it) } }
-            if (fit.isNotEmpty()) return fit.singleOrNull()?.let { TextSpan(it, it + length) }
+            val fit = only { l(it) && r(it) }.let { if (it == NONE) only { l(it) || r(it) } else it }
+            if (fit != NONE) return if (fit == SEVERAL) null else TextSpan(fit, fit + length)
         }
-        val only = places.singleOrNull()?.takeIf { a.quote.length >= 12 } ?: return null
-        return TextSpan(only, only + length)
+        if (a.quote.length < 12) return null
+        return only { true }.takeIf { it >= 0 }?.let { TextSpan(it, it + length) }
     }
 
     /** The reading place after a change: the same words if they're there once, else the same distance through the text. */

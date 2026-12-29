@@ -21,19 +21,35 @@ object MarkdownEdit {
         while (z > a && text[z - 1].isWhitespace()) z--
         val n = sign.length
         val inside = text.substring(a, z)
-        if (inside.length >= 2 * n && inside.startsWith(sign) && inside.endsWith(sign) && alone(inside, sign)) {
+        if (one(inside, sign)) {
             val bare = inside.substring(n, inside.length - n)
             return Change(a, z, bare, a, a + bare.length)
         }
         if (a >= n && z + n <= text.length && text.startsWith(sign, a - n) && text.startsWith(sign, z) && alone(text.substring(a - n, z + n), sign)) {
             return Change(a - n, z + n, inside, a - n, a - n + inside.length)
         }
-        // Each line on its own: formatting doesn't cross an empty line.
-        val done = inside.split('\n').joinToString("\n") { l -> if (l.isBlank()) l else sign + l + sign }
-        return if (inside.isEmpty()) Change(a, z, sign + sign, a + n, a + n)
-        else if ('\n' in inside) Change(a, z, done, a, a + done.length)
-        else Change(a, z, done, a + n, a + n + inside.length)
+        if (inside.isEmpty()) return Change(a, z, sign + sign, a + n, a + n)
+        if ('\n' !in inside) return put(inside, sign).let { Change(a, z, it, a + n, a + it.length - n) }
+        // Each line on its own, on and off: formatting doesn't cross an empty line.
+        val rows = inside.split('\n')
+        val off = rows.all { it.isBlank() || one(it.trim(), sign) }
+        val done = rows.joinToString("\n") { l ->
+            val t = l.trim()
+            if (t.isEmpty()) l else l.replaceRange(l.indexOf(t), l.indexOf(t) + t.length, if (off) t.substring(n, t.length - n) else if (one(t, sign)) t else put(t, sign))
+        }
+        return Change(a, z, done, a, a + done.length)
     }
+
+    private fun around(s: String, sign: String) = s.length >= 2 * sign.length && s.startsWith(sign) && s.endsWith(sign) && alone(s, sign)
+
+    /** [sign] further in; a star that is half of "**" isn't one. */
+    private fun further(sign: String) = if (sign == "*") Regex("(?<!\\*)\\*(?!\\*)") else Regex(Regex.escape(sign))
+
+    /** All of [s] is inside one pair of signs. "**a** b **c**" isn't: that's two. */
+    private fun one(s: String, sign: String) = around(s, sign) && !further(sign).containsMatchIn(s.substring(sign.length, s.length - sign.length))
+
+    /** "**a** b **c**" becomes "**a b c**". */
+    private fun put(s: String, sign: String) = sign + (if (around(s, sign)) further(sign).replace(s, "") else s) + sign
 
     /** "**x**" isn't x with single stars around it. */
     private fun alone(s: String, sign: String): Boolean {

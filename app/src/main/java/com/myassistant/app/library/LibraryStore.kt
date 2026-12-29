@@ -130,8 +130,8 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
     fun hidden(key: String, folder: Boolean, on: Boolean) = write { put(key, folder) { put("hidden", if (on) 1 else 0) } }
     fun look(key: String, color: Int?, icon: Int?) = write { put(key, true) { put("color", color); put("icon", icon) } }
 
-    fun tags(key: String, tags: List<String>) = write {
-        val id = idOf(key)
+    fun tags(key: String, tags: List<String>, folder: Boolean = false) = write {
+        val id = idOf(key, folder)
         delete("tags", "doc = ?", arrayOf(id.toString()))
         for (t in tags.map { it.trim().take(40) }.filter { it.isNotEmpty() }.distinct().take(20)) insertOrThrow("tags", null, ContentValues().apply { put("doc", id); put("tag", t) })
     }

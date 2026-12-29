@@ -437,7 +437,7 @@ class LibraryModel(
         _state.update { s -> s.copy(reader = s.reader?.let { if (it.key == key) it.copy(favourite = on) else it }) }
         note { store.favourite(key, f, on) }
     }
-    override fun setTags(key: String, tags: List<String>) = note { store.tags(key, tags) }
+    override fun setTags(key: String, tags: List<String>) { val f = isFolder(key); note { store.tags(key, tags, f) } }
     override fun setLook(key: String, color: Int?, icon: Int?) = note { store.look(key, color, icon) }
     override fun hide(key: String, on: Boolean) { val f = isFolder(key); note { store.hidden(key, f, on) } }
 

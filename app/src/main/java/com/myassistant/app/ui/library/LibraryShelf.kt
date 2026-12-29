@@ -34,7 +34,7 @@ class LibraryShelf(val rows: Map<String, DocRow>, val read: Map<String, LibraryI
     fun page(s: LibraryUiState, entries: List<LibraryTree.Entry>): FolderState {
         val f = s.folder
         val all = if (s.filter == LibraryFilter.ALL && s.tag == null) entries.map { item(it.key, it.folder, it.size, it.modified) } else {
-            val folders = if (s.tag == null && s.filter != LibraryFilter.UNFINISHED) rows.values.filter { it.folder && it.key in counts } else emptyList()
+            val folders = if (s.filter != LibraryFilter.UNFINISHED) rows.values.filter { it.folder && it.key in counts } else emptyList()
             (folders.map { item(it.key, true, 0, 0) } + read.values.map { item(it.key, false, it.size, it.modified) })
                 .filter { it.key != f.key && LibraryTree.inside(it.key, f.key) && fits(it, s) }
         }
@@ -59,7 +59,7 @@ class LibraryShelf(val rows: Map<String, DocRow>, val read: Map<String, LibraryI
 
     fun reading(): List<LibraryItem> = recent { unfinished(it) && it.progress!! > 0 }
 
-    fun tags(): List<String> = rows.values.filter { it.key in read }.flatMap { it.tags }.distinct().sortedWith(NATURAL)
+    fun tags(): List<String> = rows.values.filter { if (it.folder) it.key in counts else it.key in read }.flatMap { it.tags }.distinct().sortedWith(NATURAL)
 
     companion object {
         /** Past this a file counts as read: the last lines rarely reach the top of the screen. */

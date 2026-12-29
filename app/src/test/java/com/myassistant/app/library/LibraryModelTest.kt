@@ -88,6 +88,7 @@ class LibraryModelTest {
         val m = opened()
         m.setPinned("ب.md", true); assertEquals("ب.md", m.s.folder.files.first().key)
         m.setTags("جوه/ج.md", listOf("دين")); assertEquals(listOf("دين"), m.s.tags); m.setTag("دين"); assertEquals("جوه/ج.md", m.s.folder.files.single().key)
+        m.setTags("جوه", listOf("شغل")); assertEquals(listOf("دين", "شغل"), m.s.tags); m.setTag("شغل"); assertEquals("جوه", m.s.folder.folders.single().key); assertTrue(m.s.folder.files.isEmpty()); m.setTags("جوه", emptyList())
         m.setTag(null); m.setFavourite("جوه", true); m.setFilter(LibraryFilter.FAVOURITES); assertEquals("جوه", m.s.folder.folders.single().key); assertTrue(m.s.folder.files.isEmpty())
         m.setFilter(LibraryFilter.ALL); m.hide("أ.md", true); assertEquals(1, m.s.folder.files.size); assertEquals(1, m.s.folder.hidden)
         m.showHidden(true); assertEquals("أ.md", m.s.folder.files.single().key); assertTrue("أ.md" in tree.files); assertTrue(m.back()); assertFalse(m.s.folder.showingHidden)

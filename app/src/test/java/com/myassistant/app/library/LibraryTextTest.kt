@@ -128,6 +128,25 @@ class LibraryTextTest {
         assertEquals("", sb.toString())
     }
 
+    /** The words are there hundreds of times: one far down that fits as well still makes it uncertain. */
+    @Test fun aMarkOnACommonWordIsNeverGuessed() {
+        val a = Anchors.of("قبل كلمة بعد", TextSpan(4, 8))
+        val many = "س كلمة ص\n".repeat(600)
+        assertNull(Anchors.find("- قبل كلمة بعد\n" + many + "- قبل كلمة بعد", a))
+        val once = many + "- قبل كلمة بعد"; assertEquals(TextSpan(once.length - 8, once.length - 4), Anchors.find(once, a))
+    }
+
+    /** On and off again gives the same text back, line by line. */
+    @Test fun formattingSeveralLinesTurnsOff() {
+        for (sign in listOf("**", "*")) for (t in listOf("أول\nتاني", "أول \n\n  تاني", "**أ**\nب".takeIf { sign == "*" } ?: "*أ*\nب")) {
+            val on = MarkdownEdit.wrap(t, 0, t.length, sign); val x = on.on(t)
+            assertEquals(t, MarkdownEdit.wrap(x, on.selectFrom, on.selectTo, sign).on(x))
+        }
+        fun bold(t: String) = MarkdownEdit.wrap(t, 0, t.length, "**").on(t)
+        assertEquals("**أول** \n**تاني**", bold("أول \nتاني")); assertEquals("**أ**\n**ب**", bold("**أ**\nب")); assertEquals("أ\nب", bold("**أ\nب**"))
+        assertEquals("**أ و ب**", bold("**أ** و **ب**"))
+    }
+
     private fun MarkdownEdit.Change.on(t: String) = t.substring(0, start) + replacement + t.substring(end)
 
     @Test fun formattingGoesOnAndOff() {

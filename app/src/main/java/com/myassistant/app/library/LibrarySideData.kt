@@ -61,7 +61,7 @@ object LibrarySideData {
             if (r.favourite) store.favourite(key, r.folder, true)
             if (r.hidden && here == null) store.hidden(key, r.folder, true)
             if (r.folder && here?.color == null && here?.icon == null && (r.color != null || r.icon != null)) store.look(key, r.color, r.icon)
-            if (r.tags.isNotEmpty()) store.tags(key, here?.tags.orEmpty() + r.tags)
+            if (r.tags.isNotEmpty()) store.tags(key, here?.tags.orEmpty() + r.tags, r.folder)
             if (r.progress != null && r.opened > (here?.opened ?: 0)) { store.reading(key, r.place, r.words, r.length, r.progress); store.opened(key, r.opened) }
             val have = store.marks(key).mapTo(HashSet()) { Triple(it.kind, it.anchor.quote, it.created) }
             // Loose until the file is opened and its words are found.
