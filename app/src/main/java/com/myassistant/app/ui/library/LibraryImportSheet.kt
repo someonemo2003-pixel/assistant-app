@@ -70,7 +70,7 @@ internal fun LibraryImportSheet(batch: ImportState, state: LibraryUiState, actio
             }
             if (!busy) item(key = "finish") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (batch.finished && batch.failed > 0)
+                    if (batch.failed > 0)
                         LibraryButton("جرّب الفاشل بس (${batch.failed})", actions::retryImport,
                             Modifier.fillMaxWidth(), NovaIcons.Refresh, enabled = writable)
                     if (editable && candidates.isNotEmpty()) LibraryButton(

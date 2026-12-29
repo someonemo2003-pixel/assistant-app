@@ -123,7 +123,7 @@ class LibraryModel(
         scope.launch {
             try { keepDraft(); keepPlace() } catch (_: LibraryException) { }
             writing = null; open = null
-            _state.update { it.copy(stage = LibraryStage.LOST, reader = null, editor = null, removal = null, pending = emptySet(), import = it.import?.copy(running = false)) }
+            _state.update { it.copy(stage = LibraryStage.LOST, reader = null, editor = null, removal = null, pending = emptySet(), import = it.import?.copy(running = false, receiving = false)) }
         }
     }
 
@@ -492,13 +492,23 @@ class LibraryModel(
         _state.update { it.copy(import = (it.import ?: ImportState(target = target)).copy(receiving = true, finished = false)) }
         importJob = go {
             before?.join()
-            val had = bg { inbox.waiting().size }
-            val all = bg { inbox.receive(from) }
-            val new = all.drop(had)
-            new.zip(from).forEach { (w, s) -> sources[w.id] = s }
-            if (new.size < from.size) said("ممكن تضيف لحد ${LibraryImport.MOST} ملف في المرة.")
-            offer(all)
+            try {
+                val had = bg { inbox.waiting().size }
+                val all = bg { inbox.receive(from) }
+                val new = all.drop(had)
+                new.zip(from).forEach { (w, s) -> sources[w.id] = s }
+                if (new.size < from.size) said("ممكن تضيف لحد ${LibraryImport.MOST} ملف في المرة.")
+                offer(all)
+            } finally { received() }
         }
+    }
+
+    private fun received() = _state.update { it.copy(import = it.import?.copy(receiving = false)) }
+
+    /** Asks the app a file came from once more. Null when that can't be done any more, as after a restart. */
+    private suspend fun again(id: Long): LibraryImport.Waiting? {
+        val s = sources.remove(id) ?: return null
+        return bg { inbox.drop(id); inbox.receive(listOf(s)).last() }.also { sources[it.id] = s }
     }
 
     /** Shows what waits, and what stands in the way of each in the folder chosen. */
@@ -579,19 +589,36 @@ class LibraryModel(
     override fun retryImport() {
         val i = now.import ?: return
         if (i.running || i.receiving || tree == null) return
+        val failed = i.items.filter { it.status == ImportStatus.FAILED }
+        if (!i.finished) {
+            // Nothing was added yet: they join the rest, and the user still says when and where.
+            _state.update { it.copy(import = i.copy(receiving = true)) }
+            importJob = go {
+                try {
+                    if (failed.mapNotNull { again(it.id) }.isEmpty()) said(GONE)
+                    offer(bg { inbox.waiting() })
+                    val chosen = i.items.associateBy { it.id }
+                    _state.update { s ->
+                        s.copy(import = s.import?.let { n -> n.copy(items = n.items.map { x -> chosen[x.id]?.takeIf { it.status == x.status }?.let { x.copy(choice = it.choice, newName = it.newName) } ?: x }) })
+                    }
+                } finally { received() }
+            }
+            return
+        }
         importJob = go {
             val again = ArrayList<ImportItem>()
             val waiting = bg { inbox.waiting() }.associateBy { it.id }
-            for (f in i.items.filter { it.status == ImportStatus.FAILED }) {
+            var gone = 0
+            for (f in failed) {
                 if (waiting[f.id]?.problem == null && waiting[f.id] != null) { again += f; continue }
-                // It never got as far as Nova: ask the app it came from once more.
-                val s = sources.remove(f.id) ?: continue
-                val w = bg { inbox.drop(f.id); inbox.receive(listOf(s)).last() }
-                sources[w.id] = s
+                // It never got as far as Nova.
+                val w = again(f.id)
+                if (w == null) { gone++; continue }
                 val new = f.copy(id = w.id, size = w.size, problem = w.problem)
                 item(f.id) { new }
                 if (w.problem == null) again += new
             }
+            if (gone > 0) said(GONE)
             copyIn(again)
         }
     }
@@ -783,6 +810,8 @@ class LibraryModel(
     private var writing: Writing? = null
     private val drafts = Mutex()
     private var draftJob: Job? = null
+    /** What [draftJob] is for. */
+    private var drafting: Writing? = null
 
     private fun writer(make: (EditorState) -> EditorState) = _state.update { s -> s.copy(editor = s.editor?.let(make)) }
 
@@ -852,7 +881,9 @@ class LibraryModel(
         val w = writing ?: return
         if (editor.changes == w.kept || editor.changes == w.clean) return
         if (now.editor?.dirty == false) writer { it.copy(dirty = true) }
-        if (draftJob?.isActive == true) return
+        // One that still sleeps for the text before this one doesn't count: it ends when it wakes.
+        if (drafting === w && draftJob?.isActive == true) return
+        drafting = w
         draftJob = go {
             while (writing === w && editor.changes != w.kept) { pause(if (w.long) 5_000 else 1_000); if (writing === w) keepDraft() }
         }
@@ -996,5 +1027,6 @@ class LibraryModel(
         /** Stands for something that has no name yet, in [LibraryUiState.pending]. */
         const val NEW = ""
         const val SNIPPETS = 40
+        const val GONE = "فيه ملفات لازم تختارها أو تشاركها من الأول."
     }
 }

@@ -75,6 +75,12 @@ class LibraryScanImportTest {
 
     // ---------- adding ----------
 
+    /** It couldn't be read once; the next look at the folder reads it, though the file is the same. */
+    @Test fun aFileThatFailedOnceIsReadLater() {
+        tree.put("أ.md", "كلام عن الصبر"); tree.broken = setOf("أ.md"); scan(); assertTrue(index.search("الصبر").isEmpty())
+        tree.broken = emptySet(); scan(); assertEquals(listOf("أ.md"), index.search("الصبر")); tree.reads = 0; scan(); assertEquals(0, tree.reads)
+    }
+
     private fun import() = LibraryImport(File(tmp.root, "inbox"))
     private fun src(name: String?, text: String) = LibraryImport.Source(name) { text.byteInputStream() }
 

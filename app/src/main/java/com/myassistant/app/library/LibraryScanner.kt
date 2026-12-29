@@ -36,7 +36,7 @@ class LibraryScanner(private val tree: LibraryTree, private val store: LibrarySt
     suspend fun scan(onStep: (Step) -> Unit = {}): Listing {
         val now = list()
         val known = index.all()
-        val changed = now.files.filter { e -> known[e.key].let { it == null || it.size != e.size || it.modified != e.modified } }.sortedByDescending { it.modified }
+        val changed = now.files.filter { e -> known[e.key].let { it == null || it.size != e.size || it.modified != e.modified || unread(e, it) } }.sortedByDescending { it.modified }
         val prints = HashMap<String, String>()
         changed.forEachIndexed { i, e ->
             currentCoroutineContext().ensureActive()
@@ -56,6 +56,9 @@ class LibraryScanner(private val tree: LibraryTree, private val store: LibrarySt
         return now
     }
 
+    /** A text that couldn't be read the last time, though it isn't too big: worth another try. */
+    private fun unread(e: LibraryTree.Entry, known: LibraryIndex.Entry) = known.print == null && e.size <= SafeWriter.MAX && DocKind.of(e.name).editable
+
     /** Reads one file into the index; returns its print. */
     fun read(e: LibraryTree.Entry): String? {
         val kind = DocKind.of(e.name)
@@ -66,7 +69,11 @@ class LibraryScanner(private val tree: LibraryTree, private val store: LibrarySt
         }
         val bytes = tree.read(e.key, SafeWriter.MAX)
         val print = TextCodec.print(bytes)
-        val text = TextCodec.decode(bytes).text
+        val text = try { TextCodec.decode(bytes).text } catch (_: LibraryException) {
+            // Read whole, but it isn't text: known by its name, and not tried again until it changes.
+            index.put(LibraryIndex.Entry(e.key, e.size, e.modified, title(e.name), "", print), null)
+            return print
+        }
         val title = title(e.name, text, kind)
         index.put(LibraryIndex.Entry(e.key, e.size, e.modified, title, MarkdownDoc.preview(text, kind, title), print), text)
         if (store.get(e.key) != null) store.follow(e.key, text, print, e.size, e.modified)

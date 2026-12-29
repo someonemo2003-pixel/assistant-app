@@ -1,6 +1,8 @@
 package com.myassistant.app.library
 
 import android.content.Context
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.core.content.edit
 import java.io.File
 
@@ -12,16 +14,30 @@ object LibraryPrivacy {
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("library_place", Context.MODE_PRIVATE)
 
     /** [documentId] is Android's name for the chosen folder; null = no library any more. */
-    fun set(ctx: Context, documentId: String?) = prefs(ctx).edit { putString("path", documentId?.let(::path)) }
+    fun set(ctx: Context, documentId: String?) {
+        // Each user of the phone has a storage of their own: /storage/emulated/0, /storage/emulated/10…
+        val primary = Environment.getExternalStorageDirectory().canonicalPath
+        prefs(ctx).edit { putString("path", documentId?.let { media(ctx, it) ?: path(it, primary) }) }
+    }
+
+    /** A folder picked under "Downloads" can come with a number instead of a path. */
+    private fun media(ctx: Context, documentId: String): String? = runCatching {
+        val id = documentId.removePrefix("msd:").takeIf { it != documentId }?.toLong() ?: return null
+        @Suppress("DEPRECATION") val data = MediaStore.Files.FileColumns.DATA
+        ctx.contentResolver.query(MediaStore.Files.getContentUri("external", id), arrayOf(data), null, null, null)?.use { c -> if (c.moveToFirst()) c.getString(0) else null }
+    }.getOrNull()
 
     fun folder(ctx: Context): File? = prefs(ctx).getString("path", null)?.let(::File)
 
-    /** "primary:Documents/Nova" → /storage/emulated/0/Documents/Nova; a card's name instead of "primary" → /storage/<name>. */
-    fun path(documentId: String): String? {
+    /**
+     * "primary:Documents/Nova" → [primary]/Documents/Nova, and so is "home:Nova"; "raw:" has the whole path after it; a
+     * card's name instead → /storage/<name>.
+     */
+    fun path(documentId: String, primary: String): String? {
         val volume = documentId.substringBefore(':', "")
         val rest = documentId.substringAfter(':', "").trim('/')
         if (volume.isEmpty() || rest.isEmpty() || rest.split('/').any { it == ".." }) return null
-        return if (volume == "primary") "/storage/emulated/0/$rest" else "/storage/$volume/$rest"
+        return when (volume) { "primary" -> "$primary/$rest"; "home" -> "$primary/Documents/$rest"; "raw" -> "/$rest"; else -> "/storage/$volume/$rest" }
     }
 
     /** Files' names don't tell capitals apart on the phone's shared storage. */

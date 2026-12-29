@@ -40,9 +40,11 @@ class LibrarySideDataTest {
     }
 
     @Test fun theAssistantStaysOutOfTheFolder() {
-        val lib = File(LibraryPrivacy.path("primary:Documents/Nova/Library")!!)
-        assertEquals("/storage/emulated/0/Documents/Nova/Library", lib.path.replace('\\', '/')); assertEquals("/storage/1A2B-3C/كتب", LibraryPrivacy.path("1A2B-3C:كتب"))
-        assertNull(LibraryPrivacy.path("primary:")); assertNull(LibraryPrivacy.path("primary:a/../b")); assertNull(LibraryPrivacy.path("cloud-id"))
+        val lib = File(LibraryPrivacy.path("primary:Documents/Nova/Library", "/storage/emulated/0")!!)
+        assertEquals("/storage/emulated/0/Documents/Nova/Library", lib.path.replace('\\', '/')); assertEquals("/storage/1A2B-3C/كتب", LibraryPrivacy.path("1A2B-3C:كتب", "/storage/emulated/0"))
+        assertNull(LibraryPrivacy.path("primary:", "/storage/emulated/0")); assertNull(LibraryPrivacy.path("primary:a/../b", "/storage/emulated/0")); assertNull(LibraryPrivacy.path("cloud-id", "/storage/emulated/0"))
+        assertEquals("/storage/emulated/10/Documents/Nova", LibraryPrivacy.path("primary:Documents/Nova", "/storage/emulated/10")); assertEquals("/storage/emulated/0/Documents/كتب", LibraryPrivacy.path("home:كتب", "/storage/emulated/0"))
+        assertEquals("/storage/emulated/0/Download/كتب", LibraryPrivacy.path("raw:/storage/emulated/0/Download/كتب", "/storage/emulated/0"))
         fun c(p: String) = LibraryPrivacy.covers(File("/s/Documents/Library"), File(p))
         assertTrue(c("/s/Documents/Library") && c("/s/documents/library/أ.md"))
         assertFalse(c("/s/Documents/Library2/a.md")); assertFalse(c("/s/Documents")); assertFalse(LibraryPrivacy.covers(null, File("/s")))

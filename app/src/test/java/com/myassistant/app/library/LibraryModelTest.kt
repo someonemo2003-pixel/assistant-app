@@ -15,6 +15,7 @@ import com.myassistant.app.ui.library.LibrarySort
 import com.myassistant.app.ui.library.LibraryStage
 import com.myassistant.app.ui.library.OpenPlace
 import com.myassistant.app.ui.library.SaveMode
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -44,13 +45,13 @@ class LibraryModelTest {
     private val events = ArrayList<LibraryEvent>()
     private val asks = ArrayList<LibraryAsk>()
 
-    private fun model(): LibraryModel {
+    private fun model(pause: suspend (Long) -> Unit = {}): LibraryModel {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val places = object : LibraryPlaces {
             override fun open() = if (!chosen) null else { tree.list(""); OpenPlace(LibraryPlace("Library", "Documents/Nova/Library", writable), tree, root) }
             override fun leave() { chosen = false }
         }
-        return LibraryModel(places, store, index, SafeWriter(File(tmp.root, "saves")), LibraryImport(File(tmp.root, "inbox")), scope, Dispatchers.Unconfined, clock = { ++tree.time }, pause = {}).also {
+        return LibraryModel(places, store, index, SafeWriter(File(tmp.root, "saves")), LibraryImport(File(tmp.root, "inbox")), scope, Dispatchers.Unconfined, clock = { ++tree.time }, pause = pause).also {
             it.events.onEach { e -> events += e }.launchIn(scope); it.asks.onEach { a -> asks += a }.launchIn(scope)
         }
     }
@@ -192,6 +193,14 @@ class LibraryModelTest {
         assertEquals(LibraryProblem.TOO_BIG, m.s.editor!!.problem); assertEquals("قديم", text("أ.md")); assertEquals(SafeWriter.MAX + 1, store.draft("أ.md")!!.text.length)
     }
 
+    /** Another file is opened while the first one's keeper still sleeps: the second is kept too. */
+    @Test fun theNextFileIsKeptAsADraftToo() {
+        tree.put("أ.md", "أ"); tree.put("ب.md", "ب"); val gate = CompletableDeferred<Unit>()
+        val m = model { if (it == 1_000L) gate.await() }; m.shown()
+        m.open("أ.md"); m.edit(); m.type("أول"); m.closeEditor(); m.closeReader(); m.open("ب.md"); m.edit(); m.type("تاني")
+        assertNull(store.draft("ب.md")); gate.complete(Unit); assertEquals("تاني", store.draft("ب.md")!!.text); assertEquals("أول", store.draft("أ.md")!!.text)
+    }
+
     /** Longer than what Android gives in one row. */
     @Test fun aVeryLongDraft() {
         val long = "كلمة 😀 ".repeat(150_000); tree.put("أ.md", "x"); val m = opened(); m.open("أ.md"); m.edit(); m.type(long)
@@ -243,6 +252,16 @@ class LibraryModelTest {
         assertEquals(listOf(ImportStatus.DONE, ImportStatus.DONE, ImportStatus.SKIPPED, ImportStatus.FAILED), m.s.import!!.items.map { it.status }); assertEquals("ب", text("تاني.md")); assertEquals("قديم", text("موجود.md"))
         ok = true; m.retryImport(); assertEquals("ع", text("عنيد.md")); assertEquals(3, m.s.import!!.done); assertTrue(m.s.import!!.finished)
         m.closeImport(); assertNull(m.s.import); assertTrue(File(tmp.root, "inbox").listFiles()!!.isEmpty()); assertEquals(4, m.s.folder.files.size)
+    }
+
+    /** None could be read: they can be asked for again before anything is added, and nothing is added until the user says. */
+    @Test fun filesThatCouldNotBeReadAreAskedForAgain() {
+        val m = opened(); var ok = false
+        m.receive(listOf(LibraryImport.Source("أ.md") { if (ok) "أ".byteInputStream() else null })); assertEquals(ImportStatus.FAILED, m.s.import!!.items.single().status)
+        m.retryImport(); assertEquals(ImportStatus.FAILED, m.s.import!!.items.single().status); assertFalse(m.s.import!!.receiving)
+        ok = true; m.receive(listOf(LibraryImport.Source("ب.md") { "ب".byteInputStream() })); m.setImportChoice(m.s.import!!.items[1].id, ImportChoice.RENAME, "ت.md")
+        m.retryImport(); assertEquals(listOf("ب.md" to "ت.md", "أ.md" to "أ.md"), m.s.import!!.items.map { it.name to it.newName }); assertTrue(m.s.import!!.items.all { it.status == ImportStatus.READY }); assertTrue(tree.files.isEmpty())
+        m.startImport(); assertEquals(setOf("أ.md", "ت.md"), tree.files.keys)
     }
 
     /** Shared, then Nova was closed before the user chose where. */
