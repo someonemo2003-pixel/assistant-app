@@ -37,19 +37,20 @@ class LibraryScanner(private val tree: LibraryTree, private val store: LibrarySt
         val now = list()
         val known = index.all()
         val changed = now.files.filter { e -> known[e.key].let { it == null || it.size != e.size || it.modified != e.modified || unread(e, it) } }.sortedByDescending { it.modified }
-        val prints = HashMap<String, String>()
         changed.forEachIndexed { i, e ->
             currentCoroutineContext().ensureActive()
             onStep(Step(i, changed.size - i))
             // One bad file doesn't stop the rest; it can still be found by its name.
-            try { read(e)?.let { prints[e.key] = it } } catch (x: LibraryException) {
+            try { read(e) } catch (x: LibraryException) {
                 if (x.problem == LibraryProblem.NO_ACCESS) throw x
                 index.put(LibraryIndex.Entry(e.key, e.size, e.modified, title(e.name), "", null), null)
             }
         }
         if (now.whole) {
             val present = now.files.mapTo(HashSet()) { it.key }
-            store.rejoin(present, prints)
+            // Those of a scan that was stopped or couldn't see every folder are still among them.
+            store.rejoin(present, index.fresh())
+            index.settled()
             index.remove(known.keys - present)
         }
         onStep(Step(changed.size, 0))

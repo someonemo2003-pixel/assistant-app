@@ -75,6 +75,14 @@ class LibraryScanImportTest {
 
     // ---------- adding ----------
 
+    /** Renamed in Files while another folder couldn't be opened: its marks follow once everything can be seen. */
+    @Test fun aRenameIsStillFoundAfterAnIncompleteScan() {
+        val text = "كلام عن الصبر"; tree.put("أ.md", text); tree.put("شغل/ب.md", "x"); scan()
+        store.follow("أ.md", text, TextCodec.print(text.toByteArray()), 1, 1); store.addMark("أ.md", MarkKind.NOTE, Anchors.of(text, TextSpan(8, 13)), "مهم", 0, 1)
+        tree.closed = setOf("شغل"); tree.rename("أ.md", "ج.md"); scan(); assertTrue(store.marks("ج.md").isEmpty())
+        tree.closed = emptySet(); scan(); assertEquals("مهم", store.marks("ج.md").single().note); assertTrue(store.marks("أ.md").isEmpty()); assertTrue(index.fresh().isEmpty())
+    }
+
     /** It couldn't be read once; the next look at the folder reads it, though the file is the same. */
     @Test fun aFileThatFailedOnceIsReadLater() {
         tree.put("أ.md", "كلام عن الصبر"); tree.broken = setOf("أ.md"); scan(); assertTrue(index.search("الصبر").isEmpty())

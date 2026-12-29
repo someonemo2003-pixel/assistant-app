@@ -14,7 +14,7 @@ class LibraryIndex(ctx: Context) : SQLiteOpenHelper(ctx, "library_index.db", nul
     data class Entry(val key: String, val size: Long, val modified: Long, val title: String, val preview: String, val print: String?)
 
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, modified INTEGER NOT NULL, title TEXT NOT NULL, preview TEXT NOT NULL, print TEXT)")
+        db.execSQL("CREATE TABLE files (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, size INTEGER NOT NULL, modified INTEGER NOT NULL, title TEXT NOT NULL, preview TEXT NOT NULL, print TEXT, fresh INTEGER NOT NULL DEFAULT 1)")
         db.execSQL("CREATE INDEX files_print ON files(print)")
         db.execSQL("CREATE VIRTUAL TABLE words USING fts4(name, body, tokenize=simple)")
     }
@@ -40,6 +40,12 @@ class LibraryIndex(ctx: Context) : SQLiteOpenHelper(ctx, "library_index.db", nul
     fun same(print: String): List<String> = readableDatabase.rawQuery("SELECT path FROM files WHERE print = ? ORDER BY path", arrayOf(print)).use { c ->
         buildList { while (c.moveToNext()) add(c.getString(0)) }
     }
+
+    /** What was read since the last time the whole folder was seen, with its print: any of it may be a file that was renamed. */
+    fun fresh(): Map<String, String> = readableDatabase.rawQuery("SELECT path, print FROM files WHERE fresh = 1 AND print IS NOT NULL", null).use { c ->
+        buildMap { while (c.moveToNext()) put(c.getString(0), c.getString(1)) }
+    }
+    fun settled() = write { execSQL("UPDATE files SET fresh = 0 WHERE fresh = 1") }
 
     /** [body] is null for a file whose words can't be read (a picture, a locked PDF): its name can still be found. */
     fun put(e: Entry, body: String?) = write {
