@@ -5,12 +5,26 @@ import android.os.Environment
 import android.provider.MediaStore
 import androidx.core.content.edit
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Where the library is, for the assistant's file tools to stay out of it. Nova may read every file on the phone, so
- * without this a question in the chat could bring the library's texts to a brain on the internet.
+ * Where the library is, for the assistant's file and screen tools to stay out of it. Nova may read every file on the
+ * phone and what's on its screen, so without this a question in the chat could bring the library's texts to a brain on
+ * the internet.
  */
 object LibraryPrivacy {
+    /** What the assistant is told instead of the screen. */
+    const val HIDDEN = "«مكتبتي» (the user's private library) is open, so the screen can't be read, typed in or captured. Don't try another way: " +
+        "tell the user to leave the library first if this needs the screen."
+
+    private val open = AtomicInteger()
+
+    /** The library's page came on the screen, or left it. */
+    fun shown(on: Boolean) { if (on) open.incrementAndGet() else open.decrementAndGet() }
+
+    /** True for Nova's own window ([pkg]) while the library is in it. Other apps stay readable, and so does all of it for TalkBack. */
+    fun hides(pkg: CharSequence?, nova: String): Boolean = open.get() > 0 && pkg?.toString() == nova
+
     private fun prefs(ctx: Context) = ctx.getSharedPreferences("library_place", Context.MODE_PRIVATE)
 
     /** [documentId] is Android's name for the chosen folder; null = no library any more. */

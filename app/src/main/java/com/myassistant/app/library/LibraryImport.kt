@@ -89,8 +89,8 @@ class LibraryImport(private val dir: File) {
         val seen = HashSet<String>()
         return list.filter { it.problem == null }.associate { w ->
             val free = LibraryNames.free(w.name, here)
-            // The index can be behind: a file it remembers may be gone.
-            val twin = !seen.add(w.print) || index.same(w.print).any { k -> tree.find(k) != null }
+            // The index can be behind: a file it remembers may be gone, or changed since. One that can't be read isn't a twin.
+            val twin = !seen.add(w.print) || index.same(w.print).any { k -> try { tree.find(k)?.size == w.size && tree.print(k) == w.print } catch (_: LibraryException) { false } }
             here += free
             w.id to ((if (twin) Clash.DUPLICATE else if (free != w.name) Clash.NAME_TAKEN else Clash.NONE) to free)
         }

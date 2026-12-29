@@ -9,6 +9,7 @@ import com.myassistant.app.control.ScreenNodes.exact
 import com.myassistant.app.control.ScreenNodes.isTitle
 import com.myassistant.app.control.ScreenNodes.ownerCard
 import com.myassistant.app.control.ScreenNodes.collect
+import com.myassistant.app.library.LibraryPrivacy
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
@@ -733,9 +734,11 @@ class ScreenService : AccessibilityService() {
         return if (label.isNotEmpty()) "text:$label" else id?.let { "id:$it" }
     }
 
+    private fun private(n: AccessibilityNodeInfo) = LibraryPrivacy.hides(n.packageName, packageName)
+
     /** Finds an element by "id:..." or "text:..." (fast, native lookup). */
     fun find(selector: String): AccessibilityNodeInfo? {
-        val root = rootInActiveWindow ?: return null
+        val root = rootInActiveWindow?.takeUnless(::private) ?: return null
         return when {
             selector.startsWith("id:") ->
                 root.findAccessibilityNodeInfosByViewId(selector.removePrefix("id:")).firstOrNull { it.isVisibleToUser }
@@ -785,10 +788,13 @@ class ScreenService : AccessibilityService() {
             if (isEmpty()) windows.mapNotNullTo(this) { it.root }
         }
         if (roots.isEmpty()) return "Screen not available (the phone may be locked)."
+        if (roots.any(::private)) { lastElements = emptyList(); return LibraryPrivacy.HIDDEN }
         val elements = mutableListOf<AccessibilityNodeInfo>()
         val lines = mutableListOf<String>()
         val pkg = roots.first().packageName?.toString().orEmpty()
         for (root in roots) collect(root, elements, lines, 0, maxElements)
+        // The library may have opened while the screen was being read.
+        if (roots.any(::private)) { lastElements = emptyList(); return LibraryPrivacy.HIDDEN }
         lastElements = elements
         val app = runCatching {
             packageManager.getApplicationLabel(packageManager.getApplicationInfo(pkg, 0)).toString()
@@ -828,6 +834,7 @@ class ScreenService : AccessibilityService() {
     }
 
     fun type(node: AccessibilityNodeInfo?, text: String, append: Boolean): Boolean {
+        if ((node ?: rootInActiveWindow)?.let(::private) == true) return false
         val target = node?.takeIf { it.isEditable }
             ?: rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.takeIf { it.isEditable }
             ?: run { readScreen(); lastElements.firstOrNull { it.isEditable } }
@@ -858,7 +865,7 @@ class ScreenService : AccessibilityService() {
         "notifications" -> performGlobalAction(GLOBAL_ACTION_NOTIFICATIONS)
         "quick_settings" -> performGlobalAction(GLOBAL_ACTION_QUICK_SETTINGS)
         "lock_screen" -> performGlobalAction(GLOBAL_ACTION_LOCK_SCREEN)
-        "screenshot" -> performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
+        "screenshot" -> rootInActiveWindow?.let(::private) != true && performGlobalAction(GLOBAL_ACTION_TAKE_SCREENSHOT)
         else -> false
     }
 

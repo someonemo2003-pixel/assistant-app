@@ -63,6 +63,15 @@ class MarkdownDocTest {
         assertEquals(listOf("# مش عنوان", "  *نجوم*"), b.map { it.text }); assertTrue(MarkdownDoc.outline(b).isEmpty())
     }
 
+    /** Every block can say where it is in the file, also one that is only spaces. */
+    @Test fun spacesAloneKeepTheirPlace() {
+        val gap = " ".repeat(9_000)
+        for (t in listOf(gap + "x", "x$gap", "x${gap}y", "-  $gap", "#  $gap", "> $gap", "1.  $gap")) for (b in MarkdownDoc.blocks(t, DocKind.MARKDOWN)) {
+            assertTrue(b.map.rawAt(0) in 0..t.length); assertTrue(b.map.shownAt(b.source.start) >= 0)
+        }
+        assertEquals(listOf("x"), MarkdownDoc.blocks(gap + "x", DocKind.MARKDOWN).map { it.text.trim() })
+    }
+
     @Test fun longFilesAreCutIntoPiecesInOrder() {
         val t = (1..60).joinToString("\n\n") { n -> (if (n % 10 == 1) "## باب $n\n\n" else "") + "كلمة ".repeat(120) } + "\n" + "ن".repeat(50_000)
         val s = MarkdownDoc.sections(md(t))

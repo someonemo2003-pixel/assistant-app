@@ -47,6 +47,15 @@ class LibrarySideDataTest {
         assertTrue(LibrarySideData.read("""{"kind":"nova-library-reading","version":1,"files":[{"path":"../x"},{"path":""},5]}""").isEmpty())
     }
 
+    @Test fun theAssistantDoesNotReadTheLibraryOnTheScreen() {
+        val nova = "com.myassistant.app"
+        assertFalse(LibraryPrivacy.hides(nova, nova))
+        // Turning the phone can bring the new page before the old one goes.
+        LibraryPrivacy.shown(true); LibraryPrivacy.shown(true); LibraryPrivacy.shown(false)
+        assertTrue(LibraryPrivacy.hides(nova, nova)); assertFalse(LibraryPrivacy.hides("com.other", nova)); assertFalse(LibraryPrivacy.hides(null, nova))
+        LibraryPrivacy.shown(false); assertFalse(LibraryPrivacy.hides(nova, nova))
+    }
+
     @Test fun theAssistantStaysOutOfTheFolder() {
         val lib = File(LibraryPrivacy.path("primary:Documents/Nova/Library", "/storage/emulated/0")!!)
         assertEquals("/storage/emulated/0/Documents/Nova/Library", lib.path.replace('\\', '/')); assertEquals("/storage/1A2B-3C/كتب", LibraryPrivacy.path("1A2B-3C:كتب", "/storage/emulated/0"))

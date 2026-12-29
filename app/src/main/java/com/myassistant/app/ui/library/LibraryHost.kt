@@ -151,6 +151,9 @@ fun LibraryHost(share: LibraryShare?, onShareTaken: () -> Unit, onExit: () -> Un
     val out = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { u -> u?.let { model.exportTo { ctx.applicationContext.contentResolver.openOutputStream(it, "wt") } } }
     val back = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u -> u?.let { model.importFrom { ctx.applicationContext.contentResolver.openInputStream(it) } } }
 
+    // Before anything of it is drawn: the assistant's screen tools don't read this page.
+    DisposableEffect(Unit) { LibraryPrivacy.shown(true); onDispose { LibraryPrivacy.shown(false) } }
+
     val life = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(life) {
         val watch = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_START) model.shown() else if (e == Lifecycle.Event.ON_STOP) model.leaving() }

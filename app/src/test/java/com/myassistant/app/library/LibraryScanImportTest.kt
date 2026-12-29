@@ -107,6 +107,14 @@ class LibraryScanImportTest {
         import().clear(); assertTrue(File(tmp.root, "inbox").listFiles()!!.isEmpty())
     }
 
+    /** The index still remembers what the file had before it was changed outside Nova. */
+    @Test fun aChangedFileIsNotADuplicate() {
+        tree.put("أ.md", "نص واحد"); tree.put("ب.md", "نص تاني"); scan()
+        val list = import().receive(listOf(src("جديد.md", "نص واحد"), src("كمان.md", "نص تاني"))); tree.put("أ.md", "نص غيره")
+        assertEquals(listOf(LibraryImport.Clash.NONE, LibraryImport.Clash.DUPLICATE), import().check(list, tree, index, "").let { c -> list.map { c[it.id]!!.first } })
+        tree.broken = setOf("ب.md"); assertEquals(LibraryImport.Clash.NONE, import().check(list, tree, index, "")[list[1].id]!!.first)
+    }
+
     @Test fun aBadCopyIsTakenBackAndCanBeTriedAgain() {
         val w = import().receive(listOf(src("أ.md", "نص كامل"))).single()
         tree.damages = true

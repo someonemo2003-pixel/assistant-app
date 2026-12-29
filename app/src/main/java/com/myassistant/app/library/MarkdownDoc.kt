@@ -53,7 +53,7 @@ object MarkdownDoc {
             }
             if (f != null) { flush(); fence = f; return@lines }
             if (blank(text, a, z)) { flush(); return@lines }
-            if (z - a > PARAGRAPH) { flush(); cut(a, z, text) { x, y -> out += inline(BlockKind.PARAGRAPH, 0, text, x, listOf(TextSpan(x, y)), null) }; return@lines }
+            if (z - a > PARAGRAPH) { flush(); cut(a, z, text) { x, y -> if (!blank(text, x, y)) out += inline(BlockKind.PARAGRAPH, 0, text, x, listOf(TextSpan(x, y)), null) }; return@lines }
             HEADING.find(line)?.let { m ->
                 flush()
                 val end = HEADING_END.find(line, m.value.length.coerceAtMost(line.length))?.range?.first ?: line.length
@@ -150,6 +150,8 @@ object MarkdownDoc {
         val marks = ArrayList<Inline>()
         spans(s, 0, s.length, places, out, marks, 0)
         if (out.text.isEmpty()) out.put(s, places.firstOrNull() ?: from)
+        // Nothing but spaces: it still has a place in the text.
+        if (out.raw.isEmpty()) { out.shown += 0; out.raw += from }
         return DocBlock(kind, level, out.text.toString(), marks, TextSpan(from, end), SourceMap(out.shown.toIntArray(), out.raw.toIntArray()), marker)
     }
 
