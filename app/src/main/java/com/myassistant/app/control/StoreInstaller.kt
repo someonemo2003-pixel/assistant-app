@@ -11,6 +11,7 @@ import com.myassistant.app.admin.StoreGate
 import com.myassistant.app.admin.StoreRules
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 
 /**
@@ -34,7 +35,7 @@ internal object StoreInstaller {
 
     suspend fun install(ctx: Context, app: StoreApp): Result {
         val page = Intent(Intent.ACTION_VIEW, "market://details?id=${app.pkg}".toUri())
-        return drive(ctx, listOf(page), INSTALL, CANCEL, done = OPEN) { root, words ->
+        return drive(ctx, listOf(page), INSTALL, CANCEL, done = OPEN, app = app) { root, words ->
             // The app's own page (its name and publisher), and only the buttons in its own place on it.
             val publisher = labelled(root, app.publisher).minByOrNull { bounds(it).bottom }
             if (publisher == null || labelled(root, app.name).isEmpty()) null
@@ -77,35 +78,52 @@ internal object StoreInstaller {
      */
     private suspend fun drive(
         ctx: Context, pages: List<Intent>, button: List<String>, started: List<String>, done: List<String>,
+        app: StoreApp? = null,
         find: (AccessibilityNodeInfo, List<String>) -> List<AccessibilityNodeInfo>?,
-    ): Result = withContext(Dispatchers.Default) {
-        StoreGate.openFor(ctx, DRIVE_MS)
-        val opened = pages.any { i ->
-            runCatching { ctx.startActivity(i.setPackage(StoreRules.PLAY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
-        }
-        if (!opened) { StoreGate.close(ctx); return@withContext Result.STOPPED }
-
+    ): Result {
         var pressed = false
-        val end = SystemClock.uptimeMillis() + 20_000
-        while (SystemClock.uptimeMillis() < end) {
-            delay(400)
-            if (StoreGate.notNow(ctx) != null) { StoreGate.close(ctx); return@withContext if (pressed) Result.UNSURE else Result.STOPPED }
-            val s = ScreenService.current ?: continue
-            s.detailed(true)
-            val root = s.rootInActiveWindow?.takeIf { it.packageName?.toString() == StoreRules.PLAY } ?: continue
-            val buttons = find(root, button) ?: continue
-            // "Cancel" in place of the button: the download is on (from this press or an earlier one).
-            if (buttons.isEmpty() && !find(root, started).isNullOrEmpty()) { back(ctx); return@withContext Result.STARTED }
-            if (buttons.isEmpty() && done.isNotEmpty() && !find(root, done).isNullOrEmpty()) {
-                back(ctx)
-                return@withContext if (pressed) Result.STARTED else Result.NOTHING_TO_DO
+        try {
+            return withContext(Dispatchers.Default) {
+                StoreGate.openFor(ctx, DRIVE_MS)
+                val opened = pages.any { i ->
+                    runCatching { ctx.startActivity(i.setPackage(StoreRules.PLAY).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                }
+                if (!opened) { StoreGate.close(ctx); return@withContext Result.STOPPED }
+
+                val end = SystemClock.uptimeMillis() + 20_000
+                while (SystemClock.uptimeMillis() < end) {
+                    delay(400)
+                    if (StoreGate.notNow(ctx) != null) { StoreGate.close(ctx); return@withContext if (pressed) Result.UNSURE else Result.STOPPED }
+                    val s = ScreenService.current ?: continue
+                    s.detailed(true)
+                    val root = s.rootInActiveWindow?.takeIf { it.packageName?.toString() == StoreRules.PLAY } ?: continue
+                    val buttons = find(root, button) ?: continue
+                    // "Cancel" in place of the button: the download is on (from this press or an earlier one).
+                    if (buttons.isEmpty() && !find(root, started).isNullOrEmpty()) {
+                        pressed = true // Play already shows an active download. Keep its completion notice.
+                        back(ctx)
+                        return@withContext Result.STARTED
+                    }
+                    if (buttons.isEmpty() && done.isNotEmpty() && !find(root, done).isNullOrEmpty()) {
+                        back(ctx)
+                        return@withContext if (pressed) Result.STARTED else Result.NOTHING_TO_DO
+                    }
+                    if (pressed) continue
+                    // Two install buttons means an advert or another app is on the page too: never guess between them.
+                    if (buttons.size == 1) {
+                        ensureActive()
+                        pressed = press(buttons.first())
+                    }
+                }
+                StoreGate.openFor(ctx, BY_HAND_MS)
+                if (pressed) Result.UNSURE else Result.NEEDS_USER
             }
-            if (pressed) continue
-            // Two install buttons means an advert or another app is on the page too: never guess between them.
-            if (buttons.size == 1) pressed = press(buttons.first())
+        } catch (e: Exception) {
+            // Cancellation can also arrive as withContext hands the result back to the UI.
+            StoreGate.close(ctx)
+            if (!pressed && app != null) StoreGate.forget(ctx, app.pkg)
+            throw e
         }
-        StoreGate.openFor(ctx, BY_HAND_MS)
-        if (pressed) Result.UNSURE else Result.NEEDS_USER
     }
 
     private fun labelled(root: AccessibilityNodeInfo, words: String) =
