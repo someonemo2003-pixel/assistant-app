@@ -72,6 +72,22 @@ class SafeWriterTest {
         assertEquals("قديم", String(tree.files[KEY]!!)); assertTrue(writer().versions(KEY).isEmpty())
     }
 
+    /** Refused before the file is touched: it couldn't be read back to check it or undo it. */
+    @Test fun nothingTooBigToReadBackIsWritten() {
+        tree.put(KEY, "قديم")
+        assertEquals(LibraryProblem.TOO_BIG, problem { writer().save(tree, KEY, TextCodec.print("قديم".toByteArray()), ByteArray(SafeWriter.MAX + 1)) })
+        assertEquals("قديم", String(tree.files[KEY]!!)); assertTrue(writer().recover(tree).isEmpty())
+    }
+
+    /** A save cut off in one folder is never put back into a file of the same name in another. */
+    @Test fun anotherFolderHasItsOwnSaves() {
+        val w = writer(); w.enter("أ"); tree.put(KEY, "قديم"); tree.dieAfter = 2
+        problem { w.save(tree, KEY, TextCodec.print("قديم".toByteArray()), "جديد تمامًا".toByteArray()) }
+        val other = MemoryTree().apply { put(KEY, "ملف تاني") }
+        w.enter("ب"); assertTrue(w.recover(other).isEmpty()); assertEquals("ملف تاني", String(other.files[KEY]!!))
+        tree.dead = false; w.enter("أ"); assertEquals(SafeWriter.Outcome.RESTORED, w.recover(tree).single().outcome); assertEquals("قديم", String(tree.files[KEY]!!))
+    }
+
     @Test fun knowsItsOwnHalfWrittenFile() {
         fun t(now: String, old: String, new: String) = SafeWriter.torn(now.toByteArray(), old.toByteArray(), new.toByteArray())
         assertTrue(t("XYcdef", "abcdef", "XYZ")); assertTrue(t("XYZdef", "abcdef", "XYZ")); assertTrue(t("abcXYZ1", "abc", "abcXYZ123"))

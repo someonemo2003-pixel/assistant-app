@@ -9,17 +9,23 @@ import java.io.FileOutputStream
  * folder in one step, so: the old text is copied into Nova first, then a note of what is about to happen, then the file is
  * written, read back and compared. If the phone dies in the middle, [recover] puts the old text back the next time.
  *
- * [dir] is a folder of Nova's own. One instance per library; calls take turns.
+ * [dir] is a folder of Nova's own; each library has its own part of it ([enter]). Calls take turns.
  */
 class SafeWriter(private val dir: File, private val clock: () -> Long = System::currentTimeMillis) {
-    private val jobs get() = File(dir, "jobs").apply { mkdirs() }
-    private val kept get() = File(dir, "versions").apply { mkdirs() }
+    private var home = dir
+    private val jobs get() = File(home, "jobs").apply { mkdirs() }
+    private val kept get() = File(home, "versions").apply { mkdirs() }
+
+    /** From now on it's about the library called [root]: what waits for another one stays until that one is back. */
+    @Synchronized fun enter(root: String) { home = File(dir, TextCodec.print(root.toByteArray()).take(24)) }
 
     /**
      * Writes [bytes] over [key] if it is still the version the user opened ([expected] is its [TextCodec.print]).
      * Returns the new print. On any problem the file is as it was.
      */
     @Synchronized fun save(tree: LibraryTree, key: String, expected: String, bytes: ByteArray): String {
+        // It couldn't be read back afterwards, to check it or to undo it.
+        if (bytes.size > MAX) throw LibraryException(LibraryProblem.TOO_BIG)
         val old = tree.read(key, MAX)
         if (TextCodec.print(old) != expected) throw LibraryException(LibraryProblem.CHANGED_OUTSIDE)
         val want = TextCodec.print(bytes)
@@ -76,8 +82,8 @@ class SafeWriter(private val dir: File, private val clock: () -> Long = System::
             if (outcome == Outcome.RESTORED) job.deleteRecursively() else finish(job, key)
             Recovered(key, outcome)
         } catch (e: LibraryException) {
-            // Gone from the folder: the text the user had stays in Nova.
-            if (e.problem == LibraryProblem.NOT_FOUND) { finish(job, key); Recovered(key, Outcome.LEFT) } else null
+            // Gone from the folder, or bigger than anything Nova writes: the text the user had stays in Nova.
+            if (e.problem == LibraryProblem.NOT_FOUND || e.problem == LibraryProblem.TOO_BIG) { finish(job, key); Recovered(key, Outcome.LEFT) } else null
         }
     }
 

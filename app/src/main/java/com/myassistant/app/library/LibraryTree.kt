@@ -12,7 +12,13 @@ interface LibraryTree {
         val canWrite: Boolean = true, val canDelete: Boolean = true,
     )
 
+    /** What [delete] would take. */
+    data class Contents(val files: Int, val folders: Int)
+
+    /** Without hidden things (a name that starts with a dot). */
     fun list(folder: String): List<Entry>
+    /** All that is in [key], itself and hidden things too. */
+    fun count(key: String): Contents
     /** Null when it isn't there. */
     fun find(key: String): Entry?
     /** The whole file; TOO_BIG past [max] bytes. */

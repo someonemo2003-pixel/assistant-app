@@ -30,8 +30,9 @@ class MemoryTree : LibraryTree {
 
     override fun list(folder: String): List<LibraryTree.Entry> {
         alive(); if (folder in closed) fail(LibraryProblem.FAILED); if (folder !in folders) fail(LibraryProblem.NOT_FOUND)
-        return (folders.filter { it.isNotEmpty() } + files.keys).filter { LibraryTree.parent(it) == folder }.mapNotNull(::entry)
+        return (folders.filter { it.isNotEmpty() } + files.keys).filter { LibraryTree.parent(it) == folder && !LibraryTree.name(it).startsWith('.') }.mapNotNull(::entry)
     }
+    override fun count(key: String): LibraryTree.Contents { alive(); entry(key) ?: fail(LibraryProblem.NOT_FOUND); return LibraryTree.Contents(files.keys.count { LibraryTree.inside(it, key) }, folders.count { it.isNotEmpty() && LibraryTree.inside(it, key) }) }
     override fun find(key: String): LibraryTree.Entry? { alive(); return entry(key) }
     override fun read(key: String, max: Int): ByteArray { alive(); reads++; if (key in broken) fail(LibraryProblem.FAILED); val b = files[key] ?: fail(LibraryProblem.NOT_FOUND); if (b.size > max) fail(LibraryProblem.TOO_BIG); return b.copyOf() }
     override fun head(key: String, max: Int): ByteArray { alive(); return (files[key] ?: fail(LibraryProblem.NOT_FOUND)).let { it.copyOf(minOf(max, it.size)) } }

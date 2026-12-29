@@ -26,17 +26,18 @@ data class Draft(val id: Long, val key: String?, val folder: String, val name: S
 
 /**
  * The reader's own data: places, marks, tags, drafts and settings. The texts themselves stay in the user's folder.
- * Rows go by a file's path in the library, and move with it. Blocking: use from IO.
+ * Rows go by a file's path in the library, and move with it. Each folder the user ever chose has its own rows ([enter]):
+ * the same path in another folder is another file. Blocking: use from IO.
  */
 class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) {
     override fun onConfigure(db: SQLiteDatabase) { runCatching { db.execSQL("PRAGMA foreign_keys = ON") } }
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL(
-            "CREATE TABLE docs (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, folder INTEGER NOT NULL DEFAULT 0, print TEXT, " +
+            "CREATE TABLE docs (id INTEGER PRIMARY KEY AUTOINCREMENT, root INTEGER NOT NULL, path TEXT NOT NULL, folder INTEGER NOT NULL DEFAULT 0, print TEXT, " +
                 "size INTEGER NOT NULL DEFAULT 0, modified INTEGER NOT NULL DEFAULT 0, opened INTEGER NOT NULL DEFAULT 0, place INTEGER NOT NULL DEFAULT 0, " +
                 "words TEXT NOT NULL DEFAULT '', length INTEGER NOT NULL DEFAULT 0, progress REAL, pinned INTEGER NOT NULL DEFAULT 0, " +
-                "favourite INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, color INTEGER, icon INTEGER)",
+                "favourite INTEGER NOT NULL DEFAULT 0, hidden INTEGER NOT NULL DEFAULT 0, color INTEGER, icon INTEGER, UNIQUE (root, path))",
         )
         db.execSQL("CREATE TABLE tags (doc INTEGER NOT NULL REFERENCES docs(id) ON DELETE CASCADE, tag TEXT NOT NULL, PRIMARY KEY (doc, tag))")
         db.execSQL(
@@ -46,9 +47,10 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
         )
         db.execSQL("CREATE INDEX marks_of ON marks(doc)")
         db.execSQL(
-            "CREATE TABLE drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT UNIQUE, folder TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, " +
-                "body TEXT NOT NULL, base TEXT, at INTEGER NOT NULL)",
+            "CREATE TABLE drafts (id INTEGER PRIMARY KEY AUTOINCREMENT, root INTEGER NOT NULL, path TEXT, folder TEXT NOT NULL DEFAULT '', name TEXT NOT NULL, " +
+                "body TEXT NOT NULL, base TEXT, at INTEGER NOT NULL, UNIQUE (root, path))",
         )
+        db.execSQL("CREATE TABLE roots (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE)")
         db.execSQL("CREATE TABLE settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)")
     }
 
@@ -64,6 +66,17 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
         readableDatabase.rawQuery(sql, args).use { c -> buildList { while (c.moveToNext()) add(read(c)) } }
 
     private fun Cursor.int(i: Int) = if (isNull(i)) null else getInt(i)
+
+    /** The chosen folder's number in roots; 0 before one is open. */
+    @Volatile private var root = 0L
+
+    /** From now on everything but the settings is about the folder called [name]; what is kept about others waits for them. */
+    fun enter(name: String) {
+        root = write {
+            execSQL("INSERT OR IGNORE INTO roots (name) VALUES (?)", arrayOf<Any>(name))
+            rawQuery("SELECT id FROM roots WHERE name = ?", arrayOf(name)).use { it.moveToNext(); it.getLong(0) }
+        }
+    }
 
     // ---------- settings ----------
 
@@ -84,18 +97,18 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
 
     fun all(): Map<String, DocRow> {
         val tags = rows("SELECT doc, tag FROM tags ORDER BY tag") { it.getLong(0) to it.getString(1) }.groupBy({ it.first }, { it.second })
-        return rows("SELECT $fields FROM docs") { row(it, tags) }.associateBy { it.key }
+        return rows("SELECT $fields FROM docs WHERE root = $root") { row(it, tags) }.associateBy { it.key }
     }
 
     fun get(key: String): DocRow? {
-        val tags = rows("SELECT t.doc, t.tag FROM tags t JOIN docs d ON d.id = t.doc WHERE d.path = ? ORDER BY t.tag", key) { it.getLong(0) to it.getString(1) }
+        val tags = rows("SELECT t.doc, t.tag FROM tags t JOIN docs d ON d.id = t.doc WHERE d.root = $root AND d.path = ? ORDER BY t.tag", key) { it.getLong(0) to it.getString(1) }
             .groupBy({ it.first }, { it.second })
-        return rows("SELECT $fields FROM docs WHERE path = ?", key) { row(it, tags) }.firstOrNull()
+        return rows("SELECT $fields FROM docs WHERE root = $root AND path = ?", key) { row(it, tags) }.firstOrNull()
     }
 
     private fun SQLiteDatabase.idOf(key: String, folder: Boolean = false): Long {
-        execSQL("INSERT OR IGNORE INTO docs (path, folder) VALUES (?, ?)", arrayOf<Any>(key, if (folder) 1 else 0))
-        return rawQuery("SELECT id FROM docs WHERE path = ?", arrayOf(key)).use { it.moveToNext(); it.getLong(0) }
+        execSQL("INSERT OR IGNORE INTO docs (root, path, folder) VALUES ($root, ?, ?)", arrayOf<Any>(key, if (folder) 1 else 0))
+        return rawQuery("SELECT id FROM docs WHERE root = $root AND path = ?", arrayOf(key)).use { it.moveToNext(); it.getLong(0) }
     }
 
     private fun SQLiteDatabase.put(key: String, folder: Boolean = false, fill: ContentValues.() -> Unit) {
@@ -128,12 +141,12 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
         if (from == to) return@write
         for (table in listOf("docs", "drafts")) {
             // By length and not LIKE: "%" and "_" are ordinary letters in a file's name.
-            execSQL("DELETE FROM $table WHERE (path = ? OR substr(path, 1, ?) = ?) AND NOT (path = ? OR substr(path, 1, ?) = ?)",
+            execSQL("DELETE FROM $table WHERE root = $root AND (path = ? OR substr(path, 1, ?) = ?) AND NOT (path = ? OR substr(path, 1, ?) = ?)",
                 arrayOf<Any>(to, units(to) + 1, "$to/", from, units(from) + 1, "$from/"))
-            execSQL("UPDATE $table SET path = ? || substr(path, ?) WHERE path = ? OR substr(path, 1, ?) = ?",
+            execSQL("UPDATE $table SET path = ? || substr(path, ?) WHERE root = $root AND (path = ? OR substr(path, 1, ?) = ?)",
                 arrayOf<Any>(to, units(from) + 1, from, units(from) + 1, "$from/"))
         }
-        execSQL("UPDATE drafts SET folder = ? || substr(folder, ?) WHERE folder = ? OR substr(folder, 1, ?) = ?",
+        execSQL("UPDATE drafts SET folder = ? || substr(folder, ?) WHERE root = $root AND (folder = ? OR substr(folder, 1, ?) = ?)",
             arrayOf<Any>(to, units(from) + 1, from, units(from) + 1, "$from/"))
     }
 
@@ -141,16 +154,16 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
     private fun units(s: String) = s.codePointCount(0, s.length)
 
     fun removed(key: String) = write {
-        for (table in listOf("docs", "drafts")) execSQL("DELETE FROM $table WHERE path = ? OR substr(path, 1, ?) = ?", arrayOf<Any>(key, units(key) + 1, "$key/"))
+        for (table in listOf("docs", "drafts")) execSQL("DELETE FROM $table WHERE root = $root AND (path = ? OR substr(path, 1, ?) = ?)", arrayOf<Any>(key, units(key) + 1, "$key/"))
     }
 
-    fun markCount(key: String): Int = rows("SELECT COUNT(*) FROM marks m JOIN docs d ON d.id = m.doc WHERE d.path = ? OR substr(d.path, 1, ?) = ?",
+    fun markCount(key: String): Int = rows("SELECT COUNT(*) FROM marks m JOIN docs d ON d.id = m.doc WHERE d.root = $root AND (d.path = ? OR substr(d.path, 1, ?) = ?)",
         key, (units(key) + 1).toString(), "$key/") { it.getInt(0) }.first()
 
     // ---------- marks ----------
 
     fun marks(key: String): List<MarkRow> = rows(
-        "SELECT m.id, m.kind, m.a, m.z, m.quote, m.before, m.after, m.note, m.color, m.created, m.loose FROM marks m JOIN docs d ON d.id = m.doc WHERE d.path = ? ORDER BY m.a, m.id", key,
+        "SELECT m.id, m.kind, m.a, m.z, m.quote, m.before, m.after, m.note, m.color, m.created, m.loose FROM marks m JOIN docs d ON d.id = m.doc WHERE d.root = $root AND d.path = ? ORDER BY m.a, m.id", key,
     ) { c ->
         MarkKind.entries.firstOrNull { it.name == c.getString(1) }?.let { k ->
             MarkRow(c.getLong(0), k, Anchor(c.getInt(2), c.getInt(3), c.getString(4), c.getString(5), c.getString(6)), c.getString(7), c.getInt(8), c.getLong(9), c.getInt(10) == 1)
@@ -215,7 +228,7 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
 
     /** The text comes in pieces: Android can't hand over a row of more than 2 MB at once, and a draft can be 5. */
     private fun drafts(where: String, vararg args: String): List<Draft> =
-        rows("SELECT id, path, folder, name, base, at, length(body) FROM drafts WHERE $where", *args) { c ->
+        rows("SELECT id, path, folder, name, base, at, length(body) FROM drafts WHERE root = $root AND $where", *args) { c ->
             Draft(c.getLong(0), c.getString(1), c.getString(2), c.getString(3), "", c.getString(4), c.getLong(5)) to c.getInt(6)
         }.map { (d, length) ->
             d.copy(text = buildString { for (at in 1..length step PIECE) rows("SELECT substr(body, $at, $PIECE) FROM drafts WHERE id = ${d.id}") { append(it.getString(0)) } })
@@ -227,8 +240,8 @@ class LibraryStore(ctx: Context) : SQLiteOpenHelper(ctx, "library.db", null, 1) 
 
     /** [id] is 0 the first time. Returns the draft's id. */
     fun keepDraft(d: Draft): Long = write {
-        val v = ContentValues().apply { put("path", d.key); put("folder", d.folder); put("name", d.name); put("body", d.text); put("base", d.base); put("at", d.at) }
-        val id = if (d.id != 0L) d.id else d.key?.let { k -> rawQuery("SELECT id FROM drafts WHERE path = ?", arrayOf(k)).use { if (it.moveToNext()) it.getLong(0) else 0L } } ?: 0L
+        val v = ContentValues().apply { put("root", root); put("path", d.key); put("folder", d.folder); put("name", d.name); put("body", d.text); put("base", d.base); put("at", d.at) }
+        val id = if (d.id != 0L) d.id else d.key?.let { k -> rawQuery("SELECT id FROM drafts WHERE root = $root AND path = ?", arrayOf(k)).use { if (it.moveToNext()) it.getLong(0) else 0L } } ?: 0L
         if (id != 0L && update("drafts", v, "id = ?", arrayOf(id.toString())) > 0) id else insertOrThrow("drafts", null, v)
     }
 

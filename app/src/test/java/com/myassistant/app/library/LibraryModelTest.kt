@@ -13,6 +13,7 @@ import com.myassistant.app.ui.library.LibraryPlaces
 import com.myassistant.app.ui.library.LibraryShelf
 import com.myassistant.app.ui.library.LibrarySort
 import com.myassistant.app.ui.library.LibraryStage
+import com.myassistant.app.ui.library.OpenPlace
 import com.myassistant.app.ui.library.SaveMode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,13 +40,14 @@ class LibraryModelTest {
     private val tree = MemoryTree()
     private var chosen = true
     private var writable = true
+    private var root = "أ"
     private val events = ArrayList<LibraryEvent>()
     private val asks = ArrayList<LibraryAsk>()
 
     private fun model(): LibraryModel {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val places = object : LibraryPlaces {
-            override fun open() = if (!chosen) null else { tree.list(""); LibraryPlace("Library", "Documents/Nova/Library", writable) to tree }
+            override fun open() = if (!chosen) null else { tree.list(""); OpenPlace(LibraryPlace("Library", "Documents/Nova/Library", writable), tree, root) }
             override fun leave() { chosen = false }
         }
         return LibraryModel(places, store, index, SafeWriter(File(tmp.root, "saves")), LibraryImport(File(tmp.root, "inbox")), scope, Dispatchers.Unconfined, clock = { ++tree.time }, pause = {}).also {
@@ -172,11 +174,21 @@ class LibraryModelTest {
         again.newFile("فاضي", DocKind.TEXT); again.closeEditor(); assertTrue(store.newDrafts().isEmpty())
     }
 
-    /** Choosing another folder in the middle of writing: nothing of the first one is shown or saved in the second. */
+    /** Another folder with the very same file in it: nothing of the first one is shown or saved there, and all of it is back with the first. */
     @Test fun anotherFolderWhileWriting() {
-        tree.put("أ.md", "نص أول"); val m = opened(); m.open("أ.md"); m.edit(); m.type("مسودة")
-        tree.files.clear(); tree.put("أ.md", "ملف تاني خالص"); m.placeChosen()
-        assertNull(m.s.editor); assertNull(m.s.reader); m.open("أ.md"); m.edit(); assertEquals(LibraryProblem.CHANGED_OUTSIDE, m.s.editor!!.problem); assertEquals("ملف تاني خالص", text("أ.md"))
+        tree.put("أ.md", "نص أول"); val m = opened(); m.open("أ.md"); m.addMark(MarkKind.NOTE, TextSpan(0, 2), "مهم"); m.setPinned("أ.md", true)
+        m.edit(); m.type("مسودة"); m.closeEditor(); m.closeReader(); m.newFile("خاطرة", DocKind.MARKDOWN); m.type("لسه")
+        root = "ب"; m.placeChosen()
+        assertNull(m.s.editor); assertNull(m.s.reader); assertFalse(m.s.folder.files.single().pinned)
+        m.open("أ.md"); assertTrue(m.s.reader!!.marks.isEmpty()); m.edit(); assertEquals("نص أول", m.editor.text); assertFalse(m.s.editor!!.dirty)
+        m.closeEditor(); m.closeReader(); tree.put("ب.md", "الصبر"); m.refresh(); root = "أ"; tree.files.remove("ب.md"); m.placeChosen()
+        assertEquals("لسه", m.editor.text); m.closeEditor(); m.search("الصبر"); assertTrue(m.s.search.results.isEmpty()); m.search("")
+        m.open("أ.md"); assertEquals("مهم", m.s.reader!!.marks.single().note); m.edit(); assertEquals("مسودة", m.editor.text); assertEquals("نص أول", text("أ.md"))
+    }
+
+    @Test fun aTextTooBigToSaveStaysADraft() {
+        tree.put("أ.md", "قديم"); val m = opened(); m.open("أ.md"); m.edit(); m.type("a".repeat(SafeWriter.MAX + 1)); m.save(SaveMode.ORIGINAL)
+        assertEquals(LibraryProblem.TOO_BIG, m.s.editor!!.problem); assertEquals("قديم", text("أ.md")); assertEquals(SafeWriter.MAX + 1, store.draft("أ.md")!!.text.length)
     }
 
     /** Longer than what Android gives in one row. */
@@ -201,6 +213,21 @@ class LibraryModelTest {
         tree.put("ف/جديد.md", "مهم"); m.confirmRemove(); assertEquals(4, tree.files.size); assertEquals(3, m.s.removal!!.files)
         m.cancelRemove(); m.confirmRemove(); assertEquals(4, tree.files.size)
         m.askRemove(listOf("ف", "ف/أ.md")); m.confirmRemove(); assertEquals(setOf("ج.md"), tree.files.keys); assertNull(m.s.removal); assertEquals(setOf("ج.md"), index.all().keys)
+    }
+
+    /** What starts with a dot isn't on the page, but it goes with the folder: the user is told. */
+    @Test fun deletingAFolderCountsHiddenFilesToo() {
+        tree.put("ف/.سر.txt", "x"); tree.put("ف/.git/config", "x"); val m = opened(); m.openFolder("ف"); assertTrue(m.s.folder.files.isEmpty()); m.openFolder("")
+        m.askRemove(listOf("ف")); assertEquals(2 to 2, m.s.removal!!.let { it.files to it.folders })
+        tree.put("ف/.جديد", "x"); m.confirmRemove(); assertEquals(3, tree.files.size); assertEquals(3, m.s.removal!!.files)
+    }
+
+    /** One is added and gone from the waiting list; the one that failed is asked for again and must not get its number. */
+    @Test fun aRetriedFileKeepsAnIdOfItsOwn() {
+        val m = opened(); var ok = false
+        m.receive(listOf(LibraryImport.Source("أ.md") { "أ".byteInputStream() }, LibraryImport.Source("ب.md") { if (ok) "ب".byteInputStream() else null }))
+        m.startImport(); ok = true; m.retryImport()
+        assertEquals(2, m.s.import!!.items.map { it.id }.distinct().size); assertEquals(listOf("أ.md", "ب.md"), m.s.import!!.items.map { it.key }); assertEquals("ب", text("ب.md"))
     }
 
     @Test fun addsFiles() {

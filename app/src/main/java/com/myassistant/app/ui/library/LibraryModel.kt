@@ -39,10 +39,13 @@ import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.io.OutputStream
 
+/** The chosen folder, open. [root] is Android's lasting name for it: what Nova keeps about its files goes by it. */
+class OpenPlace(val place: LibraryPlace, val tree: LibraryTree, val root: String)
+
 /** The folder the user chose. */
 interface LibraryPlaces {
     /** Null when none is chosen; NO_ACCESS when Android doesn't let Nova in any more. */
-    fun open(): Pair<LibraryPlace, LibraryTree>?
+    fun open(): OpenPlace?
     fun leave()
 }
 
@@ -152,13 +155,19 @@ class LibraryModel(
     private fun begin() {
         opening?.cancel()
         opening = go {
+            scanJob?.cancelAndJoin()
             bg { load() }
             val opened = try { bg { places.open() } } catch (e: LibraryException) { lost(); return@go }
             if (opened == null) { _state.update { it.copy(stage = LibraryStage.SETUP, place = null) }; return@go }
-            val t = opened.second
-            val back = bg { writer.recover(t) }
+            val t = opened.tree
+            val back = bg {
+                store.enter(opened.root); writer.enter(opened.root)
+                // The index is only ever about one folder; it's made again from the files.
+                if (store.setting("indexed") != opened.root) { index.clear(); store.set("indexed", opened.root) }
+                writer.recover(t)
+            }
             tree = t
-            _state.update { it.copy(stage = LibraryStage.READY, place = opened.first) }
+            _state.update { it.copy(stage = LibraryStage.READY, place = opened.place) }
             if (back.any { it.outcome == SafeWriter.Outcome.RESTORED }) said("فيه حفظ كان اتقطع، ورجّعنا الملف سليم.")
             show("")
             bg { inbox.waiting() }.takeIf { it.isNotEmpty() && now.import?.receiving != true }?.let { offer(it) }
@@ -435,8 +444,7 @@ class LibraryModel(
     private fun count(t: LibraryTree, keys: List<String>): RemovalPlan {
         var files = 0
         var folders = 0
-        val queue = ArrayDeque(keys.map { t.find(it) ?: throw LibraryException(LibraryProblem.NOT_FOUND) })
-        while (queue.isNotEmpty()) { val e = queue.removeFirst(); if (e.folder) { folders++; queue += t.list(e.key) } else files++ }
+        for (k in keys) t.count(k).let { files += it.files; folders += it.folders }
         return RemovalPlan(keys, LibraryTree.name(keys.first()), files, folders, keys.sumOf { store.markCount(it) })
     }
 
@@ -886,6 +894,8 @@ class LibraryModel(
                 keepDraft(text)
                 val into = w.key?.takeIf { mode == SaveMode.ORIGINAL }
                 work.withLock {
+                    // Another folder was chosen meanwhile: the text waits as a draft of the first one.
+                    if (tree !== t) return@go
                     scanJob?.cancelAndJoin()
                     val (key, bytes) = bg { if (into != null) into to over(t, into, w, text) else beside(t, w, text) }
                     drafts.withLock {

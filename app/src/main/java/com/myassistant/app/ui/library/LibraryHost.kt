@@ -45,7 +45,7 @@ class SafPlaces(private val ctx: Context, private val store: LibraryStore) : Lib
     @Volatile var tree: SafTree? = null
         private set
 
-    override fun open(): Pair<LibraryPlace, LibraryTree>? {
+    override fun open(): OpenPlace? {
         val root = store.setting(ROOT)?.let(Uri::parse) ?: return null
         val grant = resolver.persistedUriPermissions.firstOrNull { it.uri == root && it.isReadPermission } ?: throw LibraryException(LibraryProblem.NO_ACCESS)
         val id = DocumentsContract.getTreeDocumentId(root)
@@ -53,7 +53,7 @@ class SafPlaces(private val ctx: Context, private val store: LibraryStore) : Lib
         val t = SafTree(ctx, root)
         val e = t.find("") ?: throw LibraryException(LibraryProblem.NO_ACCESS)
         tree = t
-        return LibraryPlace(e.name, id.substringAfter(':').ifEmpty { e.name }, grant.isWritePermission && e.canWrite) to t
+        return OpenPlace(LibraryPlace(e.name, id.substringAfter(':').ifEmpty { e.name }, grant.isWritePermission && e.canWrite), t, root.toString())
     }
 
     fun choose(uri: Uri) {

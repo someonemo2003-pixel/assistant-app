@@ -19,16 +19,18 @@ class LibraryImport(private val dir: File) {
     data class Waiting(val id: Long, val name: String, val size: Long, val print: String, val problem: LibraryProblem? = null)
 
     private val note get() = File(dir, "batch.json")
+    /** The last id given. One is never given twice: the page still shows files that are done and gone from here. */
+    private var last = 0L
     private fun file(id: Long) = File(dir, "$id.part")
 
     /** Copies them in, adding to what already waits. One that fails doesn't stop the others. */
     @Synchronized fun receive(sources: List<Source>): List<Waiting> {
         dir.mkdirs()
         val before = waiting()
-        var id = (before.maxOfOrNull { it.id } ?: 0) + 1
+        last = maxOf(last, before.maxOfOrNull { it.id } ?: 0)
         val new = sources.take((MOST - before.size).coerceAtLeast(0)).map { s ->
             val name = LibraryNames.clean(s.name, "ملف")
-            val at = id++
+            val at = ++last
             try { copy(s, at, name) } catch (e: Exception) {
                 file(at).delete()
                 Waiting(at, name, 0, "", (e as? LibraryException)?.problem ?: if (e is SecurityException) LibraryProblem.NO_ACCESS else LibraryProblem.FAILED)

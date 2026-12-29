@@ -41,6 +41,22 @@ class SafTree(context: Context, private val root: Uri) : LibraryTree {
         out
     }
 
+    /** By Android's own names, so that nothing is left out for having a name that can't be a key. */
+    override fun count(key: String): LibraryTree.Contents = guard {
+        val e = find(key) ?: fail(LibraryProblem.NOT_FOUND)
+        if (!e.folder) return@guard LibraryTree.Contents(1, 0)
+        var files = 0
+        val seen = hashSetOf(id(key))
+        val queue = ArrayDeque(seen)
+        while (queue.isNotEmpty()) {
+            val children = DocumentsContract.buildChildDocumentsUriUsingTree(root, queue.removeFirst())
+            (resolver.query(children, COLUMNS, null, null, null) ?: fail(LibraryProblem.NO_ACCESS)).use { c ->
+                while (c.moveToNext()) if (c.getString(2) != Document.MIME_TYPE_DIR) files++ else c.getString(0).let { if (seen.add(it)) queue += it }
+            }
+        }
+        LibraryTree.Contents(files, seen.size)
+    }
+
     override fun find(key: String): LibraryTree.Entry? = guard {
         if (key.isEmpty()) return@guard entryOf("", id(""))
         ids[key]?.let { id -> runCatching { entryOf(key, id) }.getOrNull()?.takeIf { it.name == LibraryTree.name(key) }?.let { return@guard it } }

@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.fonts.Font
 import android.graphics.fonts.FontFamily
+import android.graphics.text.LineBreaker
 import android.text.Layout
 import android.text.Spannable
 import android.text.SpannableString
@@ -343,7 +344,7 @@ internal class SectionView(ctx: Context) : TextView(ctx) {
         includeFontPadding = false
         textDirection = View.TEXT_DIRECTION_FIRST_STRONG_RTL
         textAlignment = View.TEXT_ALIGNMENT_TEXT_START
-        breakStrategy = Layout.BREAK_STRATEGY_SIMPLE
+        breakStrategy = LineBreaker.BREAK_STRATEGY_SIMPLE
         hyphenationFrequency = Layout.HYPHENATION_FREQUENCY_NONE
         setPadding(0, 0, 0, 0)
         setTextIsSelectable(true)
