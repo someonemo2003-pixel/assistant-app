@@ -304,7 +304,7 @@ object DeviceOwner {
 
     private fun norm(s: String) = s.trim().lowercase().replace("إ", "ا").replace("أ", "ا").replace(" ", "")
 
-    private fun knownPkg(name: String): String? = KNOWN.entries.firstOrNull { e -> e.value.any { norm(it) == norm(name) } }?.key
+    internal fun knownPkg(name: String): String? = KNOWN.entries.firstOrNull { e -> e.value.any { norm(it) == norm(name) } }?.key
 
     /** All names to look for on store screens for this blocked app (store title first). */
     fun storeNames(b: BlockedApp): List<String> =
@@ -453,6 +453,16 @@ object DeviceOwner {
     /** What the store guard looks for: the block list + other browsers (never allowed). */
     fun storeBlocked(ctx: Context): List<BlockedApp> = activeBlocked(ctx) + BROWSER_NAMES.map { BlockedApp(it, null) }
 
+    /**
+     * Whether /download must refuse an app, by the same lists that remove it after an install. A browser nobody has heard of
+     * can't be told from its name; [onInstalled] removes that one.
+     */
+    fun refuses(ctx: Context, pkg: String?, name: String): Boolean {
+        if (pkg != null && pkg in NEVER_BLOCK) return false
+        if (pkg != null && (blockedBy(pkg, name, blocked(ctx), forced(ctx)) != null || isForbiddenBrowser(ctx, pkg))) return true
+        return storeBlocked(ctx).any { b -> storeNames(b).any { com.myassistant.app.control.ScreenNodes.isTitle(name, it) || norm(it) == norm(name) } }
+    }
+
     private val lastHandled = java.util.concurrent.ConcurrentHashMap<String, Long>()
 
     /**
@@ -484,7 +494,8 @@ object DeviceOwner {
         val pm = ctx.packageManager
         val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
         val list = blocked(ctx)
-        val hit = blockedBy(pkg, label, list, forced(ctx)) ?: return
+        val hit = blockedBy(pkg, label, list, forced(ctx))
+        if (hit == null) { runCatching { StoreGate.installed(ctx, pkg) }; return }
         if (hit.pkg == null) save(ctx, list - hit + hit.copy(pkg = pkg)) // learn the package for next time
         if (isAllowedNow(ctx, hit) || isAllowedNow(ctx, hit.copy(pkg = pkg))) return // allowed for now: leave it
         remove(ctx, pkg)

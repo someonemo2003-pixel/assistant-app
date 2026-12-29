@@ -19,6 +19,11 @@ object ChatLog {
     /** Put on a notification (extras) that its text is already in the chat, so it isn't written twice. */
     const val IN_CHAT = "com.myassistant.app.IN_CHAT"
 
+    /** The label of the morning list of updated apps. It stays on the phone: never sent to a model or used for memory. */
+    const val APP_UPDATES = "🔄 تحديث التطبيقات"
+
+    fun isLocalOnly(m: ChatMessage) = m.providerName == APP_UPDATES
+
     private val _added = MutableSharedFlow<ChatMessage>(extraBufferCapacity = 64)
     /** Messages added from outside the chat screen, for the open chat to show. */
     val added: SharedFlow<ChatMessage> = _added.asSharedFlow()

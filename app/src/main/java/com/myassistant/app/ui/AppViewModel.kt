@@ -345,7 +345,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             withContext(sink) {
                 graph.agent.run(
                     // Only the recent part goes to the model (it keeps its own window); the chat itself never shrinks.
-                    history = messages.takeLast(HISTORY).toMutableList(),
+                    history = messages.takeLast(HISTORY).filterNot { com.myassistant.app.data.ChatLog.isLocalOnly(it) }.toMutableList(),
                     emit = {
                         // Every answer appears word by word, also one that came in one piece (a quick action, a brain that doesn't stream).
                         if (it.role == Role.ASSISTANT && it.text.isNotBlank()) typeOut(it.text)
@@ -489,13 +489,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/adb" -> say(com.myassistant.app.admin.BankPause.openAdb(getApplication()))
             "/bank" -> say(com.myassistant.app.admin.BankPause.setup(getApplication()), "🏦 البنوك")
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings; opened() }
-            "/update" -> {
-                say("بدوّر على تحديث…", "⬆️ التحديث")
-                viewModelScope.launch {
-                    say(runCatching { com.myassistant.app.update.Updater.checkAndInstall(getApplication()) }
-                        .getOrElse { "مقدرتش أشوف التحديثات دلوقتي" }, "⬆️ التحديث")
-                }
-            }
+            "/update" -> updateEverything()
+            "/download" -> download(text.trim().substringAfter(' ', ""))
             "/auto" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.AUTO); say("الوضع: تلقائي") }
             "/talk" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.TALK); say("الوضع: كلام بس") }
             "/phone" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.PHONE); say("الوضع: التحكم في الموبايل") }
@@ -516,7 +511,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /** A line from a /command (or the app itself) that stays in the chat like any answer. */
-    private fun say(text: String, from: String = "⚙️ أمر") {
+    internal fun say(text: String, from: String = "⚙️ أمر") {
         if (text.isNotBlank()) log(ChatMessage(role = Role.ASSISTANT, text = text.trim(), providerName = from))
     }
 
@@ -528,6 +523,26 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         messages += m
         viewModelScope.launch { logLock.withLock { persist(mainId(), m) } }
     }
+
+    /**
+     * Does [work] as Nova's one job, so it never shares the screen with an answer that is using the phone: no answer can
+     * start meanwhile, and ⏹ stops it. False when Nova was already busy.
+     */
+    internal suspend fun alone(status: String, work: suspend () -> Unit): Boolean {
+        if (busy) return false
+        busy = true
+        job = kotlin.coroutines.coroutineContext[Job]
+        com.myassistant.app.agent.AgentStatus.start()
+        com.myassistant.app.agent.AgentStatus.set(status)
+        try { work() } finally { busy = false; com.myassistant.app.agent.AgentStatus.done() }
+        return true
+    }
+
+    /** Returns once every line logged so far is saved. */
+    internal suspend fun awaitSaved() = logLock.withLock { }
+
+    /** What the last /download asked about (see AppViewModelStore.kt). */
+    internal var storeChoices: StoreChoices? = null
 
     /** "/models" asks the chat screen to open the model menu. */
     var modelPickerRequest by mutableStateOf(false)
@@ -669,7 +684,9 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
-    private suspend fun askConfirm(text: String): Boolean = suspendCancellableCoroutine { cont ->
+    internal suspend fun askConfirm(text: String): Boolean = suspendCancellableCoroutine { cont ->
+        // A question this one takes the place of counts as "no", so whoever asked it isn't left waiting.
+        confirmRequest?.answer?.invoke(false)
         // If the assistant is working inside another app, bring ours back so the user sees the question.
         runCatching {
             val app = getApplication<Application>()

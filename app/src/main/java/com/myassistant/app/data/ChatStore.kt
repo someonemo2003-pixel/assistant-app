@@ -98,7 +98,7 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
     /** Recent user/assistant messages that don't have a fingerprint yet: (id, conv, text). */
     fun missingVectors(limit: Int = 300): List<Triple<String, Long, String>> =
         readableDatabase.rawQuery(
-            "SELECT id, conv_id, text FROM messages WHERE role != 'TOOL' AND length(text) > 0 " +
+            "SELECT id, conv_id, text FROM messages WHERE role != 'TOOL' AND length(text) > 0 AND provider IS NOT '${ChatLog.APP_UPDATES}' " +
                 "AND id NOT IN (SELECT msg_id FROM chat_vec) ORDER BY created_at DESC LIMIT ?",
             arrayOf(limit.toString()),
         ).use { c -> buildList { while (c.moveToNext()) add(Triple(c.getString(0), c.getLong(1), c.getString(2))) } }
@@ -210,7 +210,7 @@ class ChatStore(context: Context) : SQLiteOpenHelper(context, "chats.db", null, 
         val rows = readableDatabase.rawQuery(
             "SELECT chat_fts.norm, m.role, m.text, m.created_at, c.title, m.conv_id FROM chat_fts " +
                 "JOIN messages m ON m.id = chat_fts.msg_id JOIN conversations c ON c.id = m.conv_id " +
-                "WHERE chat_fts MATCH ? ORDER BY m.created_at DESC LIMIT 200",
+                "WHERE chat_fts MATCH ? AND m.provider IS NOT '${ChatLog.APP_UPDATES}' ORDER BY m.created_at DESC LIMIT 200",
             arrayOf(match),
         ).use { c ->
             buildList {

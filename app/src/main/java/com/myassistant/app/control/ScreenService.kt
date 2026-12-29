@@ -455,6 +455,18 @@ class ScreenService : AccessibilityService() {
         runCatching { cloneGuard(event) }
         runCatching { edgeGuard(event) }
         val pkg = event.packageName?.toString() ?: return
+        // The store lock: Play opened by hand goes away. Its blocked-app guard below works as before either way.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && pkg == com.myassistant.app.admin.StoreRules.PLAY &&
+            runCatching { com.myassistant.app.admin.StoreGate.mustLeave(this, event.className?.toString()) }.getOrDefault(false) &&
+            com.myassistant.app.admin.AppLock.safeToLeave(this, pkg, rootInActiveWindow?.packageName?.toString()) &&
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        ) toast("المتجر مقفول. اكتب لنوفا /download واسم التطبيق")
+        // The apps the owner locked from the "applock" module's page.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            runCatching { com.myassistant.app.admin.AppLock.mustLeave(this, pkg, event.className?.toString()) }.getOrDefault(false) &&
+            com.myassistant.app.admin.AppLock.safeToLeave(this, pkg, rootInActiveWindow?.packageName?.toString()) &&
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        ) toast("التطبيق ده مقفول. تقدر تفتحه من «قفل التطبيقات» في /modules")
         val isStore = pkg in com.myassistant.app.admin.DeviceOwner.STORE_PKGS || "packageinstaller" in pkg || "permissioncontroller" in pkg
         if (!isStore) {
             if (pkg != "com.android.systemui" && pkg != packageName) clearCovers()
