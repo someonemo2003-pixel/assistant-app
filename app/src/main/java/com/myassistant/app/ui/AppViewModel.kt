@@ -524,6 +524,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch { logLock.withLock { persist(mainId(), m) } }
     }
 
+    /**
+     * Does [work] as Nova's one job, so it never shares the screen with an answer that is using the phone: no answer can
+     * start meanwhile, and ⏹ stops it. False when Nova was already busy.
+     */
+    internal suspend fun alone(status: String, work: suspend () -> Unit): Boolean {
+        if (busy) return false
+        busy = true
+        job = kotlin.coroutines.coroutineContext[Job]
+        com.myassistant.app.agent.AgentStatus.start()
+        com.myassistant.app.agent.AgentStatus.set(status)
+        try { work() } finally { busy = false; com.myassistant.app.agent.AgentStatus.done() }
+        return true
+    }
+
     /** Returns once every line logged so far is saved. */
     internal suspend fun awaitSaved() = logLock.withLock { }
 

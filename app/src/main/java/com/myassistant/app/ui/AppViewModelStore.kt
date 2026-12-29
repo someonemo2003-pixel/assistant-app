@@ -29,12 +29,13 @@ internal class StoreChoices(val apps: List<StoreApp>, private val at: Long = Sys
         if (System.currentTimeMillis() - at > CHOICES_MS) null else answer.toIntOrNull()?.let { apps.getOrNull(it - 1) }
 }
 
-/** Runs one store job; a second one is told to wait instead of fighting over the screen. False when it didn't run. */
+/** Runs one store job; while Nova is busy with anything else it is told to wait. False when it didn't run or was stopped. */
 private suspend fun AppViewModel.storeJob(from: String, work: suspend (Application) -> Unit): Boolean {
     if (!StoreGate.job.tryLock()) { say("لسه شغال في المتجر على اللي قبلها، استنى تخلص.", from); return false }
     try {
-        work(getApplication())
+        if (!alone("شغال في المتجر…") { work(getApplication()) }) { say("نوفا لسه شغال على اللي قبلها، استنى يخلص.", from); return false }
     } catch (e: CancellationException) {
+        say("وقفت الشغل في المتجر.", from)
         throw e
     } catch (e: Exception) {
         say("ما كملتش: ${e.message ?: e.javaClass.simpleName}", from)
