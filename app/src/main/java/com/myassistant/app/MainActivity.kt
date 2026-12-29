@@ -69,7 +69,8 @@ class MainActivity : ComponentActivity() {
             intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0) {
             // «احفظ في أتفرج على إيه»: the page opens with the link ready, and the user saves it there.
             val link = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.take(2000)
-            if (intent.component?.className?.endsWith(".WatchShare") == true && !link.isNullOrBlank() && vm.modules.hasPage("watch")) vm.openPage("watch", link)
+            if (intent.component?.className?.endsWith(com.myassistant.app.library.LibraryGate.SHARE) == true) toLibrary(intent)
+            else if (intent.component?.className?.endsWith(".WatchShare") == true && !link.isNullOrBlank() && vm.modules.hasPage("watch")) vm.openPage("watch", link)
             else shared(intent)
             intent.action = null
         }
@@ -94,13 +95,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    @Suppress("DEPRECATION")
+    private fun files(intent: Intent): List<android.net.Uri> = when (intent.action) {
+        Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
+        else -> listOfNotNull(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
+    }.filterNot { SharedFiles.isNovasOwn(it.scheme, it.authority, it.path, packageName) }
+
+    /** «احفظ في مكتبتي»: goes to the library or nowhere, never on to the chat. */
+    private fun toLibrary(intent: Intent) {
+        val uris = files(intent)
+        val text = if (uris.isEmpty()) intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() else null
+        vm.shareToLibrary(com.myassistant.app.ui.library.LibraryShare(uris, text))
+    }
+
     /** Something shared to Nova: files are attached, text goes in the input box, then the user says what to do. */
     private fun shared(intent: Intent) {
-        @Suppress("DEPRECATION")
-        val uris: List<android.net.Uri> = when (intent.action) {
-            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<android.net.Uri>(Intent.EXTRA_STREAM).orEmpty()
-            else -> listOfNotNull(intent.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM))
-        }.filterNot { SharedFiles.isNovasOwn(it.scheme, it.authority, it.path, packageName) }
+        val uris = files(intent)
         val text = listOfNotNull(intent.getStringExtra(Intent.EXTRA_SUBJECT), intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString())
             .filter { it.isNotBlank() }.distinct().joinToString("\n")
         vm.screen = com.myassistant.app.ui.Screen.Chat

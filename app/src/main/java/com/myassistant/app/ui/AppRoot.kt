@@ -62,6 +62,7 @@ fun AppRoot(vm: AppViewModel = viewModel()) {
                         vm.screen = Screen.Chat
                     }
                 }
+                Screen.Library -> com.myassistant.app.ui.library.LibraryHost(vm.libraryShare, { vm.libraryShare = null }) { vm.screen = Screen.Chat }
                 Screen.Modules -> ModulesScreen(vm)
                 Screen.ModuleSettings -> ModuleSettingsScreen(vm)
             }

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Environment
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
+import com.myassistant.app.library.LibraryPrivacy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -27,6 +28,10 @@ private fun resolve(path: String): File {
     return canonical
 }
 
+/** The folder of «مكتبتي» stays out of the assistant's reach: its texts never go to a brain. */
+private const val PRIVATE = "That is the user's private library folder. The assistant can't list, search, read or open it; the user opens it in «مكتبتي»."
+private fun library(ctx: ToolContext) = LibraryPrivacy.folder(ctx.app)
+
 private fun size(n: Long) = when {
     n >= 1_000_000_000 -> String.format(Locale.US, "%.1f GB", n / 1e9)
     n >= 1_000_000 -> String.format(Locale.US, "%.1f MB", n / 1e6)
@@ -44,7 +49,9 @@ class ListFilesTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         if (!canReadFiles()) return@withContext NO_FILES
         val dir = resolve(args.str("path"))
-        val items = dir.listFiles()?.filterNot { it.name.startsWith(".") } ?: return@withContext "Folder not found: ${args.str("path")}"
+        val library = library(ctx)
+        if (LibraryPrivacy.covers(library, dir)) return@withContext PRIVATE
+        val items = dir.listFiles()?.filterNot { it.name.startsWith(".") || LibraryPrivacy.covers(library, it) } ?: return@withContext "Folder not found: ${args.str("path")}"
         val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
         val sorted = items.sortedWith(compareBy<File>({ !it.isDirectory }, { -it.lastModified() }))
         buildString {
@@ -73,8 +80,10 @@ class SearchFilesTool : Tool {
         val q = args.str("name").lowercase()
         if (q.isEmpty()) return@withContext "Missing name"
         val start = resolve(args.str("folder"))
+        val library = library(ctx)
+        if (LibraryPrivacy.covers(library, start)) return@withContext PRIVATE
         val found = start.walkTopDown()
-            .onEnter { !it.name.startsWith(".") && it.name != "Android" }
+            .onEnter { !it.name.startsWith(".") && it.name != "Android" && !LibraryPrivacy.covers(library, it) }
             .filter { it.isFile && it.name.lowercase().contains(q) }
             .take(40)
             .toList()
@@ -93,6 +102,7 @@ class ReadFileTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String = withContext(Dispatchers.IO) {
         if (!canReadFiles()) return@withContext NO_FILES
         val f = resolve(args.str("path"))
+        if (LibraryPrivacy.covers(library(ctx), f)) return@withContext PRIVATE
         if (!f.isFile) return@withContext "File not found"
         val ext = f.extension.lowercase()
         if (ext !in textTypes) return@withContext "Not a text file ($ext). Use open_file to open it in another app."
@@ -112,6 +122,7 @@ class OpenFileTool : Tool {
     override suspend fun execute(args: JSONObject, ctx: ToolContext): String {
         if (!canReadFiles()) return NO_FILES
         val f = withContext(Dispatchers.IO) { resolve(args.str("path")) }
+        if (LibraryPrivacy.covers(library(ctx), f)) return PRIVATE
         if (!f.isFile) return "File not found"
         val uri = FileProvider.getUriForFile(ctx.app, ctx.app.packageName + ".files", f)
         val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(f.extension.lowercase()) ?: "*/*"
