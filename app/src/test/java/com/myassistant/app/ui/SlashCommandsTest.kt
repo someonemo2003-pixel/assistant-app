@@ -18,4 +18,9 @@ class SlashCommandsTest {
         assertTrue(SlashCommands.matching("ازيك").isEmpty())
         assertTrue(SlashCommands.matching("/modules x").isEmpty())
     }
+
+    @Test fun downloadWaitsForAName() {
+        assertEquals(listOf("/download"), SlashCommands.all.filter { it.takesText }.map { it.command })
+        assertTrue(SlashCommands.matching("/download واتساب").isEmpty())
+    }
 }

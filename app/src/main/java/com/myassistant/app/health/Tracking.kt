@@ -44,6 +44,7 @@ class SampleWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         runCatching { com.myassistant.app.admin.DeviceOwner.enforce(ctx) }
+        runCatching { com.myassistant.app.admin.StoreGate.checkLate(ctx) }
         runCatching { com.myassistant.app.focus.Focus.apply(ctx) }
         runCatching { com.myassistant.app.places.PlaceTracker.start(ctx) } // restarts it if the system stopped it
         runCatching { com.myassistant.app.prayer.Prayers.scheduleNext(ctx) }

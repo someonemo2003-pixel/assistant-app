@@ -235,16 +235,21 @@ class ModuleHost(
         val def = manifest(id)?.settings?.firstOrNull { it.key == key } ?: return "null"
         def.bind?.let { b ->
             if (b.startsWith("auto_reply.") && manifest(id)?.may("reply") != true) return "null"
+            if (b.startsWith("applock.") && !isAppLock(id)) return "null"
             return BINDINGS[b]?.first?.invoke(context) ?: "null"
         }
         return modulePrefs(id).getString("setting:$key", null)
             ?: def.default?.let { if (it is String) ModuleScript.quote(it) else it.toString() } ?: "null"
     }
 
+    /** The app lock belongs to its own module only. */
+    private fun isAppLock(id: String) = id == com.myassistant.app.admin.AppLock.MODULE && manifest(id)?.may("applock") == true
+
     fun setSetting(id: String, key: String, json: String) {
         val def = manifest(id)?.settings?.firstOrNull { it.key == key } ?: return
         def.bind?.let { b ->
             if (b.startsWith("auto_reply.") && manifest(id)?.may("reply") != true) return
+            if (b.startsWith("applock.") && !isAppLock(id)) return
             BINDINGS[b]?.second?.invoke(context, json); return
         }
         modulePrefs(id).edit { putString("setting:$key", json) }
@@ -421,6 +426,8 @@ class ModuleHost(
                 val added = com.myassistant.app.admin.DeviceOwner.forceBlock(context, items)
                 JSONObject().put("added", JSONArray(added)).put("total", com.myassistant.app.admin.DeviceOwner.blocked(context).size).toString()
             }
+            "applock.sync" -> if (!isAppLock(id)) deny("the app lock") else
+                com.myassistant.app.admin.AppLock.sync(context, a.optJSONArray("search")?.let { x -> (0 until x.length()).map { x.optString(it) } }.orEmpty()).toString()
             "block.sites" -> if (!m.may("block")) deny("the block list") else
                 JSONArray(com.myassistant.app.admin.DeviceOwner.blockedSites(context)).toString()
             // Modules run on background threads, but one long wait holds one of the 4 event threads: longer waits go in steps.
@@ -617,6 +624,17 @@ class ModuleHost(
                 { c, v ->
                     val rules = runCatching { JSONArray(v) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.optJSONObject(it) } } ?: return@Pair
                     com.myassistant.app.control.AutoReply.setAwayRules(c, rules)
+                },
+            ),
+            "applock.store" to Pair(
+                { c -> com.myassistant.app.admin.StoreGate.locked(c).toString() },
+                { c, v -> com.myassistant.app.admin.StoreGate.setLocked(c, v.trim() == "true") },
+            ),
+            "applock.apps" to Pair(
+                { c -> JSONArray(com.myassistant.app.admin.AppLock.names(c)).toString() },
+                { c, v ->
+                    val names = runCatching { JSONArray(v) }.getOrNull()?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: return@Pair
+                    com.myassistant.app.admin.AppLock.setNames(c, names)
                 },
             ),
         )

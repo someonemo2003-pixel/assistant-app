@@ -54,8 +54,8 @@ object Updater {
     fun schedule(ctx: Context) {
         val wm = WorkManager.getInstance(ctx)
         if (!autoOn(ctx)) { wm.cancelUniqueWork(WORK); return }
-        // Checks on any connection (the check itself is a tiny request); the APK (~100 MB) downloads by itself only on
-        // Wi-Fi. On mobile data the user is asked once per version.
+        // Checks and downloads (the APK is ~100 MB) on any connection.
+        // While roaming the user is asked once per version instead.
         val req = PeriodicWorkRequestBuilder<UpdateWorker>(6, TimeUnit.HOURS)
             .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
             .build()
@@ -89,11 +89,19 @@ object Updater {
         !cm.isActiveNetworkMetered
     }.getOrDefault(false)
 
-    /** Background check: installs on Wi-Fi; on mobile data asks once per version (notification with a button). */
+    private fun roaming(ctx: Context): Boolean = runCatching {
+        val cm = ctx.getSystemService(android.net.ConnectivityManager::class.java)
+        cm.getNetworkCapabilities(cm.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_ROAMING) == false
+    }.getOrDefault(false)
+
+    /**
+     * Background check: installs on Wi-Fi and on mobile data (the owner's choice, 29 Dec 2026); while roaming it asks once
+     * per version (notification with a button).
+     */
     suspend fun backgroundCheck(ctx: Context) {
         val r = runCatching { latest() }.getOrNull() ?: return
         if (!newer(r.version, current(ctx))) return
-        if (onWifi(ctx)) { checkAndInstall(ctx, r); return }
+        if (onWifi(ctx) || !roaming(ctx)) { checkAndInstall(ctx, r); return }
         if (prefs(ctx).getString("asked", "") == r.version) return
         prefs(ctx).edit { putString("asked", r.version) }
         val now = PendingIntent.getBroadcast(
@@ -104,7 +112,7 @@ object Updater {
         val n = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle("نسخة نوفا جديدة ${r.version}")
-            .setContentText("هتنزل لوحدها أول ما تفتح واي فاي (حوالي 100 ميجا).")
+            .setContentText("إنت على تجوال. هتنزل لوحدها بعد التجوال أو على واي فاي (حوالي 100 ميجا).")
             .addAction(0, "نزّلها دلوقتي على الداتا", now)
             .setAutoCancel(true).build()
         Notices.post(ctx, 7071, n)
@@ -119,7 +127,14 @@ object Updater {
         // The 6-hour check, the notification's button and /update write to the same file: one at a time.
         oneAtATime.withLock {
             val file = withContext(Dispatchers.IO) { download(ctx, r) }
-            withContext(Dispatchers.IO) { install(ctx, file, r.version) }
+            // Installing closes Nova: not while it is pressing something in the store.
+            com.myassistant.app.admin.StoreGate.job.withLock {
+                try {
+                    withContext(Dispatchers.IO) { install(ctx, file, r.version) }
+                } finally {
+                    com.myassistant.app.admin.StoreGate.novaIsUpdating()
+                }
+            }
         }
         return "بيتسطب ${r.version}…"
     }

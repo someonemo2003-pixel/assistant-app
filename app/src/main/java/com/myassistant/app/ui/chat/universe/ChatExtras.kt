@@ -49,7 +49,7 @@ internal fun SlashSuggestions(input: String, onPick: (String) -> Unit) {
                             "/modules" -> SpaceMark.Satellite
                             "/models" -> SpaceMark.Planet
                             "/providers" -> SpaceMark.Flash
-                            "/backup" -> SpaceMark.Download
+                            "/backup", "/download" -> SpaceMark.Download
                             else -> SpaceMark.Console
                         }.vector,
                         null, tint = Lunar.colors.accent, modifier = Modifier.size(20.dp),

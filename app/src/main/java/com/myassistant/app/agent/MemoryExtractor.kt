@@ -44,6 +44,7 @@ class MemoryExtractor(private val router: ProviderRouter, private val memory: Me
     suspend fun extract(messages: List<ChatMessage>): Int {
         val lines = messages
             .filter { (it.role == Role.USER || it.role == Role.ASSISTANT) && it.text.isNotBlank() }
+            .filterNot { com.myassistant.app.data.ChatLog.isLocalOnly(it) }
             .filterNot { it.role == Role.ASSISTANT && com.myassistant.app.ai.EmptyAnswer.matches(it.text) }
             .takeLast(40)
             // What the user typed, without the text of files they attached or a message they quoted: that isn't about them.

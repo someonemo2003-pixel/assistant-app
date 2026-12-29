@@ -169,7 +169,10 @@ internal fun ChatScreen(vm: AppViewModel) {
                             textAlign = TextAlign.Center,
                         )
                     }
-                    SlashSuggestions(input) { cmd -> input = ""; vm.runCommand(cmd) }
+                    SlashSuggestions(input) { cmd ->
+                        if (com.myassistant.app.ui.SlashCommands.all.any { it.command == cmd && it.takesText }) { input = "$cmd "; focus.requestFocus() }
+                        else { input = ""; vm.runCommand(cmd) }
+                    }
                     PendingFiles(vm.attachments) { vm.attachments.remove(it) }
                     vm.replyTo?.let { r -> ReplyBar(vm.quoteOf(r)) { vm.replyTo = null } }
                     ModeBadge(vm)

@@ -357,7 +357,7 @@ data class QuickAction(val id: String, val emoji: String, val label: String, val
 val QUICK_ACTIONS = listOf(
     QuickAction("strict", "🔒", "الوضع الحازم"),
     QuickAction("watch", "🎬", "أتفرج على إيه", tool = "watch_suggestions"),
-    QuickAction("update", "⬇️", "شوف فيه تحديث لنوفا", command = "/update"),
+    QuickAction("update", "⬇️", "حدّث كل التطبيقات ونوفا", command = "/update"),
     QuickAction("telegram", "🛡️", "حماية تليجرام", command = "/telegram"),
     QuickAction("health", "💚", "الصحة (الأكل والنوم)", command = "/health"),
 )

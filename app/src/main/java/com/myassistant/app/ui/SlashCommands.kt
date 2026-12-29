@@ -3,7 +3,8 @@ package com.myassistant.app.ui
 /** Commands typed in the chat that open one of Nova's pages. */
 object SlashCommands {
     /** [hidden]: works when typed in full, but never shown in the list (one-off commands like /fresh). */
-    data class Command(val command: String, val title: String, val hidden: Boolean = false)
+    /** [takesText]: picking it from the list writes it in the box, so the user adds the rest (an app's name). */
+    data class Command(val command: String, val title: String, val hidden: Boolean = false, val takesText: Boolean = false)
 
     val all = listOf(
         Command("/tasks", "العادات والمهام"),
@@ -11,7 +12,8 @@ object SlashCommands {
         Command("/providers", "المزوّدين والموديلات"),
         Command("/backup", "نسخة احتياطية"),
         Command("/models", "اختار العقل اللي يرد"),
-        Command("/update", "شوف فيه تحديث"),
+        Command("/update", "حدّث كل التطبيقات ونوفا"),
+        Command("/download", "نزّل تطبيق من المتجر، أو اقفل المتجر", takesText = true),
         Command("/telegram", "حماية تليجرام"),
         Command("/health", "الصحة: الأكل والنوم"),
         Command("/bank", "تطبيقات البنوك (إنستاباي، المشرق)"),
