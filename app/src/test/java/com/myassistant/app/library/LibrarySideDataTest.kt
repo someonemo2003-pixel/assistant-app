@@ -34,6 +34,14 @@ class LibrarySideDataTest {
         assertEquals(20, s.get("أ.md")!!.place)
     }
 
+    /** The file here isn't the version the place was kept for: the place goes to its words. */
+    @Test fun aPlaceFromAnotherVersionFindsItsWords() {
+        val s = store(); val here = "مقدمة. $text"; s.follow("أ.md", here, "new", 1, 1)
+        val item = LibrarySideData.Item(DocRow(0, "أ.md", false, print = "old", opened = 5, place = 8, words = "الصبر", length = text.length, progress = .3f), emptyList())
+        LibrarySideData.merge(s, listOf(item), mapOf("أ.md" to "new")); s.follow("أ.md", here, "new", 1, 1)
+        assertEquals(here.indexOf("الصبر"), s.get("أ.md")!!.place)
+    }
+
     @Test fun refusesOtherFiles() {
         for (t in listOf("", "{}", "[1]", "نص", """{"kind":"nova-library-reading","version":99}""")) try { LibrarySideData.read(t); fail(t) } catch (_: LibraryException) { }
         assertTrue(LibrarySideData.read("""{"kind":"nova-library-reading","version":1,"files":[{"path":"../x"},{"path":""},5]}""").isEmpty())
