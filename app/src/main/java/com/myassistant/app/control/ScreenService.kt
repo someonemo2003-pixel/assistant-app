@@ -40,8 +40,12 @@ class ScreenService : AccessibilityService() {
         runCatching { com.myassistant.app.admin.DeviceOwner.enforce(applicationContext) }
     }
 
+    /** Over Google Play while Nova presses a button there (see [StoreInstaller]). */
+    internal val storeCover by lazy { StoreCover(this) }
+
     override fun onDestroy() {
         if (instance?.get() === this) instance = null
+        storeCover.remove()
         super.onDestroy()
     }
 
@@ -642,6 +646,10 @@ class ScreenService : AccessibilityService() {
                 main.postDelayed(contentRunner, 600)
             }
             return
+        }
+        // Before the bank pause: Nova's cover over the store must be gone the moment anything else comes up.
+        if (event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            runCatching { storeCover.onWindow(event.packageName?.toString(), event.className?.toString(), event.contentChangeTypes != 0) }
         }
         if (runCatching { bankGuard(event) }.getOrDefault(false)) return
         runCatching { guard(event) }

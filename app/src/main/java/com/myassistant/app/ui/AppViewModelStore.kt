@@ -79,20 +79,35 @@ private suspend fun AppViewModel.find(query: String) = storeJob(STORE) { app ->
     }
 }
 
+/** How the owner gets to the store himself. */
+private fun byHand(app: Application) =
+    if (StoreGate.locked(app)) "عشان تكمّل بإيدك، اكتب /download لوحدها وافتح المتجر." else "افتح المتجر وكمّل بإيدك."
+
 private suspend fun AppViewModel.install(app: Application, a: StoreApp) {
     if (DeviceOwner.refuses(app, a.pkg, a.name)) { say("«${a.name}» ممنوع على الموبايل ده، فمش هنزّله.", STORE); return }
     if (StoreGate.has(app, a.pkg)) { say("«${a.name}» متسطب عندك بالفعل.", STORE); return }
     StoreGate.notNow(app)?.let { say(it, STORE); return }
-    StoreGate.expect(app, a)
-    when (StoreInstaller.install(app, a)) {
+    val new = StoreGate.expect(app, a)
+    // Nothing was pressed this time. An earlier download of the same app may still be on, and its notice stays.
+    fun nothingPressed() { if (new) StoreGate.forget(app, a.pkg) }
+    val done = StoreInstaller.install(app, a, new)
+    when (done.result) {
         Result.STARTED -> say("«${a.name}» بينزل دلوقتي. هقولك أول ما يتسطب.", STORE)
-        Result.UNSURE -> say("دوست «تثبيت» لـ«${a.name}» بس مقدرتش أتأكد إنه بدأ. هقولك لو اتسطب.", STORE)
-        Result.NEEDS_USER -> say(
-            "فتحتلك صفحة «${a.name}» بس مادوستش: يا إما بفلوس، يا إما المتجر بيسأل على حاجة، يا إما الصفحة مش واضحة. " +
-                "كمّلها إنت، والمتجر مفتوح ١٠ دقايق.", STORE,
+        Result.UNSURE -> say(
+            if (done.open) "دوست «تثبيت» لـ«${a.name}» بس المتجر ما أكدش إنه بدأ. بص عليه قدامك، يمكن بيسأل على حاجة."
+            else "دوست «تثبيت» لـ«${a.name}» بس المتجر ما أكدش إنه بدأ. هقولك أول ما يتسطب. لو ما نزلش، شوفه بإيدك في المتجر.", STORE,
         )
+        Result.NEEDS_USER -> {
+            val why = "يا إما بفلوس، يا إما المتجر بيسأل على حاجة، يا إما الصفحة مش واضحة"
+            if (!done.open) nothingPressed()
+            say(
+                if (done.open) "فتحتلك صفحة «${a.name}» بس مادوستش: $why. كمّلها إنت."
+                else "ما نزّلتش «${a.name}»: $why. ${byHand(app)}", STORE,
+            )
+        }
+        Result.LEFT -> { nothingPressed(); say("خرجت من المتجر قبل ما أدوس «تثبيت» لـ«${a.name}». اكتب /download تاني لما تحب.", STORE) }
         Result.NOTHING_TO_DO -> { StoreGate.forget(app, a.pkg); say("«${a.name}» متسطب عندك بالفعل.", STORE) }
-        Result.STOPPED -> { StoreGate.forget(app, a.pkg); say(StoreGate.notNow(app) ?: "مقدرتش أفتح Google Play.", STORE) }
+        Result.STOPPED -> { nothingPressed(); say(StoreGate.notNow(app) ?: "مقدرتش أفتح Google Play.", STORE) }
     }
 }
 
@@ -129,13 +144,18 @@ internal fun AppViewModel.updateEverything() {
         val app: Application = getApplication()
         val ran = storeJob(UPDATE) {
             withContext(Dispatchers.IO) { AppUpdates.rememberOnce(app) }
+            val busyNow = StoreGate.notNow(app)
+            if (busyNow != null) { say(busyNow, UPDATE); return@storeJob }
+            val done = StoreInstaller.updateAll(app)
             say(
-                StoreGate.notNow(app) ?: when (StoreInstaller.updateAll(app)) {
+                when (done.result) {
                     Result.STARTED -> "المتجر بدأ يحدّث كل التطبيقات. هقولك الصبح إيه اللي اتحدّث."
                     Result.NOTHING_TO_DO -> "كل التطبيقات متحدّثة."
-                    Result.UNSURE -> "دوست «تحديث الكل» بس مقدرتش أتأكد إنه بدأ. هقولك الصبح إيه اللي اتحدّث."
-                    Result.NEEDS_USER -> "مالقيتش زرار «تحديث الكل» أو المتجر سأل على حاجة. ممكن يكون كله متحدّث أصلًا. " +
-                        "شوف المتجر بنفسك، هو مفتوح ١٠ دقايق."
+                    Result.UNSURE -> if (done.open) "دوست «تحديث الكل» بس المتجر ما أكدش إنه بدأ. بص عليه قدامك، يمكن بيسأل على حاجة."
+                    else "دوست «تحديث الكل» بس المتجر ما أكدش إنه بدأ. هقولك الصبح إيه اللي اتحدّث."
+                    Result.NEEDS_USER -> "مالقيتش زرار «تحديث الكل». ممكن يكون كله متحدّث أصلًا، أو المتجر سأل على حاجة. " +
+                        if (done.open) "شوف المتجر قدامك." else byHand(app)
+                    Result.LEFT -> "خرجت من المتجر قبل ما أدوس «تحديث الكل». اكتب /update تاني لما تحب."
                     Result.STOPPED -> StoreGate.notNow(app) ?: "مقدرتش أفتح Google Play."
                 },
                 UPDATE,

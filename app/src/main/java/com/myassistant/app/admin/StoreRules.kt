@@ -36,7 +36,29 @@ internal object StoreRules {
     /** The main install button is wide; the ones on adverts are small. */
     fun isMainButton(buttonWidth: Int, screenWidth: Int): Boolean = buttonWidth * 5 >= screenWidth * 2
 
-    private val AD_LABELS = listOf("إعلان", "إعلانات", "Ad", "Ads")
+    // ---------- how long Nova stays in the store ----------
+
+    /** Time to find the button, then a short look at whether the press took. Nova never waits in the store for longer. */
+    const val FIND_MS = 20_000L
+    const val AFTER_PRESS_MS = 4_000L
+
+    /** [pressedAt] is 0 before the press. */
+    fun outOfTime(openedAt: Long, pressedAt: Long, now: Long): Boolean =
+        if (pressedAt > 0) now - pressedAt >= AFTER_PRESS_MS else now - openedAt >= FIND_MS
+
+    /**
+     * Whether Nova may go back to its chat: only from a page of the store it knows. Another app that came up meanwhile
+     * (a payment app, a call) is never interrupted, and a question from the store stays where the owner can answer it.
+     */
+    fun mayReturn(front: String?, ownPage: Boolean): Boolean = front == PLAY && ownPage
+
+    /** Whether Nova's own screen may cover the store. */
+    fun mayCover(front: String?, ownPage: Boolean, calling: Boolean): Boolean = mayReturn(front, ownPage) && !calling
+
+    /** With nothing pressed, an unlocked store stays open for the owner to finish by hand; a locked one doesn't. */
+    fun leavesAfter(pressed: Boolean, locked: Boolean): Boolean = pressed || locked
+
+    private val AD_LABELS =listOf("إعلان", "إعلانات", "Ad", "Ads")
 
     /** The label Play puts on an advert. "Contains ads" is about the app itself, so it isn't one. */
     fun isAdLabel(label: String): Boolean =
