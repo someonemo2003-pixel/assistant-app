@@ -1,0 +1,29 @@
+{
+  "id": "prayer",
+  "name": "الصلاة",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "قواعد قفل الصلاة، ومعرفة إنك في الجامع ومدة وجودك. لو قفلتها، قفل الصلاة يفضل شغال بالقواعد المدمجة في نوفا. قايمة الجوامع: © OpenStreetMap contributors (ODbL، openstreetmap.org/copyright).",
+  "permissions": [],
+  "events": [
+    { "on": "prayer", "function": "decide" }
+  ],
+  "sections": [
+    { "id": "mosque", "title": "الجامع", "help": "نوفا بيبص على مكانك حوالين الأذان. البحث على موبايلك، ومكانك نفسه مش بيتبعت لحد. لما تطلب تقرير الصلاة، وقت وصولك ومدة قعادك بيروحوا لمزوّد الـ AI." }
+  ],
+  "settings": [
+    {
+      "key": "detect", "type": "toggle", "label": "التعرف على الجامع", "default": true, "section": "mosque",
+      "help": "لو مقفول: الجوامع المحفوظة بس، وبتتسجل لحظة الأذان."
+    },
+    {
+      "key": "min_stay", "type": "choice", "label": "تتسجل «في الجامع» بعد", "default": "5", "section": "mosque",
+      "options": ["5:5 دقايق", "7:7 دقايق", "10:10 دقايق"],
+      "help": "من بعد الأذان. ممكن تتأخر شوية، لأن مكانك بيتقري كل 5 دقايق تقريبًا."
+    },
+    {
+      "key": "ask", "type": "toggle", "label": "اسألني عن الجامع الجديد", "default": true, "section": "mosque",
+      "help": "أول مرة بس لكل مكان، وبحد أقصى سؤال في اليوم."
+    }
+  ]
+}
