@@ -89,9 +89,14 @@ object StoreGate {
 
     private fun save(ctx: Context, w: JSONObject) = prefs(ctx).edit { putString("wanted", w.toString()) }
 
+    /** True when this app wasn't already on its way from an earlier request. */
     @Synchronized
-    fun expect(ctx: Context, app: StoreApp) =
-        save(ctx, wanted(ctx).put(app.pkg, JSONObject().put("name", app.name).put("until", System.currentTimeMillis() + INSTALL_WAIT_MS)))
+    fun expect(ctx: Context, app: StoreApp): Boolean {
+        val w = wanted(ctx)
+        val new = !w.has(app.pkg)
+        save(ctx, w.put(app.pkg, JSONObject().put("name", app.name).put("until", System.currentTimeMillis() + INSTALL_WAIT_MS)))
+        return new
+    }
 
     @Synchronized
     fun forget(ctx: Context, pkg: String) = save(ctx, wanted(ctx).apply { remove(pkg) })

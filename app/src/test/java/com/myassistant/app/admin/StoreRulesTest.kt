@@ -48,6 +48,28 @@ class StoreRulesTest {
     private val calc1 = StoreApp("com.google.android.calculator", "الآلة الحاسبة", "Google LLC")
     private val calc2 = StoreApp("apps.r.calculator", "الآلة الحاسبة", "Prometheus Interactive LLC")
 
+    @Test fun neverWaitsLongInTheStore() {
+        assertFalse(StoreRules.outOfTime(openedAt = 1_000, pressedAt = 0, now = 20_999))
+        assertTrue(StoreRules.outOfTime(openedAt = 1_000, pressedAt = 0, now = 21_000))
+        // The press starts its own short wait, however late it came.
+        assertFalse(StoreRules.outOfTime(openedAt = 1_000, pressedAt = 20_900, now = 24_800))
+        assertTrue(StoreRules.outOfTime(openedAt = 1_000, pressedAt = 2_000, now = 6_000))
+        assertTrue(StoreRules.leavesAfter(pressed = true, locked = false))
+        assertTrue(StoreRules.leavesAfter(pressed = false, locked = true))
+        assertFalse(StoreRules.leavesAfter(pressed = false, locked = false))
+    }
+
+    @Test fun leavesAndCoversOnlyThePageItKnows() {
+        assertTrue(StoreRules.mayReturn(StoreRules.PLAY, ownPage = true))
+        assertFalse(StoreRules.mayReturn(StoreRules.PLAY, ownPage = false)) // a question or a payment in the store
+        for (front in listOf("com.redotpay", "com.egyptianbanks.instapay", "com.whatsapp", null)) {
+            assertFalse(StoreRules.mayReturn(front, ownPage = true))
+            assertFalse(StoreRules.mayCover(front, ownPage = true, calling = false))
+        }
+        assertTrue(StoreRules.mayCover(StoreRules.PLAY, ownPage = true, calling = false))
+        assertFalse(StoreRules.mayCover(StoreRules.PLAY, ownPage = true, calling = true))
+    }
+
     @Test fun picksAloneOnlyWithoutDoubt() {
         assertEquals(Pick.One(redot), StoreRules.pick("redotpay", listOf(redot, whats)))
         assertEquals(Pick.Ask(listOf(calc1, calc2)), StoreRules.pick("الاله الحاسبه", listOf(calc1, calc2)))
