@@ -1,0 +1,24 @@
+{
+  "id": "applock",
+  "name": "قفل التطبيقات",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "التطبيق المقفول بيقفل لو فتحته بإيدك، ويفضل شغال لو تطبيق تاني فتحه. مفيش تطبيق بيتخفي أو بيتشال، وتقدر تشيل القفل في أي وقت. لو قفلت الوحدة، التطبيقات اللي ضفتها بتتفتح، والمتجر يفضل على حاله.",
+  "permissions": ["applock"],
+  "refresh": "sync",
+  "status_function": "statusText",
+  "sections": [
+    { "id": "store", "title": "المتجر", "help": "وهو مقفول نزّل بـ /download واسم التطبيق" },
+    { "id": "apps", "title": "تطبيقات تانية", "help": "اللي متسطبة عندك بس" }
+  ],
+  "settings": [
+    {
+      "key": "store", "type": "toggle", "label": "اقفل Google Play", "bind": "applock.store", "default": false, "section": "store",
+      "help": "التحديثات بتفضل شغالة، وتطبيقات الدفع بتفتحه عادي."
+    },
+    {
+      "key": "apps", "type": "list", "label": "التطبيقات المقفولة", "bind": "applock.apps", "section": "apps",
+      "help": "اكتب الاسم زي ما هو تحت الأيقونة. البنوك وتطبيقات الدفع مش بتتقفل."
+    }
+  ]
+}

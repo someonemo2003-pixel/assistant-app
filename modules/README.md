@@ -29,6 +29,7 @@
 - `nova.memory.search(query, n)` → مصفوفة نصوص
 - `nova.messages.recent(chat, n)` → `[{sender, text, time}]`
 - `nova.reply.allowed(chat, group)` / `nova.reply.send(chat, text, group, app)`
+- `nova.applock.sync({searchApps})` → `{store, apps, problems, search, usage_access}` (وحدة `applock` بس. القفل واللي مينفعش يتقفل في `AppLock.kt`. مش موجودة في النسخ القديمة)
 - `nova.notify(title, text)` ، `nova.log(text)` ، `nova.now()`
 
 ## events (من v4.1)
