@@ -15,12 +15,14 @@ import com.myassistant.app.core.ChatMessage
 import com.myassistant.app.core.Role
 import com.myassistant.app.fast.BrainLog
 import com.myassistant.app.fast.Experience
+import com.myassistant.app.library.LibraryGate
 import com.myassistant.app.teacher.Teacher
 import com.myassistant.app.update.reportTo
 import com.myassistant.app.memory.MemoryItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -30,7 +32,7 @@ import kotlin.coroutines.resume
 /** How many of the latest chat messages Nova is given each turn (older ones are found by searching the chat). */
 private const val HISTORY = 300
 
-enum class Screen { Chat, Settings, Memory, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage, Daily, Streaks }
+enum class Screen { Chat, Settings, Memory, Learned, Permissions, BlockApps, Browser, Web, Modules, ModuleSettings, TelegramShield, ModulePage, Daily, Streaks, Library }
 
 class ConfirmRequest(val text: String, val answer: (Boolean) -> Unit)
 
@@ -47,7 +49,22 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     var pageModuleId by mutableStateOf<String?>(null)
     /** A link shared to that page from another app; the page shows it and the user saves it there. */
     var pageLink by mutableStateOf<String?>(null)
-    fun openPage(id: String, link: String? = null) { pageModuleId = id; pageLink = link; screen = Screen.ModulePage }
+    fun openPage(id: String, link: String? = null) {
+        // «مكتبتي» is part of the app; the module's own page only tells an older Nova to update.
+        if (id == LibraryGate.MODULE) { screen = if (LibraryGate.open(modules.list.value)) Screen.Library else Screen.Modules; return }
+        pageModuleId = id; pageLink = link; screen = Screen.ModulePage
+    }
+
+    /** Files another app sent to «مكتبتي», until its page takes them. They never go near the chat. */
+    var libraryShare by mutableStateOf<com.myassistant.app.ui.library.LibraryShare?>(null)
+    fun shareToLibrary(share: com.myassistant.app.ui.library.LibraryShare) {
+        viewModelScope.launch {
+            // Nova may have been started by this very share: its modules are read a moment later.
+            val list = kotlinx.coroutines.withTimeoutOrNull(5_000) { modules.list.first { it.isNotEmpty() } }.orEmpty()
+            if (LibraryGate.open(list)) { libraryShare = share; screen = Screen.Library }
+            else android.widget.Toast.makeText(getApplication(), "«مكتبتي» مقفولة. شغّلها من الوحدات وشارك الملف تاني.", android.widget.Toast.LENGTH_LONG).show()
+        }
+    }
     val settings = graph.settings
 
     val messages = mutableStateListOf<ChatMessage>()

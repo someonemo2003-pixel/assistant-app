@@ -202,6 +202,9 @@ class AppGraph(context: Context) {
         runCatching { com.myassistant.app.teacher.Teacher.schedule(appContext) }
         runCatching { modules.reload() }
         runCatching { com.myassistant.app.modules.ModuleUpdater.schedule(appContext) }
+        appScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            modules.list.collect { l -> if (l.isNotEmpty()) com.myassistant.app.library.LibraryGate.let { it.showShare(appContext, it.open(l)) } }
+        }
         appScope.launch {
             runCatching { moduleUpdater.check() }
             dispatcher.warm(tools.everything)

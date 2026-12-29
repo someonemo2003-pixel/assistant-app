@@ -128,4 +128,18 @@ object NovaIcons {
     /** Nova itself: a crescent. */
     val Moon = icon("moon", false, "M15.5 4.2A8.5 8.5 0 1 0 19.8 15a7 7 0 0 1-4.3-10.8z", fill = "M15.5 4.2A8.5 8.5 0 1 0 19.8 15a7 7 0 0 1-4.3-10.8z")
     val Stop = icon("stop", false, fill = "M9 8h6a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z")
+
+    val Folder = icon("folder", false, "M2.5 7V5.5A2 2 0 0 1 4.5 3.5H10l2.5 3h7a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2zM3 9.5h14")
+    val Book = icon("book", false, "M12 6Q8 3 2.5 4.5V19q5-1.5 9.5 1 4.5-2.5 9.5-1V4.5Q16 3 12 6V20")
+    val Shelf = icon("shelf", false, "M3 4h4v16H3zM7 7h5v13H7zM14 5l4-1 4 15-4 1zM3 16h4")
+    val Pinned = icon("pinned", false, "M6 3h12M8 3v7l-3 4v1h14v-1l-3-4V3M12 15v6")
+    val Star = icon("star", false, "M12 2.8l2.9 6 6.6.9-4.8 4.6 1.2 6.6-5.9-3.2-5.9 3.2 1.2-6.6-4.8-4.6 6.6-.9z")
+    val Bookmark = icon("bookmark", false, "M5.5 21V5q0-2 2-2h9q2 0 2 2v16L12 16.5z")
+    val Tags = icon("tags", false, "M3 4h9l9 9-8 8-10-10z", dots = "M7.5 8h.1")
+    val Tiles = icon("tiles", false, "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z")
+    val Contents = icon("contents", true, "M8 5h13M8 12h13M8 19h13", dots = "M3 5h.1M3 12h.1M3 19h.1")
+    val Filters = icon("filters", false, "M3 6h4m4 0h10M3 17h10m4 0h4M9 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4M15 15a2 2 0 1 0 0 4 2 2 0 0 0 0-4")
+    val Focus = icon("focus", false, "M3 9V4h5m8 0h5v5m0 6v5h-5m-8 0H3v-5M8 10h8m-8 4h6")
+    val Undo = icon("undo", true, "M8 4 3 9l5 5M3 9h11a6 6 0 0 1 0 12h-3")
+    val Redo = icon("redo", true, "M16 4l5 5-5 5m5-5H10a6 6 0 0 0 0 12h3")
 }
