@@ -407,6 +407,13 @@ internal class SectionView(ctx: Context) : TextView(ctx) {
         isEnabled = true
     }
 
+    /**
+     * The page scrolls, never the text inside a piece: a piece is always as tall as its words. Android moves selectable text
+     * to its cursor by itself, and for a reused piece it did that before the piece had a size: the words went off its side
+     * and only their empty space stayed on the page.
+     */
+    override fun scrollTo(x: Int, y: Int) = super.scrollTo(0, 0)
+
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
         if (event.actionMasked == MotionEvent.ACTION_DOWN) { downX = event.x; downY = event.y }
