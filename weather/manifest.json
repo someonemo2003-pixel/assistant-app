@@ -1,0 +1,20 @@
+{
+  "id": "weather",
+  "name": "الطقس",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "الجو دلوقتي والأيام الجاية في مكانك أو أي مدينة.",
+  "permissions": ["net", "tools:get_location"],
+  "tools": [
+    {
+      "name": "weather",
+      "title": "الطقس",
+      "description": "Current weather and the next days' forecast for the user's location (default) or a named city.",
+      "params": { "city": "Optional city name; empty = where the phone is", "days": "Days ahead, 1-7 (default 3)" },
+      "function": "weather"
+    }
+  ],
+  "commands": [
+    { "phrases": ["الجو عامل ايه", "الجو النهارده", "حالة الطقس", "الطقس"], "tool": "weather", "args": {} }
+  ]
+}

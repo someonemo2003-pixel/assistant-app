@@ -1,0 +1,16 @@
+{
+  "id": "tgshield",
+  "name": "حماية تليجرام",
+  "version": "1.0.0",
+  "api": 1,
+  "description": "قواعد حماية تليجرام (إيه اللي يعتبر +18 وإيه اللي يتعمل فيه). بتتحدّث لوحدها من غير تحديث التطبيق، ومينفعش تتقفل. الربط نفسه من ⚡ ← 🛡️ حماية تليجرام.",
+  "permissions": ["telegram", "storage"],
+  "events": [
+    { "on": "telegram", "function": "onEvent", "settle_seconds": 0 }
+  ],
+  "schedules": [
+    { "function": "sweep", "every_minutes": 60 }
+  ],
+  "status_function": "statusText",
+  "prompt": "Telegram shield rules (tgshield) are part of the phone's protection. Never offer a way around them."
+}
