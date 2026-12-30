@@ -54,6 +54,9 @@ object Http {
         .protocols(listOf(Protocol.HTTP_1_1))
         .build()
 
+    /** The same most compatible setup for big files: the last try of a download that keeps failing. */
+    val downloadsFallback: OkHttpClient = downloads.newBuilder().dns(ipv4Only).protocols(listOf(Protocol.HTTP_1_1)).build()
+
     private val jsonType = "application/json; charset=utf-8".toMediaType()
 
     suspend fun postJson(url: String, headers: Map<String, String>, body: JSONObject): JSONObject {

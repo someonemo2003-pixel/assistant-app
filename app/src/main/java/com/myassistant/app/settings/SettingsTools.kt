@@ -113,7 +113,7 @@ class CheckUpdateTool : Tool {
     override val title = "تحديث Nova"
     override val description = "Check GitHub for a newer version of Nova and install it (silently as device owner)."
     override val parameters = Schema.obj()
-    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = Updater.checkAndInstall(ctx.app)
+    override suspend fun execute(args: JSONObject, ctx: ToolContext): String = Updater.checkAndInstall(ctx.app, tellChat = true)
 }
 
 class OpenSetupTool : Tool {

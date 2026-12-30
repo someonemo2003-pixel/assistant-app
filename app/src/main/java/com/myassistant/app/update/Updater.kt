@@ -5,6 +5,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.os.Bundle
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.edit
@@ -18,14 +19,17 @@ import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.myassistant.app.admin.StoreGate
 import com.myassistant.app.ai.Http
 import com.myassistant.app.core.Notices
+import com.myassistant.app.data.ChatLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import okhttp3.Request
 import org.json.JSONObject
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -39,6 +43,9 @@ object Updater {
     private const val WORK = "auto_update"
     private const val CHANNEL = "updates"
     private const val CHANNEL_NAME = "التحديثات"
+
+    /** The label under what the chat says about Nova's own update. */
+    const val LABEL = "⬆️ التحديث"
 
     fun prefs(ctx: Context) = ctx.getSharedPreferences("updates", Context.MODE_PRIVATE)
     fun autoOn(ctx: Context) = prefs(ctx).getBoolean("auto", true)
@@ -118,22 +125,27 @@ object Updater {
         Notices.post(ctx, 7071, n)
     }
 
-    /** Checks and installs if there's a newer version. Returns a short status for the UI. */
-    suspend fun checkAndInstall(ctx: Context, known: Release? = null): String {
-        val r = known ?: runCatching { latest() }.getOrElse { return "معرفتش أوصل لـ GitHub: ${it.message}" }
+    /**
+     * Checks and installs if there's a newer version. Returns a short status for the UI, or throws [UpdateFailed] with the
+     * reason. Android's refusal comes later ([UpdateReceiver]): a notification, and with [tellChat] (the owner asked for
+     * the update in the chat) a message there each time.
+     */
+    suspend fun checkAndInstall(ctx: Context, known: Release? = null, tellChat: Boolean = false): String {
+        val r = known ?: runCatching { latest() }
+            .getOrElse { if (it is CancellationException) throw it; return "معرفتش أوصل لـ GitHub: ${it.message}" }
             ?: return "مفيش نسخ منشورة"
         val cur = current(ctx)
         if (!newer(r.version, cur)) return "عندك آخر نسخة ($cur)"
         // The 6-hour check, the notification's button and /update write to the same file: one at a time.
         oneAtATime.withLock {
-            val file = withContext(Dispatchers.IO) { download(ctx, r) }
+            val file = try { download(ctx, r) } catch (e: CancellationException) { throw e } catch (e: Exception) {
+                throw UpdateFailed.downloading(e)
+            }
             // Installing closes Nova: not while it is pressing something in the store.
-            com.myassistant.app.admin.StoreGate.job.withLock {
+            StoreGate.job.withLock {
                 try {
-                    withContext(Dispatchers.IO) { install(ctx, file, r.version) }
-                } finally {
-                    com.myassistant.app.admin.StoreGate.novaIsUpdating()
-                }
+                    withContext(Dispatchers.IO) { install(ctx, file, r.version, tellChat) }
+                } catch (e: CancellationException) { throw e } catch (e: Exception) { throw UpdateFailed.preparing(e) }
             }
         }
         return "بيتسطب ${r.version}…"
@@ -151,63 +163,66 @@ object Updater {
     }
 
     /**
-     * Downloads the APK, carrying on from where a cut download stopped (HTTP Range) instead of starting over, and
-     * checks the finished file's size against GitHub's before it may be installed.
+     * Downloads the APK, carrying on from where a cut download stopped instead of starting over ([ApkDownload]). It is
+     * only kept when its size is the one GitHub lists.
      */
-    private fun download(ctx: Context, r: Release): File {
+    private suspend fun download(ctx: Context, r: Release): File = withContext(Dispatchers.IO) {
         val dir = ctx.cacheDir
         val part = File(dir, "update-${r.version}.apk.part")
         // A part of another version is no use.
         dir.listFiles { f -> f.name.startsWith("update-") && f.name.endsWith(".apk.part") && f != part }?.forEach { it.delete() }
-        if (!ApkDownload.keepPart(part.length(), r.size)) part.delete()
-        if (ApkDownload.needsMore(part.length(), r.size)) {
-            val have = part.length()
-            val req = Request.Builder().url(r.apkUrl).apply { ApkDownload.range(have)?.let { header("Range", it) } }.build()
-            Http.downloads.newCall(req).execute().use { resp ->
-                when {
-                    resp.code == 206 -> java.io.FileOutputStream(part, true).use { out -> (resp.body ?: error("empty download")).byteStream().copyTo(out) }
-                    resp.code == 416 && have > 0 -> Unit // already all there
-                    resp.isSuccessful -> part.outputStream().use { out -> (resp.body ?: error("empty download")).byteStream().copyTo(out) } // no resume: from the start
-                    else -> error("download ${resp.code}")
-                }
-            }
-        }
-        if (!ApkDownload.isComplete(part.length(), r.size)) {
-            if (!ApkDownload.keepPart(part.length(), r.size)) part.delete()
-            error("download incomplete (${part.length()} of ${r.size} bytes)")
-        }
+        ApkDownload.fetch(Http.downloads, Http.downloadsFallback, r.apkUrl, part, r.size)
         val apk = File(dir, "update.apk")
         apk.delete()
         if (!part.renameTo(apk)) { part.copyTo(apk, overwrite = true); part.delete() }
-        return apk
+        apk
     }
 
-    private fun install(ctx: Context, apk: File, version: String) {
+    private suspend fun install(ctx: Context, apk: File, version: String, tellChat: Boolean) {
         val pi = ctx.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(ctx.packageName)
             setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
         }
         val id = pi.createSession(params)
-        pi.openSession(id).use { s ->
-            s.openWrite("nova.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }
-            prefs(ctx).edit { putString("installing", version) }
-            val status = PendingIntent.getBroadcast(
-                ctx, 77, Intent(ctx, UpdateReceiver::class.java).setAction(ACTION_STATUS),
-                PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-            )
-            s.commit(status.intentSender)
+        try {
+            pi.openSession(id).use { s ->
+                s.openWrite("nova.apk", 0, apk.length()).use { out -> apk.inputStream().use { it.copyTo(out) }; s.fsync(out) }
+                prefs(ctx).edit(commit = true) { putString("installing", version); if (tellChat) putBoolean("chat_$id", true) }
+                val status = PendingIntent.getBroadcast(
+                    ctx, 77, Intent(ctx, UpdateReceiver::class.java).setAction(ACTION_STATUS),
+                    PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                )
+                currentCoroutineContext().ensureActive() // stopped while the file was being copied: don't install it
+                StoreGate.novaIsUpdating(id)
+                s.commit(status.intentSender)
+            }
+        } catch (e: Exception) {
+            // Not handed over: Nova isn't closing, and the copy Android was keeping is no use.
+            StoreGate.novaUpdateFailed(id)
+            takeAskedInChat(ctx, id)
+            runCatching { pi.abandonSession(id) }
+            throw e
         }
+    }
+
+    /** Whether the install Android numbered [session] was asked for in the chat. Forgotten once asked: that install is over. */
+    fun takeAskedInChat(ctx: Context, session: Int): Boolean {
+        val asked = prefs(ctx).getBoolean("chat_$session", false)
+        if (asked) prefs(ctx).edit { remove("chat_$session") }
+        return asked
     }
 
     const val ACTION_STATUS = "com.myassistant.app.UPDATE_STATUS"
     const val ACTION_NOW = "com.myassistant.app.UPDATE_NOW"
 
-    fun notify(ctx: Context, title: String, text: String, intent: Intent? = null) {
+    /** [inChat]: the chat has these words already, so the notification isn't copied into it. */
+    fun notify(ctx: Context, title: String, text: String, intent: Intent? = null, inChat: Boolean = false) {
         if (!Notices.ready(ctx, CHANNEL, CHANNEL_NAME)) return
         val b = NotificationCompat.Builder(ctx, CHANNEL)
             .setSmallIcon(android.R.drawable.stat_sys_download_done)
             .setContentTitle(title).setContentText(text).setAutoCancel(true)
+            .addExtras(Bundle().apply { putBoolean(ChatLog.IN_CHAT, inChat) })
         if (intent != null) b.setContentIntent(
             PendingIntent.getActivity(ctx, 78, intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT),
         )
@@ -249,11 +264,16 @@ class UpdateReceiver : BroadcastReceiver() {
                     runCatching { ctx.startActivity(confirm.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                     Updater.notify(ctx, "تحديث Nova جاهز", "دوس عشان تسطّبه", confirm)
                 }
-                PackageInstaller.STATUS_SUCCESS -> Unit
+                PackageInstaller.STATUS_SUCCESS -> { Updater.takeAskedInChat(ctx, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)) }
                 else -> {
-                    val why = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE) ?: ""
-                    Updater.notify(ctx, "تحديث Nova فشل", why)
-                    Reporter.report(ctx, "تحديث نوفا فشل", why)
+                    val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
+                    val session = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
+                    val why = UpdateFailed.installing(status)
+                    StoreGate.novaUpdateFailed(session)
+                    val inChat = Updater.takeAskedInChat(ctx, session)
+                    if (inChat) ChatLog.post(ctx, "ما قدرتش أحدّث نوفا. $why", Updater.LABEL)
+                    Updater.notify(ctx, "تحديث Nova فشل", why, inChat = inChat)
+                    Reporter.report(ctx, "تحديث نوفا فشل", "$status ${intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE).orEmpty()}")
                 }
             }
             Updater.ACTION_NOW -> {

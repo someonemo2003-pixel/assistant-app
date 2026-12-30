@@ -37,8 +37,16 @@ object StoreGate {
 
     /** Nova's own update was handed to Android, which closes Nova any second now: nothing new starts for a minute. */
     @Volatile private var updatingUntil = 0L
+    private var updateSession = -1
 
-    fun novaIsUpdating() { updatingUntil = SystemClock.elapsedRealtime() + 60_000 }
+    /** [session] is Android's number for this install. */
+    @Synchronized fun novaIsUpdating(session: Int) {
+        updateSession = session
+        updatingUntil = SystemClock.elapsedRealtime() + 60_000
+    }
+
+    /** That install failed, so Nova isn't about to close. An older one's answer doesn't count. */
+    @Synchronized fun novaUpdateFailed(session: Int) { if (session == updateSession) updatingUntil = 0 }
 
     val isNovaUpdating get() = SystemClock.elapsedRealtime() < updatingUntil
 

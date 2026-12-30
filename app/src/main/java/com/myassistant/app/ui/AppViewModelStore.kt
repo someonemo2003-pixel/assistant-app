@@ -10,6 +10,8 @@ import com.myassistant.app.control.StoreInstaller
 import com.myassistant.app.control.StoreInstaller.Result
 import com.myassistant.app.tools.hasUsageAccess
 import com.myassistant.app.update.AppUpdates
+import com.myassistant.app.update.Reporter
+import com.myassistant.app.update.UpdateFailed
 import com.myassistant.app.update.Updater
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +22,7 @@ import kotlinx.coroutines.withContext
 // email or a page can't install anything.
 
 private const val STORE = "🛍️ المتجر"
-private const val UPDATE = "⬆️ التحديث"
+private const val UPDATE = Updater.LABEL
 private const val CHOICES_MS = 10 * 60_000L
 
 /** The apps the last /download asked about, so "/download 2" can answer it. */
@@ -165,8 +167,11 @@ internal fun AppViewModel.updateEverything() {
         awaitSaved()
         say("بدوّر على تحديث لنوفا…", UPDATE)
         say(
-            runCatching { Updater.checkAndInstall(app) }
-                .getOrElse { if (it is CancellationException) throw it; "مقدرتش أشوف تحديث نوفا دلوقتي" },
+            runCatching { Updater.checkAndInstall(app, tellChat = true) }.getOrElse {
+                if (it is CancellationException) throw it
+                Reporter.report(app, "تحديث نوفا فشل", it)
+                "ما قدرتش أحدّث نوفا. " + ((it as? UpdateFailed)?.message ?: "حصل خطأ ومقدرتش أحدد سببه.")
+            },
             UPDATE,
         )
     }
