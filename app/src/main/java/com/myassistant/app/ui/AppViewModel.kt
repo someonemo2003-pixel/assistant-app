@@ -266,7 +266,8 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         val files = attachments.toList()
         if (t.isEmpty() && files.isEmpty()) return
         if (busy) { notice = "نوفا لسه شغال على اللي قبلها — استنى يخلص أو دوس ⏹ وابعت تاني"; return }
-        if (t.startsWith("/") && files.isEmpty()) { runCommand(t); return }
+        // "/insta" with a file too: its code must never go to a provider.
+        if (t.startsWith("/") && (files.isEmpty() || t.startsWith("/insta", true))) { runCommand(t); return }
         if (!spoken) stopVoice()
         val startIndex = messages.size
         error = null
@@ -487,10 +488,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Chat commands that open a page ("/blockapps" …). The command and what it did stay in the chat. */
     fun runCommand(text: String) {
-        val cmd = text.trim().substringBefore(' ').lowercase()
+        val cmd = text.trim().takeWhile { !it.isWhitespace() }.lowercase()
         val known = SlashCommands.all.firstOrNull { it.command == cmd }
         notice = null
-        log(ChatMessage(role = Role.USER, text = text.trim()))
+        // The code after /insta isn't kept in the chat.
+        log(ChatMessage(role = Role.USER, text = if (cmd.startsWith("/insta")) "/insta" else text.trim()))
         fun opened() = say("فتحت «${known?.title ?: cmd}»")
 
         when (known?.command) {
@@ -507,6 +509,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             "/bank" -> say(com.myassistant.app.admin.BankPause.setup(getApplication()), "🏦 البنوك")
             "/keys", "/providers" -> { setupSection = ""; screen = Screen.Settings; opened() }
             "/update" -> updateEverything()
+            "/insta" -> {
+                val a = com.myassistant.app.admin.InstagramDay.start(getApplication(), text.trim().drop(cmd.length))
+                say(a.text, "🛍️ المتجر")
+                if (a.download) download(com.myassistant.app.admin.InstagramDay.PKG)
+            }
             "/download" -> download(text.trim().substringAfter(' ', ""))
             "/auto" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.AUTO); say("الوضع: تلقائي") }
             "/talk" -> { settings.setChatMode(com.myassistant.app.agent.ChatMode.TALK); say("الوضع: كلام بس") }
@@ -523,7 +530,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 kotlinx.coroutines.delay(300)
                 com.myassistant.app.data.FreshStart.restart(app)
             }
-            else -> say("مفيش أمر اسمه $cmd. اكتب / علشان تشوف الأوامر.")
+            else -> say("مفيش أمر اسمه ${if (cmd.startsWith("/insta")) "/insta" else cmd}. اكتب / علشان تشوف الأوامر.")
         }
     }
 

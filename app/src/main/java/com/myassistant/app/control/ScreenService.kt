@@ -92,6 +92,7 @@ class ScreenService : AccessibilityService() {
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
         if (pkg == packageName || pkg == "com.android.systemui") return
+        if (pkg == com.myassistant.app.admin.InstagramDay.PKG) endOfInstagramDay()
         val now = SystemClock.uptimeMillis()
         if (now - lastBlockAt < 1200) return
         if (now - blockedPkgsAt > 5_000) {
@@ -122,6 +123,17 @@ class ScreenService : AccessibilityService() {
             performGlobalAction(GLOBAL_ACTION_BACK)
             toast("المساحة التانية ممنوعة")
         }
+    }
+
+    private val instagramOver = Runnable {
+        com.myassistant.app.core.Background.run(applicationContext, "رجوع حظر انستجرام") { com.myassistant.app.admin.DeviceOwner.enforce(applicationContext) }
+    }
+
+    /** Instagram is open: the block comes back the moment its day ends, even if it stays open. Set again each time it opens. */
+    private fun endOfInstagramDay() {
+        val left = com.myassistant.app.admin.InstagramDay.until(this) - System.currentTimeMillis()
+        handler.removeCallbacks(instagramOver)
+        if (left > 0) handler.postDelayed(instagramOver, left + 1_000)
     }
 
     private var edgeSince = 0L
