@@ -18,6 +18,7 @@ object SlashCommands {
         Command("/health", "الصحة: الأكل والنوم"),
         Command("/bank", "تطبيقات البنوك (إنستاباي، المشرق)"),
         Command("/adb", "فتح خيارات المطوّر ٢٠ دقيقة"),
+        Command("/insta", "انستجرام ٢٤ ساعة (مرة واحدة)", hidden = true),
         Command("/fresh", "ابدأ من جديد (امسح الشات والذاكرة)", hidden = true),
     )
 

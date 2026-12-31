@@ -30,7 +30,7 @@ data class BlockedApp(val name: String, val pkg: String?)
  * Full control when the app is the phone's device owner: block installing chosen apps (removed silently if they
  * get in), protect the assistant from being uninstalled, grant its own permissions, suspend apps.
  * Blocking is permanent: there is no unblock and no way to give up control from the app. The only exception is
- * a temporary allow (max 24 h) the user asks for; the block comes back by itself when it ends.
+ * [InstagramDay] (one app, once); the block comes back by itself when it ends.
  */
 object DeviceOwner {
     fun admin(ctx: Context) = ComponentName(ctx, AdminReceiver::class.java)
@@ -56,16 +56,21 @@ object DeviceOwner {
 
     /** Until when each blocked app is allowed (epoch ms); expired entries are dropped. */
     fun allowances(ctx: Context): Map<String, Long> {
-        // No allowing at all any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
+        // No allowing any more (the owner: "مفيش حاجة اسمها سماح"): anything allowed earlier is blocked again.
         if (prefs(ctx).contains("allow")) prefs(ctx).edit { remove("allow") }
-        return emptyMap()
+        // The one way through is the day he asked for himself.
+        val until = InstagramDay.until(ctx)
+        return if (until > 0) mapOf(InstagramDay.PKG to until) else emptyMap()
     }
 
     fun isAllowedNow(ctx: Context, b: BlockedApp) = allowances(ctx).containsKey(allowKey(b))
 
     /** The block list minus apps that are allowed for now: what is actually enforced. */
-    fun activeBlocked(ctx: Context): List<BlockedApp> =
-        allowances(ctx).let { a -> blocked(ctx).filterNot { allowKey(it) in a && !isMandatory(ctx, it) } }
+    fun activeBlocked(ctx: Context): List<BlockedApp> = enforced(blocked(ctx), InstagramDay.active(ctx))
+
+    /** During [InstagramDay] the list without Instagram itself (an old entry may have its name only); nothing else is let through. */
+    internal fun enforced(list: List<BlockedApp>, instagramDay: Boolean): List<BlockedApp> =
+        if (!instagramDay) list else list.filterNot { (it.pkg ?: knownPkg(it.name)) == InstagramDay.PKG }
 
     /** Until when temporary allowing is locked (the user locked themselves out of it); 0 = not locked. */
     fun allowLockedUntil(ctx: Context): Long =
@@ -277,13 +282,8 @@ object DeviceOwner {
             .forEach { r -> runCatching { d.addUserRestriction(a, r) } }
         // ...and the family DNS filter for the whole phone (for good; the user asked on 2026-12-05).
         if (!ProtectionLock.isOn(ctx)) runCatching { ProtectionLock.lock(ctx) }
-        // The clock can't be moved while the strict mode runs (moving it would end the lock early).
-        runCatching {
-            if (com.myassistant.app.focus.StrictMode.active(ctx)) {
-                d.setAutoTimeEnabled(a, true)
-                d.addUserRestriction(a, "no_config_date_time")
-            } else d.clearUserRestriction(a, "no_config_date_time")
-        }
+        // The clock can't be moved while the strict mode (moving it would end the lock early) or the Instagram day runs.
+        lockClock(ctx, com.myassistant.app.focus.StrictMode.active(ctx) || InstagramDay.active(ctx))
         // A new user = a whole second space (Honor "Parallel Space", Xiaomi "Second space"). Block it once the app-clone
         // profile (Honor "Twin" / dual apps) already exists, so adding WhatsApp/Telegram copies there still works.
 
@@ -291,6 +291,23 @@ object DeviceOwner {
         // someone re-enables them. App Twin (the WhatsApp/Telegram copies) is a different app and stays.
         SPACE_PKGS.forEach { pk -> runCatching { d.setApplicationHidden(a, pk, true) } }
         runCatching { ProtectionLock.apply(ctx) }.reportTo(ctx, "الحماية ما اتطبقتش")
+    }
+
+    /** The clock sets itself and can't be changed by hand, or can be again. */
+    internal fun lockClock(ctx: Context, on: Boolean) {
+        runCatching {
+            val d = dpm(ctx)
+            val a = admin(ctx)
+            if (on) {
+                d.setAutoTimeEnabled(a, true)
+                d.addUserRestriction(a, "no_config_date_time")
+            } else d.clearUserRestriction(a, "no_config_date_time")
+        }
+    }
+
+    /** Shows an app that an earlier block hid. */
+    internal fun show(ctx: Context, pkg: String) {
+        runCatching { dpm(ctx).setApplicationHidden(admin(ctx), pkg, false) }
     }
 
     private fun seed(ctx: Context, pkgs: List<String>, names: List<String>) {
@@ -324,6 +341,7 @@ object DeviceOwner {
         val found = findInstalled(ctx, pkgHint?.trim() ?: nameOrPkg) ?: knownPkg(nameOrPkg)?.let { findInstalled(ctx, it) }
         val pkg = pkgHint?.trim()?.takeIf { it.contains('.') } ?: found?.second ?: knownPkg(nameOrPkg) ?: nameOrPkg.takeIf { it.contains('.') && ' ' !in it }
         if (pkg == ctx.packageName) return "مينفعش أمنع نفسي "
+        if (pkg == InstagramDay.PKG) InstagramDay.end(ctx)
         if (pkg != null && pkg in NEVER_BLOCK) return "Edge Canary هو المتصفح الوحيد المسموح، مينفعش يتمنع"
         val name = found?.first ?: pkg?.let { KNOWN[it]?.first() } ?: nameOrPkg.trim()
         val list = blocked(ctx).filterNot { if (pkg != null) it.pkg == pkg else it.name.equals(name, true) } + BlockedApp(name, pkg)
@@ -459,6 +477,10 @@ object DeviceOwner {
      */
     fun refuses(ctx: Context, pkg: String?, name: String): Boolean {
         if (pkg != null && pkg in NEVER_BLOCK) return false
+        if (pkg != null && InstagramDay.active(ctx)) {
+            if (pkg == InstagramDay.PKG) return false
+            if (InstagramDay.isLookalike(pkg, name)) return true
+        }
         if (pkg != null && (blockedBy(pkg, name, blocked(ctx), forced(ctx)) != null || isForbiddenBrowser(ctx, pkg))) return true
         return storeBlocked(ctx).any { b -> storeNames(b).any { com.myassistant.app.control.ScreenNodes.isTitle(name, it) || norm(it) == norm(name) } }
     }
@@ -495,9 +517,14 @@ object DeviceOwner {
         val label = runCatching { pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString() }.getOrNull()
         val list = blocked(ctx)
         val hit = blockedBy(pkg, label, list, forced(ctx))
+            ?: BlockedApp(label ?: pkg, pkg).takeIf { InstagramDay.isLookalike(pkg, label) && InstagramDay.active(ctx) }
         if (hit == null) { runCatching { StoreGate.installed(ctx, pkg) }; return }
         if (hit.pkg == null) save(ctx, list - hit + hit.copy(pkg = pkg)) // learn the package for next time
-        if (isAllowedNow(ctx, hit) || isAllowedNow(ctx, hit.copy(pkg = pkg))) return // allowed for now: leave it
+        if (isAllowedNow(ctx, hit.copy(pkg = pkg))) { // allowed for now: leave it
+            show(ctx, pkg)
+            runCatching { StoreGate.installed(ctx, pkg) }
+            return
+        }
         remove(ctx, pkg)
         ContextCompat.getMainExecutor(ctx).execute { Toast.makeText(ctx, "${hit.name} ممنوع — اتشال", Toast.LENGTH_LONG).show() }
         runCatching { com.myassistant.app.reading.Reading.offerInstead(ctx) }
